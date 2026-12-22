@@ -4,9 +4,9 @@
 
 # OpenMimi
 
-**Meeting transcription for teams that speak Japanese and English,<br>often in the same sentence.**
+**Open-source, all-in-one meeting transcription and sharing.**
 
-Open source, and hosted in your own Cloudflare account. An alternative to Notta.
+Record a meeting, get the transcript and minutes, find anything later, and share it.<br>Hosted in your own Cloudflare account. An alternative to Notta.
 
 [Website](https://openmimi.zafar.dev) &nbsp;·&nbsp; [Features](#features) &nbsp;·&nbsp; [Deploy](#deploy-to-cloudflare) &nbsp;·&nbsp; [Privacy](#what-leaves-your-account) &nbsp;·&nbsp; [Roadmap](https://github.com/rafazafar/openmimi/issues/1) &nbsp;·&nbsp; [MIT License](LICENSE)
 
@@ -31,17 +31,17 @@ Open source, and hosted in your own Cloudflare account. An alternative to Notta.
 
 **Record or import.** Record the microphone, a browser tab, your screen or your camera, with or without video. Upload a file up to 4 GB, or paste a link to a file, a YouTube video or a TikTok video.
 
-**Read the transcript.** Every line has a speaker and a time. You can also read along while you record. Correct lines, find and replace, merge lines, and translate the transcript into any of 18 languages. Teach the speech recognition your names and terms.
+**Read the transcript.** Every line has a speaker and a time, in Japanese, English, or both in the same meeting. You can also read along while you record. Correct lines, find and replace, merge lines, and translate the transcript into any of 18 languages. Teach the speech recognition your names and terms.
 
 **Get the minutes.** Decisions and action items link to the moment they were said. Pick a template or write your own, edit the result, or view it as a mind map.
+
+**Share it.** With [Cloudflare Access](#who-can-sign-in), give colleagues access to a recording or a whole folder, or keep it private. Public links open without signing in, and can have an expiry date and a password. Export Markdown, plain text or subtitles, or download the recording itself.
 
 **Ask AI.** Ask about one meeting or all of them. Answers link to where it was said.
 
 **Mark what matters.** Add bookmarks, highlights, comments and attachments.
 
 **Keep it organized.** Give each client or piece of work its own project, with its folders and members, and search every title and transcript with <kbd>⌘</kbd> <kbd>K</kbd>. Deleted recordings go to the trash first. Rules can sort, translate and prepare recordings, or clear out old ones.
-
-**Share it.** With [Cloudflare Access](#who-can-sign-in), each recording can be private or shared with colleagues. Export Markdown, plain text or subtitles, or download the recording itself.
 
 **Use it anywhere.** The app is in English and Japanese, has light and dark modes, and installs on a phone or computer from the browser.
 

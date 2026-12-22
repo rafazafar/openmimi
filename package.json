@@ -1,7 +1,7 @@
 {
   "name": "openmimi",
   "version": "0.1.0",
-  "description": "Self-hosted meeting transcription for Japanese and English. An open-source alternative to Notta.",
+  "description": "Open-source, all-in-one meeting transcription and sharing. A self-hosted alternative to Notta.",
   "license": "MIT",
   "private": true,
   "type": "module",

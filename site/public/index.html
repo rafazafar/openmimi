@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenMimi: open-source transcription and minutes for Japanese and English meetings</title>
-<meta name="description" content="OpenMimi is an open-source, self-hosted alternative to Notta. It turns meetings that mix Japanese and English into transcripts and minutes, stored in your own Cloudflare account.">
+<title>OpenMimi: open-source, all-in-one meeting transcription and sharing</title>
+<meta name="description" content="OpenMimi is an open-source, all-in-one platform for transcribing and sharing meetings. Record, transcribe, write minutes, search and share, all in your own Cloudflare account. A self-hosted alternative to Notta.">
 <link rel="canonical" href="https://openmimi.zafar.dev/">
 <link rel="alternate" hreflang="en" href="https://openmimi.zafar.dev/">
 <link rel="alternate" hreflang="ja" href="https://openmimi.zafar.dev/ja">
@@ -15,12 +15,12 @@
 <meta property="og:url" content="https://openmimi.zafar.dev/">
 <meta property="og:locale" content="en_US">
 <meta property="og:site_name" content="OpenMimi">
-<meta property="og:title" content="Minutes for meetings that mix Japanese and English">
-<meta property="og:description" content="An open-source tool that turns recordings into transcripts and minutes, stored in your own Cloudflare account.">
+<meta property="og:title" content="Open-source, all-in-one meeting transcription and sharing">
+<meta property="og:description" content="The open-source, all-in-one platform for transcribing and sharing meetings, in your own Cloudflare account.">
 <meta property="og:image" content="https://openmimi.zafar.dev/img/en/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "OpenMimi", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "inLanguage": ["ja", "en"], "description": "OpenMimi is an open-source, self-hosted alternative to Notta. It turns meetings that mix Japanese and English into transcripts and minutes, stored in your own Cloudflare account.", "license": "https://github.com/rafazafar/openmimi/blob/main/LICENSE", "url": "https://openmimi.zafar.dev/", "sameAs": "https://github.com/rafazafar/openmimi", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "OpenMimi", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "inLanguage": ["ja", "en"], "description": "OpenMimi is an open-source, all-in-one platform for transcribing and sharing meetings. Record, transcribe, write minutes, search and share, all in your own Cloudflare account. A self-hosted alternative to Notta.", "license": "https://github.com/rafazafar/openmimi/blob/main/LICENSE", "url": "https://openmimi.zafar.dev/", "sameAs": "https://github.com/rafazafar/openmimi", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 <link rel="stylesheet" href="/style.css">
 <script src="/site.js" defer></script>
 </head>
@@ -31,16 +31,22 @@
 </header>
 <main>
   <section class="hero wrap">
-    <h1>Minutes for meetings that mix Japanese and English.</h1>
-    <p class="lead">OpenMimi is an open-source tool that turns meeting recordings into transcripts and minutes. Recordings and transcripts are stored in your own Cloudflare account.</p>
-    <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">Set it up</a><a class="plain" href="#proof">Try sample minutes</a></div>
+    <h1>Open-source, all-in-one meeting transcription and sharing.</h1>
+    <p class="lead">Record a meeting, get the transcript and minutes, find anything later, and share it with your team or anyone else. Recordings and transcripts are stored in your own Cloudflare account.</p>
+    <div class="actions"><a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi">Deploy to Cloudflare</a><a class="plain" href="#proof">Try sample minutes</a></div>
     <figure><div class="shot"><img src="/img/en/meeting.webp" width="2040" height="1290" alt="A meeting in OpenMimi. The transcript on the left mixes Japanese and English. The English minutes on the right link each point to the time it was said." fetchpriority="high"></div><figcaption>The real app, with a sample meeting.</figcaption></figure>
   </section>
 
   <section class="wrap">
-    <h2>People switch languages. The transcript keeps up.</h2>
-    <p class="lead">Each person is written down in the language they spoke, with no setting to change mid-meeting. These lines come from the sample meeting’s transcript.</p>
-    <ol class="talk"><li><b>Emma　0:35</b>Sorry, can I jump in here? Did we send a status update to the customers?</li><li lang="ja"><b>Tanaka　0:40</b>はい、エマさん。ステータスページは更新しましたが、個別のEメールはまだ送っていません。</li><li><b>Emma　0:48</b>Okay, I think we should send a short apology by tomorrow morning.</li></ol>
+    <h2>In the room, online, or already recorded.</h2>
+    <dl class="inputs">
+      <div><dt>Microphone</dt><dd>Record a conversation in your browser, and read the transcript as people speak.</dd></div>
+      <div><dt>Online meetings</dt><dd>Record the sound of the browser tab your meeting is in, together with your microphone.</dd></div>
+      <div><dt>Screen and camera</dt><dd>Record your screen, your camera, or both. Recording both needs Chrome or Edge.</dd></div>
+      <div><dt>Files</dt><dd>Upload audio or video files of up to 4 GB.</dd></div>
+      <div><dt>YouTube and TikTok</dt><dd>Paste a link to a video to transcribe it.</dd></div>
+      <div><dt>Shared links</dt><dd>Use files from places like Dropbox and Google Drive, if they open without signing in.</dd></div>
+    </dl>
   </section>
 
   <section class="wrap" id="proof">
@@ -72,16 +78,11 @@
     </div>
   </section>
 
-  <section class="wrap">
-    <h2>In the room, online, or already recorded.</h2>
-    <dl class="inputs">
-      <div><dt>Microphone</dt><dd>Record a conversation in your browser, and read the transcript as people speak.</dd></div>
-      <div><dt>Online meetings</dt><dd>Record the sound of the browser tab your meeting is in, together with your microphone.</dd></div>
-      <div><dt>Screen and camera</dt><dd>Record your screen, your camera, or both. Recording both needs Chrome or Edge.</dd></div>
-      <div><dt>Files</dt><dd>Upload audio or video files of up to 4 GB.</dd></div>
-      <div><dt>YouTube and TikTok</dt><dd>Paste a link to a video to transcribe it.</dd></div>
-      <div><dt>Shared links</dt><dd>Use files from places like Dropbox and Google Drive, if they open without signing in.</dd></div>
-    </dl>
+  <section class="wrap side share">
+    <div><h2>Share it with your team, or with anyone.</h2><p class="lead">Give colleagues access to a record or a whole folder, to view or to edit. For everyone else, make a public link to a record. It opens without signing in.</p>
+      <ul class="small"><li>Choose what a link shows: the transcript, the minutes, the recording</li><li>Set an expiry date and a password</li><li>Discuss a meeting in comments, next to the transcript</li><li>Keep records and folders private until you are ready</li></ul>
+      <p class="note">Sharing, roles and the activity log need Cloudflare Access, so that each person has their own account. You can add it after you deploy.</p></div>
+    <figure><div class="shot"><img src="/img/en/share.webp" width="1022" height="1164" loading="lazy" alt="The share window in OpenMimi, with a public link that shows the transcript and minutes, expires on a set date and asks for a password."></div></figure>
   </section>
 
   <section class="wrap side">
@@ -95,6 +96,24 @@
     <figure class="rules"><div class="shot"><img src="/img/en/rules.webp" width="1720" height="587" loading="lazy" alt="A list of automation rules that generate minutes, move records to folders and translate them when a transcript is ready."></div></figure>
   </section>
 
+  <section class="wrap">
+    <h2>Also included.</h2>
+    <dl class="inputs">
+      <div><dt>Folders and search</dt><dd>Sort records into folders inside folders, star the ones you need, and search every title and transcript.</dd></div>
+      <div><dt>Your own minutes</dt><dd>Pick a template or write one, edit the result by hand, or see it as a mind map.</dd></div>
+      <div><dt>Notes on the transcript</dt><dd>Add bookmarks, highlights and attachments. Correct lines, or find and replace across the whole transcript.</dd></div>
+      <div><dt>Speaker insights</dt><dd>See who spoke and for how long, plus the open questions and risks the AI noticed.</dd></div>
+      <div><dt>Members and roles</dt><dd>Make people admins or members, and hand over someone’s records when they leave.</dd></div>
+      <div><dt>Security and clean-up</dt><dd>Check the activity log, restore records from the trash, and delete old ones on a schedule.</dd></div>
+    </dl>
+  </section>
+
+  <section class="wrap">
+    <h2>Japanese, English, or both at once.</h2>
+    <p class="lead">Each person is written down in the language they spoke, with no setting to change mid-meeting. These lines come from the sample meeting’s transcript.</p>
+    <ol class="talk"><li><b>Emma　0:35</b>Sorry, can I jump in here? Did we send a status update to the customers?</li><li lang="ja"><b>Tanaka　0:40</b>はい、エマさん。ステータスページは更新しましたが、個別のEメールはまだ送っていません。</li><li><b>Emma　0:48</b>Okay, I think we should send a short apology by tomorrow morning.</li></ol>
+  </section>
+
   <div class="keep"><div class="wrap">
     <h2>Know where your data goes.</h2>
     <p class="lead">Recordings and transcripts are stored in your own Cloudflare account. Only the following is sent elsewhere for processing.</p>
@@ -102,12 +121,13 @@
       <tr><td>Audio and your vocabulary list</td><td>ElevenLabs</td><td>When you add an ElevenLabs key, for every transcription</td></tr>
       <tr><td>YouTube and TikTok links</td><td>ElevenLabs, which also fetches the video</td><td>When you paste a link</td></tr>
       <tr><td>Transcript text</td><td>OpenAI, or an AI server you choose</td><td>When you add an OpenAI key, for minutes, questions and translation</td></tr>
+      <tr><td>Record names, comments and email addresses</td><td>Resend</td><td>When you set up email notifications</td></tr>
     </tbody></table>
   </div></div>
 
   <section class="wrap side phone">
     <div><h2>Take your meetings with you.</h2><p class="lead">There is no app store to go through. Add OpenMimi to your phone or computer from the browser.</p>
-      <ul class="small"><li>Interface in English and Japanese</li><li>Translation into 18 languages</li><li>Export as Markdown, plain text or subtitles (SRT)</li><li>Private or shared, for each meeting (needs Cloudflare Access)</li></ul></div>
+      <ul class="small"><li>Interface in English and Japanese</li><li>Translation into 18 languages</li><li>Export as Markdown, plain text or subtitles (SRT)</li></ul></div>
     <figure><div class="shot"><img src="/img/en/phone.webp" width="780" height="1600" loading="lazy" alt="Meeting minutes open on a phone."></div></figure>
   </section>
 
@@ -119,7 +139,8 @@
       <li><h3>An ElevenLabs API key (optional)</h3><p>Transcribes with ElevenLabs instead of Cloudflare. Needed for live transcription, vocabulary, and YouTube and TikTok links.</p></li>
       <li><h3>An OpenAI API key (optional)</h3><p>Writes minutes, answers and translations with OpenAI instead of Cloudflare. You can also use another server that supports the OpenAI Responses API.</p></li>
     </ol>
-    <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">Read the setup steps</a></div>
+    <p class="lead">The button copies OpenMimi to your GitHub or GitLab account and sets it up in Cloudflare. You choose a password, then sign in. You can add the optional keys later.</p>
+    <div class="actions"><a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi">Deploy to Cloudflare</a><a class="plain" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">Read the setup steps</a></div>
   </section>
 
   <section class="wrap end">

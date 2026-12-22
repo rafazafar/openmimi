@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenMimi｜日本語と英語が混ざる会議の文字起こしと議事録作成（オープンソース）</title>
-<meta name="description" content="OpenMimi は、会議の録音から文字起こしと議事録を作るオープンソースのツールです。日本語と英語が混ざる会議に対応。録音と文字起こしは自社の Cloudflare アカウントに保存されます。Notta の代わりに使えます。">
+<title>OpenMimi｜会議の文字起こしと共有をひとつにまとめたオープンソースのプラットフォーム</title>
+<meta name="description" content="OpenMimi は、会議の録音、文字起こし、議事録、検索、共有をまとめて行える、オープンソースのプラットフォームです。データは自社の Cloudflare アカウントに保存されます。Notta の代わりに使えます。">
 <link rel="canonical" href="https://openmimi.zafar.dev/ja">
 <link rel="alternate" hreflang="en" href="https://openmimi.zafar.dev/">
 <link rel="alternate" hreflang="ja" href="https://openmimi.zafar.dev/ja">
@@ -15,12 +15,12 @@
 <meta property="og:url" content="https://openmimi.zafar.dev/ja">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:site_name" content="OpenMimi">
-<meta property="og:title" content="日本語と英語が混ざる会議を、議事録に。">
-<meta property="og:description" content="会議の録音から文字起こしと議事録を作る、オープンソースのツールです。録音は自社の Cloudflare アカウントに保存されます。">
+<meta property="og:title" content="会議の文字起こしから共有まで、これひとつで。">
+<meta property="og:description" content="会議の文字起こしと共有をまとめて行える、オープンソースのプラットフォームです。データは自社の Cloudflare アカウントに保存されます。">
 <meta property="og:image" content="https://openmimi.zafar.dev/img/ja/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "OpenMimi", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "inLanguage": ["ja", "en"], "description": "OpenMimi は、会議の録音から文字起こしと議事録を作るオープンソースのツールです。日本語と英語が混ざる会議に対応。録音と文字起こしは自社の Cloudflare アカウントに保存されます。Notta の代わりに使えます。", "license": "https://github.com/rafazafar/openmimi/blob/main/LICENSE", "url": "https://openmimi.zafar.dev/ja", "sameAs": "https://github.com/rafazafar/openmimi", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "OpenMimi", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "inLanguage": ["ja", "en"], "description": "OpenMimi は、会議の録音、文字起こし、議事録、検索、共有をまとめて行える、オープンソースのプラットフォームです。データは自社の Cloudflare アカウントに保存されます。Notta の代わりに使えます。", "license": "https://github.com/rafazafar/openmimi/blob/main/LICENSE", "url": "https://openmimi.zafar.dev/ja", "sameAs": "https://github.com/rafazafar/openmimi", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 <link rel="stylesheet" href="/style.css">
 <script src="/site.js" defer></script>
 </head>
@@ -31,16 +31,22 @@
 </header>
 <main>
   <section class="hero wrap">
-    <h1>日本語と英語が混ざる会議を、議事録に。</h1>
-    <p class="lead">OpenMimi は、会議の録音から文字起こしと議事録を作るオープンソースのツールです。録音も文字起こしも、自社の Cloudflare アカウントに保存されます。</p>
-    <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">導入手順を見る（英語）</a><a class="plain" href="#proof">議事録の例を試す</a></div>
+    <h1>会議の文字起こしから共有まで、これひとつで。</h1>
+    <p class="lead">OpenMimi は、会議の録音、文字起こし、議事録、検索、共有をまとめて行える、オープンソースのプラットフォームです。データは自社の Cloudflare アカウントに保存されます。</p>
+    <div class="actions"><a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi">Cloudflare にデプロイ</a><a class="plain" href="#proof">議事録の例を試す</a></div>
     <figure><div class="shot"><img src="/img/ja/meeting.webp" width="2040" height="1290" alt="OpenMimi の会議画面。左に日本語と英語が混ざった文字起こし、右に議事録があり、議事録の各項目に発言時刻へのリンクが付いている。" fetchpriority="high"></div><figcaption>実際の画面です。会議はサンプルです。</figcaption></figure>
   </section>
 
   <section class="wrap">
-    <h2>途中で言語が変わっても、話したとおりに書き起こします。</h2>
-    <p class="lead">会議の前に言語を切り替える必要はありません。下は、サンプル会議の文字起こしをそのまま載せたものです。</p>
-    <ol class="talk"><li lang="en"><b>Emma　0:35</b>Sorry, can I jump in here? Did we send a status update to the customers?</li><li><b>田中　0:40</b>はい、エマさん。ステータスページは更新しましたが、個別のEメールはまだ送っていません。</li><li lang="en"><b>Emma　0:48</b>Okay, I think we should send a short apology by tomorrow morning.</li></ol>
+    <h2>会議室でも、オンラインでも、録画済みの動画でも。</h2>
+    <dl class="inputs">
+      <div><dt>マイクで録音</dt><dd>会議室の会話をブラウザで録音します。録音中に文字起こしを読むこともできます。</dd></div>
+      <div><dt>オンライン会議の音声</dt><dd>会議を開いているブラウザのタブの音声とマイクを、まとめて録音します。</dd></div>
+      <div><dt>画面とカメラの録画</dt><dd>画面だけ、カメラだけ、または両方を録画します。両方の録画には Chrome か Edge が必要です。</dd></div>
+      <div><dt>ファイルのアップロード</dt><dd>4 GB までの音声ファイルや動画ファイルに対応しています。</dd></div>
+      <div><dt>YouTube と TikTok</dt><dd>動画のリンクを貼り付けると、文字起こしを始めます。</dd></div>
+      <div><dt>共有リンク</dt><dd>Dropbox や Google ドライブなど、サインインなしで開けるファイルに対応しています。</dd></div>
+    </dl>
   </section>
 
   <section class="wrap" id="proof">
@@ -72,16 +78,11 @@
     </div>
   </section>
 
-  <section class="wrap">
-    <h2>会議室でも、オンラインでも、録画済みの動画でも。</h2>
-    <dl class="inputs">
-      <div><dt>マイクで録音</dt><dd>会議室の会話をブラウザで録音します。録音中に文字起こしを読むこともできます。</dd></div>
-      <div><dt>オンライン会議の音声</dt><dd>会議を開いているブラウザのタブの音声とマイクを、まとめて録音します。</dd></div>
-      <div><dt>画面とカメラの録画</dt><dd>画面だけ、カメラだけ、または両方を録画します。両方の録画には Chrome か Edge が必要です。</dd></div>
-      <div><dt>ファイルのアップロード</dt><dd>4 GB までの音声ファイルや動画ファイルに対応しています。</dd></div>
-      <div><dt>YouTube と TikTok</dt><dd>動画のリンクを貼り付けると、文字起こしを始めます。</dd></div>
-      <div><dt>共有リンク</dt><dd>Dropbox や Google ドライブなど、サインインなしで開けるファイルに対応しています。</dd></div>
-    </dl>
+  <section class="wrap side share">
+    <div><h2>チームにも、社外の人にも、すぐに共有。</h2><p class="lead">記録やフォルダごとに、閲覧だけか編集もできるかを選んで、メンバーと共有できます。それ以外の人には、ログインせずに記録を開ける公開リンクを送れます。</p>
+      <ul class="small"><li>文字起こし、議事録、録音のうち、見せるものを選択</li><li>リンクに有効期限とパスワードを設定</li><li>文字起こしの横で、コメントを使って相談</li><li>共有するまで、記録やフォルダを非公開に</li></ul>
+      <p class="note">共有、権限、操作の履歴を使うには、一人ひとりのアカウントを区別するために Cloudflare Access の設定が必要です。導入後に追加できます。</p></div>
+    <figure><div class="shot"><img src="/img/ja/share.webp" width="1022" height="1164" loading="lazy" alt="OpenMimi の共有画面。文字起こしと議事録を見せる公開リンクに、有効期限とパスワードが設定されている。"></div></figure>
   </section>
 
   <section class="wrap side">
@@ -95,6 +96,24 @@
     <figure class="rules"><div class="shot"><img src="/img/ja/rules.webp" width="1720" height="587" loading="lazy" alt="自動化ルールの一覧。文字起こしの完了時に、議事録の生成、フォルダへの移動、翻訳を行うルールが有効になっている。"></div></figure>
   </section>
 
+  <section class="wrap">
+    <h2>会議の記録に必要な機能を、ひととおり。</h2>
+    <dl class="inputs">
+      <div><dt>フォルダと検索</dt><dd>フォルダの中にもフォルダを作って整理できます。スターを付けたり、すべてのタイトルと文字起こしを検索したりできます。</dd></div>
+      <div><dt>自由に作れる議事録</dt><dd>テンプレートを選ぶか自分で作り、できあがった議事録を手で直せます。マインドマップでも表示できます。</dd></div>
+      <div><dt>文字起こしへの書き込み</dt><dd>ブックマーク、ハイライト、添付ファイルを付けられます。行の修正や、全体の検索と置換もできます。</dd></div>
+      <div><dt>話者の分析</dt><dd>誰がどのくらい話したかに加えて、AI が見つけた未解決の質問やリスクを確認できます。</dd></div>
+      <div><dt>メンバーと権限</dt><dd>管理者とメンバーを分けて管理できます。退職する人の記録は、別の人に引き継げます。</dd></div>
+      <div><dt>セキュリティと整理</dt><dd>操作の履歴を確認し、ゴミ箱から記録を元に戻せます。古い記録を自動で削除する設定もあります。</dd></div>
+    </dl>
+  </section>
+
+  <section class="wrap">
+    <h2>日本語でも、英語でも、混ざっていても。</h2>
+    <p class="lead">会議の前に言語を切り替える必要はありません。下は、サンプル会議の文字起こしをそのまま載せたものです。</p>
+    <ol class="talk"><li lang="en"><b>Emma　0:35</b>Sorry, can I jump in here? Did we send a status update to the customers?</li><li><b>田中　0:40</b>はい、エマさん。ステータスページは更新しましたが、個別のEメールはまだ送っていません。</li><li lang="en"><b>Emma　0:48</b>Okay, I think we should send a short apology by tomorrow morning.</li></ol>
+  </section>
+
   <div class="keep"><div class="wrap">
     <h2>どのデータがどこへ行くか、はっきりしています。</h2>
     <p class="lead">録音と文字起こしの保存先は、自社の Cloudflare アカウントです。処理のために外部へ送るのは、次のものだけです。</p>
@@ -102,12 +121,13 @@
       <tr><td>音声と、用語集の言葉</td><td>ElevenLabs</td><td>ElevenLabs の API キーを設定した場合、文字起こしのたび</td></tr>
       <tr><td>YouTube や TikTok のリンク</td><td>ElevenLabs（動画も ElevenLabs が取得します）</td><td>リンクを貼り付けたとき</td></tr>
       <tr><td>文字起こしのテキスト</td><td>OpenAI、または自社で指定した AI サーバー</td><td>OpenAI の API キーを設定した場合、議事録、質問、翻訳のとき</td></tr>
+      <tr><td>記録の名前、コメント、メールアドレス</td><td>Resend</td><td>メール通知を設定した場合</td></tr>
     </tbody></table>
   </div></div>
 
   <section class="wrap side phone">
     <div><h2>外出先でも、同じ会議を。</h2><p class="lead">アプリストアは必要ありません。スマートフォンやパソコンのブラウザから、アプリとして追加できます。</p>
-      <ul class="small"><li>画面は日本語と英語に対応</li><li>18言語への翻訳</li><li>Markdown、テキスト、字幕（SRT）で書き出し</li><li>会議ごとに、非公開か共有かを選択（Cloudflare Access の設定が必要）</li></ul></div>
+      <ul class="small"><li>画面は日本語と英語に対応</li><li>18言語への翻訳</li><li>Markdown、テキスト、字幕（SRT）で書き出し</li></ul></div>
     <figure><div class="shot"><img src="/img/ja/phone.webp" width="780" height="1600" loading="lazy" alt="スマートフォンで議事録を開いた画面。"></div></figure>
   </section>
 
@@ -119,7 +139,8 @@
       <li><h3>ElevenLabs の API キー（任意）</h3><p>Cloudflare の代わりに ElevenLabs で文字起こしをします。リアルタイム文字起こし、用語集、YouTube や TikTok のリンクに必要です。</p></li>
       <li><h3>OpenAI の API キー（任意）</h3><p>議事録、AI への質問、翻訳に、Cloudflare の代わりに OpenAI を使います。OpenAI の Responses API に対応した別のサーバーも指定できます。</p></li>
     </ol>
-    <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">導入手順を見る（英語）</a></div>
+    <p class="lead">ボタンを押すと、OpenMimi がご自身の GitHub または GitLab アカウントにコピーされ、Cloudflare に導入されます。パスワードを決めて、ログインするだけです。任意の API キーは後から追加できます。</p>
+    <div class="actions"><a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi">Cloudflare にデプロイ</a><a class="plain" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">導入手順を見る（英語）</a></div>
   </section>
 
   <section class="wrap end">
