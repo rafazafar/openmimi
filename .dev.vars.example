@@ -11,3 +11,5 @@ ELEVENLABS_API_KEY=
 # Optional. Sign in through Cloudflare Access instead of a shared password. See "Who can sign in" in README.md.
 # ACCESS_TEAM_DOMAIN=
 # ACCESS_AUD=
+# Optional. The address of the first admin, who can make others admins. Without it, everyone who signs in can change the workspace settings.
+ADMIN_EMAIL=

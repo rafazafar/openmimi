@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Written } from "../shared/languages";
-import type { Language, Usage } from "../shared/types";
+import type { Language, Session, Usage } from "../shared/types";
 import { Analytics } from "./Analytics";
 import { api } from "./api";
 import { Automations } from "./Automations";
+import { Members } from "./Members";
 import { writtenChoices } from "./Minutes";
 import { BookmarkSettings } from "./Notes";
 import { languageChoices } from "./New";
@@ -21,6 +22,7 @@ function Row({ name, hint, off, why, children }: { name: string; hint?: ReactNod
 }
 /** A switch. Without `onChange` it only shows how things are, and says why. */
 export const Toggle = ({ on, label, why, onChange }: { on: boolean; label: string; why?: string; onChange?: (on: boolean) => void }) => <button type="button" role="switch" aria-checked={on} aria-disabled={!onChange || undefined} aria-label={label} title={onChange ? undefined : why ?? later()} className={`toggle ${onChange ? "live-switch" : ""}`} onClick={onChange && (() => onChange(!on))} />;
+const adminsOnly = () => T("Only an admin can change this.", "変更できるのは管理者だけです。");
 const OffButton = ({ children }: { children: string }) => <Off className="button" label={children}>{children}</Off>;
 
 /** A picture that is also the button for choosing another. */
@@ -78,9 +80,9 @@ function Workspace() {
   return (
     <>
       <Row name={T("My workspace logo", "ワークスペースのロゴ")} hint={T("Everyone sees it at the top right.", "画面右上に表示され、全員に見えます。")}>
-        <span className="picture">{space.logo !== null && <button type="button" className="button plain" onClick={() => void update(() => api.setLogo(null), T("Logo removed.", "ロゴを削除しました。"))}>{T("Remove", "削除")}</button>}
-          <PictureInput label={T("Upload logo", "ロゴをアップロード")} onPick={(file) => void update(async () => api.setLogo(await squarePicture(file)), T("Logo saved.", "ロゴを保存しました。"))}><WorkspaceLogo size={56} /></PictureInput></span></Row>
-      <Row name={T("Workspace name", "ワークスペース名")}>{name === null ? <button type="button" className="edit-value" onClick={() => setName(space.name)} aria-label={T("Change workspace name", "ワークスペース名を変更")}><span>{space.name}</span><Icon n="edit" /></button>
+        {!session.admin ? <span title={adminsOnly()}><WorkspaceLogo size={56} /></span> : <span className="picture">{space.logo !== null && <button type="button" className="button plain" onClick={() => void update(() => api.setLogo(null), T("Logo removed.", "ロゴを削除しました。"))}>{T("Remove", "削除")}</button>}
+          <PictureInput label={T("Upload logo", "ロゴをアップロード")} onPick={(file) => void update(async () => api.setLogo(await squarePicture(file)), T("Logo saved.", "ロゴを保存しました。"))}><WorkspaceLogo size={56} /></PictureInput></span>}</Row>
+      <Row name={T("Workspace name", "ワークスペース名")}>{!session.admin ? <span title={adminsOnly()}>{space.name}</span> : name === null ? <button type="button" className="edit-value" onClick={() => setName(space.name)} aria-label={T("Change workspace name", "ワークスペース名を変更")}><span>{space.name}</span><Icon n="edit" /></button>
         : <form className="inline" onSubmit={(e) => { e.preventDefault(); void store(); }}><input autoFocus aria-label={T("Workspace name", "ワークスペース名")} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setName(null); }} /><button type="button" className="button" onClick={() => setName(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!name.trim()}>{T("Save", "保存")}</button></form>}</Row>
       <h2>{T("Usage", "利用状況")}</h2>
       <div className="panel usage-panel">{problem ? <p role="alert" className="problem">{problem}</p> : <dl>
@@ -96,25 +98,25 @@ function WorkspacePreferences() {
       <Row name={T("Speech-to-text engine", "音声認識エンジン")} hint={T("Recordings are sent to ElevenLabs to be transcribed.", "録音は文字起こしのため ElevenLabs に送信されます。")}><span>ElevenLabs Scribe v3</span></Row>
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}><Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} /></Row>
       <Row name={T("Generate minutes automatically", "議事録を自動生成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Generate minutes automatically", "議事録を自動生成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
-      <Row name={T("Video recording for online meetings", "オンライン会議の録画")} hint={T("Films the shared tab as well as its sound. It can be switched for each recording. Takes about 700 MB an hour.", "共有したタブの映像も保存します。録音ごとに変更できます。1時間あたり約700 MBです。")}><Toggle on={session.workspace?.recordVideo ?? false} label={T("Video recording for online meetings", "オンライン会議の録画")} onChange={(recordVideo) => void attempt(async () => { await api.changeWorkspace({ recordVideo }); await refresh(); })} /></Row>
+      <Row name={T("Video recording for online meetings", "オンライン会議の録画")} hint={T("Films the shared tab as well as its sound. It can be switched for each recording. Takes about 700 MB an hour.", "共有したタブの映像も保存します。録音ごとに変更できます。1時間あたり約700 MBです。")}><Toggle on={session.workspace?.recordVideo ?? false} label={T("Video recording for online meetings", "オンライン会議の録画")} why={adminsOnly()} onChange={session.admin ? (recordVideo) => void attempt(async () => { await api.changeWorkspace({ recordVideo }); await refresh(); }) : undefined} /></Row>
       <Row name={T("Folder permissions", "フォルダの権限")} off={!session.accounts} why={needsAccounts()} hint={T("Set for each folder and record. Open its menu and choose Share.", "フォルダや記録ごとに設定します。メニューから「共有」を選んでください。")} />
       <Row name={T("Who can open new records", "新しい記録にアクセスできるユーザー")} off={!session.accounts} why={needsAccounts()} hint={T("Applies to records made from now on. A private folder always stays private.", "今後作成する記録に適用されます。非公開フォルダの中は常に非公開です。")}>
-        <Select aria-label={T("Who can open new records", "新しい記録にアクセスできるユーザー")} disabled={!session.accounts} value={session.workspace?.newRecords ?? "everyone"} options={[["everyone", T("Everyone in the workspace", "ワークスペースの全員")], ["private", T("Only the creator", "作成者のみ")]]} onChange={(newRecords) => void attempt(async () => { await api.changeWorkspace({ newRecords }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
+        <Select aria-label={T("Who can open new records", "新しい記録にアクセスできるユーザー")} disabled={!session.accounts || !session.admin} value={session.workspace?.newRecords ?? "everyone"} options={[["everyone", T("Everyone in the workspace", "ワークスペースの全員")], ["private", T("Only the creator", "作成者のみ")]]} onChange={(newRecords) => void attempt(async () => { await api.changeWorkspace({ newRecords }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
     </>
   );
 }
 
-type Page = { id: string; icon: IconName; name: string; body?: () => ReactNode };
+type Page = { id: string; icon: IconName; name: string; body?: () => ReactNode; /** Why it is greyed out, when it does exist. */ why?: string };
 const personal = (): Page[] => [
   { id: "", icon: "gear", name: T("Settings", "設定"), body: Account }, { id: "preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: Preferences },
   { id: "bot", icon: "bot", name: T("Meeting Bot", "会議ボット") }, { id: "scheduler", icon: "calendar", name: T("Scheduler", "スケジューラー") }, { id: "notification", icon: "bell", name: T("Notification", "通知") }];
-const shared = (): Page[] => [
+const shared = (s: Session): Page[] => [
   { id: "workspace", icon: "gear", name: T("Workspace settings", "ワークスペース設定"), body: Workspace }, { id: "workspace-preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: WorkspacePreferences },
-  { id: "members", icon: "people", name: T("Members", "メンバー") }, { id: "automations", icon: "bolt", name: T("Automations", "自動化"), body: Automations }, { id: "templates", icon: "template", name: T("Template library", "テンプレート"), body: TemplateLibrary }, { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集"), body: Vocabulary },
+  { id: "members", icon: "people", name: T("Members", "メンバー"), ...(!s.accounts ? { why: needsAccounts() } : !s.admin ? { why: T("Only an admin can open this.", "開けるのは管理者だけです。") } : { body: Members }) }, { id: "automations", icon: "bolt", name: T("Automations", "自動化"), body: Automations }, { id: "templates", icon: "template", name: T("Template library", "テンプレート"), body: TemplateLibrary }, { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集"), body: Vocabulary },
   { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク"), body: BookmarkSettings }, { id: "resources", icon: "folder", name: T("Resource Management", "リソース管理") }, { id: "analytics", icon: "pie", name: T("Analytics", "分析"), body: Analytics }, { id: "security", icon: "shield", name: T("Security", "セキュリティ") }, { id: "configuration", icon: "tools", name: T("Configuration", "構成") }];
 
 export function Settings({ page }: { page: string }) {
-  const [open, setOpen] = useState(false), groups = [[T("Personal", "個人"), personal()], [T("Workspace settings", "ワークスペース設定"), shared()]] as const;
+  const { session } = useApp(), [open, setOpen] = useState(false), groups = [[T("Personal", "個人"), personal()], [T("Workspace settings", "ワークスペース設定"), shared(session)]] as const;
   const now = groups.flatMap(([, l]) => l).find((p) => p.id === page && p.body), title = now?.name ?? T("Settings", "設定"), Body = now?.body;
   useEffect(() => { document.title = `${title} · OpenMimi`; setOpen(false); }, [title, page]);
   useEscape(open, () => setOpen(false));
@@ -126,7 +128,7 @@ export function Settings({ page }: { page: string }) {
         <Link to="/" className="nav-item back"><Icon n="left" /><span>{T("Back", "戻る")}</span></Link>
         {groups.map(([head, list]) => <div key={head}><p>{head}</p>{list.map((p) => p.body
           ? <Link key={p.id} to={`/settings${p.id && `/${p.id}`}`} className="nav-item" aria-current={p === now || p.id === now?.id ? "page" : undefined}><Icon n={p.icon} /><span>{p.name}</span></Link>
-          : <Off key={p.id} className="nav-item" label={p.name}><Icon n={p.icon} /><span>{p.name}</span></Off>)}</div>)}
+          : <Off key={p.id} className="nav-item" label={p.name} why={p.why}><Icon n={p.icon} /><span>{p.name}</span></Off>)}</div>)}
         <Off className="nav-item push" label={T("Integrations & Apps", "連携とアプリ")}><Icon n="apps" /><span>{T("Integrations & Apps", "連携とアプリ")}</span></Off>
       </nav>
       <header><IconButton className="hamburger" icon="menu" label={T("Menu", "メニュー")} onClick={() => setOpen(true)} /><h1>{title}</h1><AccountBar /></header>

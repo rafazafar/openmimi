@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { getSignedCookie, setSignedCookie } from "hono/cookie";
 import { verifyWithJwks } from "hono/jwt";
-import type { Person, UserSettings } from "../shared/types";
+import type { Person, Role, UserSettings } from "../shared/types";
 import type { App } from "./http";
 
 export const COOKIE = "openmimi";
@@ -34,9 +34,11 @@ async function identify(c: Context<App>): Promise<string | null | undefined> {
   }
 }
 
-export type User = Person & { settings: UserSettings; /** False for the account behind a shared password. */ personal: boolean };
-type Row = Person & { settings: string };
-const COLS = "id, name, email, picture, settings";
+export type User = Person & { settings: UserSettings; /** False for the account behind a shared password. */ personal: boolean; admin: boolean };
+type Row = Person & { settings: string; role: Role };
+const COLS = "id, name, email, picture, settings, role";
+/** The address in ADMIN_EMAIL is always an admin, so the workspace cannot end up without one. */
+export const isFirstAdmin = (env: Env, email: string | null) => Boolean(env.ADMIN_EMAIL) && email?.toLowerCase() === env.ADMIN_EMAIL.trim().toLowerCase();
 const firstName = (email: string) => email.split("@")[0]!.split(/[._-]+/).filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ") || email;
 
 /** The signed-in person, with an account made on their first visit. */
@@ -49,7 +51,10 @@ export async function whoIs(c: Context<App>): Promise<User | null> {
     await DB.prepare("INSERT INTO users (id, email, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").bind(email === null ? EVERYONE : crypto.randomUUID(), email, email === null ? "Everyone" : firstName(email), Date.now()).run();
     row = await find();
   }
-  return row && { ...row, settings: JSON.parse(row.settings) as UserSettings, personal: email !== null };
+  if (!row) return null;
+  const { role, settings, ...person } = row;
+  // Without personal accounts or a first admin there is nobody to hand out roles, so everyone may change the workspace.
+  return { ...person, settings: JSON.parse(settings) as UserSettings, personal: email !== null, admin: email === null || !c.env.ADMIN_EMAIL || role === "admin" || isFirstAdmin(c.env, email) };
 }
 /** What to store as the owner of something this person makes. Nobody owns what is made with a shared password. */
 export const ownerOf = (u: User) => (u.personal ? u.id : null);

@@ -1,9 +1,12 @@
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { User } from "./auth";
 
 export type App = { Bindings: Env; Variables: { user: User } };
 export const bad = (message: string, status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 502 | 503 = 400) => new HTTPException(status, { message });
+
+/** For routes that change something for the whole workspace. */
+export const adminOnly: MiddlewareHandler<App> = async (c, next) => { if (!c.var.user.admin) throw bad("Only an admin can change this.", 403); await next(); };
 
 export async function json(c: { req: { json(): Promise<unknown> } }): Promise<Record<string, unknown>> {
   const v: unknown = await c.req.json().catch(() => null);

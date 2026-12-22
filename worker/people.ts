@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { isWritten } from "../shared/languages";
-import type { Person, UserSettings } from "../shared/types";
-import { type App, bad, json, sendPicture, storePicture, text } from "./http";
+import { type Member, type Person, ROLES, type UserSettings } from "../shared/types";
+import { isFirstAdmin } from "./auth";
+import { adminOnly, type App, bad, changedOne, json, sendPicture, storePicture, text } from "./http";
 
 /** What each personal choice may be. */
 const SETTINGS: { [K in keyof Required<UserSettings>]: (v: unknown) => boolean } = {
@@ -14,6 +15,19 @@ const pictureKey = (id: string) => `users/${id}/picture`;
 /** The people who have signed in, and what each of them chose for themselves. */
 export const people = new Hono<App>()
   .get("/people", async (c) => c.json(c.var.user.personal ? (await c.env.DB.prepare("SELECT id, name, email, picture FROM users WHERE email IS NOT NULL ORDER BY name COLLATE NOCASE").all<Person>()).results : []))
+  .get("/members", adminOnly, async (c) => {
+    const { results } = await c.env.DB.prepare(`SELECT id, name, email, picture, role, created_at AS joined, (SELECT count(*) FROM meetings WHERE owner_id = users.id AND deleted_at IS NULL AND status <> 'uploading') AS records
+      FROM users WHERE email IS NOT NULL ORDER BY name COLLATE NOCASE`).all<Omit<Member, "fixed">>();
+    return c.json(results.map((m): Member => { const fixed = isFirstAdmin(c.env, m.email); return { ...m, role: fixed ? "admin" : m.role, fixed }; }));
+  })
+  .put("/members/:id/role", adminOnly, async (c) => {
+    const { role } = await json(c), id = c.req.param("id"), { DB } = c.env;
+    if (!(ROLES as readonly unknown[]).includes(role)) throw bad("Unknown role.");
+    if (!c.env.ADMIN_EMAIL) throw bad("Set ADMIN_EMAIL on the server first.", 503);
+    if (isFirstAdmin(c.env, await DB.prepare("SELECT email FROM users WHERE id = ?").bind(id).first<string>("email"))) throw bad("This admin is set on the server.", 403);
+    changedOne(await DB.prepare("UPDATE users SET role = ? WHERE id = ? AND email IS NOT NULL").bind(role, id).run());
+    return c.body(null, 204);
+  })
   .patch("/me", async (c) => {
     const b = await json(c), { id, personal } = c.var.user, name = b.name === undefined ? null : text(b.name, "Name", 60);
     if (name && !personal) throw bad("Personal accounts need Cloudflare Access.", 403);

@@ -116,7 +116,7 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
   return <>
     <Dialog side title={r ? T("Edit automation", "自動化を編集") : T("Create automation", "自動化を作成")} head={<NameHead name={name} onChange={setName} />} onClose={() => show(null)} onSubmit={() => { if (!ok) return; if (r) void store(); else setAsking(true); }}
       actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!ok}>{r ? T("Save", "保存") : T("Create automation", "自動化を作成")}</button></>}>
-      <div className="segmented full"><Off label={T("Workspace", "ワークスペース")} why={T("Needs administrator roles, which are not available yet.", "管理者の役割が必要ですが、まだ使えません。")}>{T("Workspace", "ワークスペース")}</Off><button type="button" aria-pressed>{T("Personal", "個人")}</button></div>
+      <div className="segmented full"><Off label={T("Workspace", "ワークスペース")} why={T("Automations for the whole workspace are not available yet.", "ワークスペース全体の自動化はまだ使えません。")}>{T("Workspace", "ワークスペース")}</Off><button type="button" aria-pressed>{T("Personal", "個人")}</button></div>
       <section className="part"><h3>{T("Trigger", "トリガー")}</h3>
         <label className="field"><span>{T("Trigger when", "実行するタイミング")}</span><Select<typeof trigger> value={trigger} options={[...(trigger ? [] : [["", T("Choose a trigger", "トリガーを選択")] as const]), ["done", T("Transcription completed", "文字起こしが完了したとき")], ["inside", T("New transcript in folder", "フォルダに記録が追加されたとき")]]} onChange={change} /></label>
         {trigger && <div className="config">

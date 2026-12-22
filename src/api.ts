@@ -5,7 +5,7 @@ import type { BookmarkKind, Color } from "../shared/notes";
 import type { Flow, Rule, Sweep } from "../shared/rules";
 import type { CustomTemplate } from "../shared/templates";
 import type { Translation, VocabularyWord } from "../shared/words";
-import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, PART_SIZE, type Person, type Session, type Sharing, type UploadedPart, type Usage, type UserSettings, type View, type WorkspaceSettings } from "../shared/types";
+import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, type Member, PART_SIZE, type Person, type Role, type Session, type Sharing, type UploadedPart, type Usage, type UserSettings, type View, type WorkspaceSettings } from "../shared/types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -58,6 +58,8 @@ export const api = {
   search: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
   list: (w: Where) => read<MeetingListItem[]>("view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`),
   people: () => read<Person[]>("/people"),
+  members: () => read<Member[]>("/members"),
+  setRole: (id: string, role: Role) => call(`/members/${id}/role`, "PUT", { role }),
   /** null puts a choice back to its default. */
   changeMe: (change: { name?: string } & { [K in keyof UserSettings]: UserSettings[K] | null }) => call("/me", "PATCH", change),
   setPicture: (picture: Blob | null) => (picture ? call("/me/picture", "PUT", picture) : call("/me/picture", "DELETE")),
