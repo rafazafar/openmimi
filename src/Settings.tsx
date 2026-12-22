@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Written } from "../shared/languages";
-import type { Language, Session, Usage } from "../shared/types";
+import { ENGINES, type Language, type Session, type Usage } from "../shared/types";
 import { Analytics } from "./Analytics";
 import { api } from "./api";
 import { Automations } from "./Automations";
@@ -24,6 +24,7 @@ export function Row({ name, hint, off, why, children }: { name: string; hint?: R
 }
 /** A switch. Without `onChange` it only shows how things are, and says why. */
 export const Toggle = ({ on, label, why, onChange }: { on: boolean; label: string; why?: string; onChange?: (on: boolean) => void }) => <button type="button" role="switch" aria-checked={on} aria-disabled={!onChange || undefined} aria-label={label} title={onChange ? undefined : why ?? later()} className={`toggle ${onChange ? "live-switch" : ""}`} onClick={onChange && (() => onChange(!on))} />;
+const needsElevenLabs = () => T("Needs an ElevenLabs API key on the server.", "サーバーに ElevenLabs の API キーが必要です。");
 export const adminsOnly = () => T("Only an admin can change this.", "変更できるのは管理者だけです。");
 const OffButton = ({ children }: { children: string }) => <Off className="button" label={children}>{children}</Off>;
 
@@ -66,7 +67,7 @@ function Preferences() {
       <Row name={T("Appearance", "外観")} hint={T("Saved in this browser.", "このブラウザに保存されます。")}><Select<Prefs["theme"]> id={theme} aria-label={T("Appearance", "外観")} value={prefs.theme} options={[["light", T("Light", "ライト")], ["dark", T("Dark", "ダーク")], ["device", T("Same as device", "端末の設定に合わせる")]]} onChange={(t) => setPref({ theme: t })} /></Row>
       <h2>{T("Transcription & minutes settings", "文字起こしと議事録の設定")}</h2>
       <Row name={T("Transcription language", "文字起こし言語")} hint={T("Default for new recordings and uploads. Saved in this browser.", "新しい録音とアップロードで最初に選ばれます。このブラウザに保存されます。")}><Select<Language> id={spoken} aria-label={T("Transcription language", "文字起こし言語")} value={prefs.spoken} options={languageChoices()} onChange={(l) => setPref({ spoken: l })} /></Row>
-      <Row name={T("Real-time transcription", "リアルタイム文字起こし")} hint={T("Shows the words while you record. ElevenLabs bills this on top of the full transcript made afterwards.", "録音中に文字を表示します。終了後の文字起こしとは別に、ElevenLabs の料金がかかります。")}><Toggle on={session.me?.settings.live ?? false} label={T("Real-time transcription", "リアルタイム文字起こし")} onChange={(live) => void attempt(async () => { await api.changeMe({ live }); await refresh(); })} /></Row>
+      <Row name={T("Real-time transcription", "リアルタイム文字起こし")} off={session.speech !== "elevenlabs"} why={needsElevenLabs()} hint={T("Shows the words while you record. ElevenLabs bills this on top of the full transcript made afterwards.", "録音中に文字を表示します。終了後の文字起こしとは別に、ElevenLabs の料金がかかります。")}><Toggle on={session.speech === "elevenlabs" && (session.me?.settings.live ?? false)} why={needsElevenLabs()} label={T("Real-time transcription", "リアルタイム文字起こし")} onChange={session.speech !== "elevenlabs" ? undefined : (live) => void attempt(async () => { await api.changeMe({ live }); await refresh(); })} /></Row>
       <Row name={T("Minutes language", "議事録の言語")} hint={T("Minutes of new records are generated in this language.", "新しい記録の議事録は、この言語で生成されます。")}><Select aria-label={T("Minutes language", "議事録の言語")} value={session.me?.settings.minutesLanguage ?? ""} options={writtenChoices()} onChange={(l) => void attempt(async () => { await api.changeMe({ minutesLanguage: (l || null) as Written | null }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
       <h2>{T("Email Settings", "メール設定")}</h2>
       <Row name={T("Email language", "メールの言語")} off={!session.mail} why={noMail()}><Select<"en" | "ja"> aria-label={T("Email language", "メールの言語")} disabled={!session.mail} value={session.me?.settings.mailLanguage ?? "en"} options={[["en", "English"], ["ja", "日本語"]]} onChange={(mailLanguage) => void attempt(async () => { await api.changeMe({ mailLanguage }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
@@ -111,7 +112,7 @@ function WorkspacePreferences() {
   const { session, attempt, refresh } = useApp();
   return (
     <>
-      <Row name={T("Speech-to-text engine", "音声認識エンジン")} hint={T("Recordings are sent to ElevenLabs to be transcribed.", "録音は文字起こしのため ElevenLabs に送信されます。")}><span>ElevenLabs Scribe v3</span></Row>
+      <Row name={T("Speech-to-text engine", "音声認識エンジン")} hint={session.speech === "elevenlabs" ? T("Recordings are sent to ElevenLabs to be transcribed.", "録音は文字起こしのため ElevenLabs に送信されます。") : T("Recordings are transcribed on Cloudflare. Add ELEVENLABS_API_KEY on the server to use ElevenLabs.", "録音は Cloudflare 上で文字起こしされます。ElevenLabs を使うには、サーバーに ELEVENLABS_API_KEY を追加してください。")}><span>{ENGINES[session.speech]}</span></Row>
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}><Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} /></Row>
       <Row name={T("Generate minutes automatically", "議事録を自動生成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Generate minutes automatically", "議事録を自動生成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
       <Row name={T("Video recording for online meetings", "オンライン会議の録画")} hint={T("Films the shared tab as well as its sound. It can be switched for each recording. Takes about 700 MB an hour.", "共有したタブの映像も保存します。録音ごとに変更できます。1時間あたり約700 MBです。")}><Toggle on={session.workspace?.recordVideo ?? false} label={T("Video recording for online meetings", "オンライン会議の録画")} why={adminsOnly()} onChange={session.admin ? (recordVideo) => void attempt(async () => { await api.changeWorkspace({ recordVideo }); await refresh(); }) : undefined} /></Row>

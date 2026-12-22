@@ -53,18 +53,20 @@ Open source, and hosted in your own Cloudflare account. An alternative to Notta.
 You need:
 
 - A Cloudflare account on the Workers Paid plan. The free plan allows 10 ms of processing per step, which long transcripts are likely to exceed.
-- An [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys), for transcription.
-- Optional: an OpenAI API key, or a key for [another server](#settings) that supports OpenAI's Responses API. Minutes, Ask AI, insights and translation need it.
+- Optional: an [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys), to transcribe with Scribe v3.
+- Optional: an OpenAI API key, or a key for [another server](#settings) that supports OpenAI's Responses API, for minutes, Ask AI, insights and translation.
+
+Without these keys, OpenMimi uses Cloudflare Workers AI: Deepgram Nova-3 for transcription and gpt-oss-120b for the rest. Cloudflare bills this to your account after a free daily allowance. Live transcription, YouTube and TikTok links, and My Vocabulary work only with ElevenLabs.
 
 ### With the button
 
 <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a>
 
 1. Select the button. Cloudflare copies this repository to your GitHub or GitLab account.
-2. Enter a password for signing in and your ElevenLabs API key. Keep the suggested names, then deploy.
+2. Enter a password for signing in. Keep the suggested names, then deploy.
 3. Open the address Cloudflare shows you, and sign in.
 
-To turn on the AI features, open **Workers & Pages** in the Cloudflare dashboard, select your Worker, then **Settings > Variables and Secrets**. Add `OPENAI_API_KEY` as a secret.
+To use ElevenLabs or OpenAI, open **Workers & Pages** in the Cloudflare dashboard, select your Worker, then **Settings > Variables and Secrets**. Add `ELEVENLABS_API_KEY` or `OPENAI_API_KEY` as a secret. To turn off the AI features completely, set `ELEVENLABS_API_KEY`, leave out `OPENAI_API_KEY`, and remove `ai` from `wrangler.jsonc`.
 
 Changes you push to your copy deploy automatically.
 
@@ -86,7 +88,7 @@ npm run deploy
 
 ```bash
 npx wrangler secret put APP_PASSWORD          # or use Cloudflare Access, see below
-npx wrangler secret put ELEVENLABS_API_KEY
+npx wrangler secret put ELEVENLABS_API_KEY    # optional
 npx wrangler secret put OPENAI_API_KEY        # optional
 ```
 
@@ -136,13 +138,13 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 
 | What | Goes to | When |
 | --- | --- | --- |
-| Audio, and the words in My Vocabulary | ElevenLabs | For every transcription |
+| Audio, and the words in My Vocabulary | ElevenLabs | For every transcription, if you set `ELEVENLABS_API_KEY` |
 | Live sound from the browser | ElevenLabs | While you record with real-time transcription on |
 | A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
 | Names of records and folders, comments, and the address of the person notified | Resend | If you set up emails |
 | Transcript text | OpenAI, or the server in `OPENAI_BASE_URL` | If you set `OPENAI_API_KEY` |
 
-OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.
+Without those keys, audio and transcript text are processed by Workers AI in your Cloudflare account. OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.
 
 ## Settings
 
@@ -150,7 +152,7 @@ OpenMimi asks the AI server not to store its responses. Each provider's own data
 | --- | --- | --- |
 | `ELEVENLABS_BASE_URL` | `vars` in `wrangler.jsonc` | A regional ElevenLabs server, for example `https://api.eu.residency.elevenlabs.io`. |
 | `OPENAI_BASE_URL` | A secret | Another server that supports OpenAI's Responses API, for example `https://router.example.com/v1`. It must be reachable from the internet over HTTPS. |
-| `SUMMARY_MODEL` | A secret | The model for all AI features. It must support structured output. |
+| `SUMMARY_MODEL` | A secret | The model for all AI features. It must support structured output. Without `OPENAI_API_KEY`, it can name a Workers AI model that starts with `@cf/`. |
 
 Setting the last two as secrets keeps the address of a private server out of the repository.
 
@@ -163,9 +165,11 @@ npm run dev                      # http://localhost:8787
 npm test
 ```
 
+Workers AI has no local version, so `npm run dev` needs both API keys to transcribe and write minutes. To use Workers AI instead, run `npm run dev:cloudflare`. It signs in to your Cloudflare account and uses its allowance. If you have several accounts, set `CLOUDFLARE_ACCOUNT_ID` first.
+
 ## How it works
 
-An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs Scribe v3, saves the transcript, and asks the AI server for the minutes. If the minutes fail, the transcript is still kept. Once a day, a scheduled job runs the auto-deletion rules, if there are any.
+An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs Scribe v3 or Workers AI, saves the transcript, and asks the AI server for the minutes. If the minutes fail, the transcript is still kept. Once a day, a scheduled job runs the auto-deletion rules, if there are any.
 
 | Folder | Contents |
 | --- | --- |

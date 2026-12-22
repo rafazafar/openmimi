@@ -1,10 +1,12 @@
 # Copy to .dev.vars for local development. In production set these with `npx wrangler secret put NAME`.
 # The Deploy to Cloudflare button asks for every line that is not commented out, and none can be skipped. Keep optional ones commented.
 APP_PASSWORD=
-ELEVENLABS_API_KEY=
-# Optional. Without it, meetings are transcribed but get no minutes, and the other AI features stay off.
+# Optional. Transcribes with ElevenLabs instead of Cloudflare Workers AI. Also needed for live transcription, YouTube and TikTok links, and My Vocabulary.
+# ELEVENLABS_API_KEY=
+# Optional. Uses OpenAI instead of Cloudflare Workers AI for minutes and the other AI features.
 # OPENAI_API_KEY=
 # Optional. Another server that supports OpenAI's Responses API, and the model it should use. Without them, OpenAI is used.
+# Without OPENAI_API_KEY, SUMMARY_MODEL can name another Workers AI model, such as @cf/zai-org/glm-5.3.
 # OPENAI_BASE_URL=
 # SUMMARY_MODEL=
 

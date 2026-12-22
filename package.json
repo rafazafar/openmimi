@@ -9,7 +9,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev --local",
+    "dev:cloudflare": "wrangler d1 migrations apply DB --local && wrangler dev",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -20,9 +21,6 @@
     "bindings": {
       "APP_PASSWORD": {
         "description": "The password everyone signs in with. Make it long. You can switch to Cloudflare Access later."
-      },
-      "ELEVENLABS_API_KEY": {
-        "description": "Used for transcription. Create one in [ElevenLabs](https://elevenlabs.io/app/settings/api-keys)."
       },
       "ELEVENLABS_BASE_URL": {
         "description": "Keep this unless your ElevenLabs account uses a regional server."

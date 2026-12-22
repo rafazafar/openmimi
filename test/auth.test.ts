@@ -13,7 +13,9 @@ test("a visitor with a valid Access token gets in", async () => {
   expect(await (await ask(access, "/session")).json()).toMatchObject({ signedIn: false, model: null });
 });
 test("the model is shown without the route in front of it", () => {
-  expect(["cx/bla-bla", "@cf/openai/gpt-oss-120b", "bla-bla"].map((SUMMARY_MODEL) => modelName({ ...access, SUMMARY_MODEL } as Env))).toEqual(["bla-bla", "gpt-oss-120b", "bla-bla"]);
+  expect(["cx/bla-bla", "bla-bla"].map((SUMMARY_MODEL) => modelName({ ...access, SUMMARY_MODEL } as Env))).toEqual(["bla-bla", "bla-bla"]);
+  // Without a key it is the model on Workers AI, whatever was meant for OpenAI.
+  expect(["cx/bla-bla", "@cf/zai-org/glm-5.3"].map((SUMMARY_MODEL) => modelName({ ...access, OPENAI_API_KEY: "", SUMMARY_MODEL } as Env))).toEqual(["gpt-oss-120b", "glm-5.3"]);
 });
 test("tokens that are forged, expired, or for another app or team are refused", async () => {
   serveKeys();

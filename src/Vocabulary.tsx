@@ -8,7 +8,7 @@ import { Checkbox, Dialog, Empty, Icon, IconButton, Menu } from "./ui";
 
 /** Names and terms the speech recognition listens for. */
 export function Vocabulary() {
-  const { version, show, attempt, say } = useApp(), [list, setList] = useState<VocabularyWord[] | null>(null), [problem, setProblem] = useState(""), [find, setFind] = useState(""), [picked, setPicked] = useState<ReadonlySet<string>>(new Set()), file = useRef<HTMLInputElement>(null);
+  const { version, show, attempt, say, session } = useApp(), [list, setList] = useState<VocabularyWord[] | null>(null), [problem, setProblem] = useState(""), [find, setFind] = useState(""), [picked, setPicked] = useState<ReadonlySet<string>>(new Set()), file = useRef<HTMLInputElement>(null);
   useEffect(() => { let stale = false; api.words().then((w) => { if (!stale) { setList(w); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
   const q = find.trim().toLowerCase(), shown = list?.filter((w) => w.word.toLowerCase().includes(q)) ?? [], chosen = shown.filter((w) => picked.has(w.id));
   const add = async (words: string[]) => {
@@ -22,7 +22,7 @@ export function Vocabulary() {
   const pick = (ids: string[], on: boolean) => setPicked((p) => { const n = new Set(p); for (const id of ids) if (on) n.add(id); else n.delete(id); return n; });
   return (
     <div className="vocabulary">
-      <p className="hint">{T("Add names, products and special terms so that they are recognized correctly. They apply to new transcripts of the whole workspace.", "人名、製品名、専門用語を登録すると、正しく認識されやすくなります。ワークスペース全体の新しい文字起こしに適用されます。")} {T("ElevenLabs charges about 20% more per recording while the list has words.", "用語が登録されている間、ElevenLabs の文字起こし料金は約20%高くなります。")}</p>
+      <p className="hint">{T("Add names, products and special terms so that they are recognized correctly. They apply to new transcripts of the whole workspace.", "人名、製品名、専門用語を登録すると、正しく認識されやすくなります。ワークスペース全体の新しい文字起こしに適用されます。")} {session.speech === "elevenlabs" ? T("ElevenLabs charges about 20% more per recording while the list has words.", "用語が登録されている間、ElevenLabs の文字起こし料金は約20%高くなります。") : T("They have no effect yet: this needs an ElevenLabs API key on the server.", "現在は適用されません。サーバーに ElevenLabs の API キーが必要です。")}</p>
       <div className="library-bar">
         <label className="search"><Icon n="search" /><input type="search" placeholder={T("Search", "検索")} aria-label={T("Search words", "単語を検索")} value={find} onChange={(e) => setFind(e.target.value)} /></label>
         {chosen.length > 0 && <button type="button" className="button danger" onClick={() => remove(chosen)}><Icon n="trash" />{T(`Delete ${chosen.length}`, `${chosen.length}件を削除`)}</button>}

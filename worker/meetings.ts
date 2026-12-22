@@ -12,10 +12,11 @@ import { audioKey, getMeeting } from "./db";
 import { log } from "./events";
 import { type App, bad, changedOne, fileName, json, sendRecording, text } from "./http";
 import { checkOpening, deleteForever, needFolder, parent } from "./library";
+import { hasAi } from "./ai";
 import { endingOf, linkTitle, typeByName } from "./links";
 import { notice, pickTemplate } from "./minutes";
 import { notes, settleHighlights } from "./notes";
-import { liveAddress } from "./providers";
+import { liveAddress, speechEngine } from "./providers";
 import { applyFolderRules } from "./rules";
 import { startRun } from "./steps";
 import { dropTranslated, translate } from "./words";
@@ -66,6 +67,7 @@ meetings.post("/links", async (c) => {
   const b = await json(c), link = readLink(text(b.url, "Link", 2000)), id = crypto.randomUUID();
   if (!isLanguage(b.language)) throw bad("Unknown language.");
   if (!link) throw bad("This is not a link that can be opened. Paste the full address, starting with https://.");
+  if (link.kind !== "file" && speechEngine(c.env) !== "elevenlabs") throw bad("YouTube and TikTok links need an ElevenLabs API key on the server. Download the video and upload the file instead.", 503);
   await insert(c, { id, filename: (await linkTitle(link)) ?? linkName(link), language: b.language, contentType: link.kind === "file" ? typeByName(new URL(link.url).pathname) ?? "video/link" : "video/link", size: 0, folderId: b.folderId, uploadId: "", url: link.url });
   await startRun(c.env, id, "audio", "'uploading'");
   return c.json({ id }, 201);
@@ -154,7 +156,7 @@ meetings.post("/meetings/:id/transcribe", async (c) => {
   return c.body(null, 202);
 });
 meetings.post("/meetings/:id/summarize", async (c) => {
-  if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to generate minutes.", 503);
+  if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to generate minutes.", 503);
   const b = await json(c), id = c.req.param("id"), { DB } = c.env;
   // Left out, both stay as they were for this record.
   if (b.template !== undefined) await DB.prepare("UPDATE meetings SET template = ? WHERE id = ? AND status = 'ready'").bind(await pickTemplate(DB, c.var.user, b.template), id).run();
@@ -191,7 +193,7 @@ meetings.patch("/meetings/:id", async (c) => {
   return c.body(null, 204);
 });
 meetings.post("/meetings/:id/insights", async (c) => {
-  if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
+  if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
   const m = (await getMeeting(c.env.DB, c.var.reach, c.req.param("id")))!;
   if (!m.segments.length) throw bad("There is no transcript yet.", 409);
   const insights = await notice(c.env, { kind: "insights", user: ownerOf(c.var.user) }, m).catch((e: Error) => { throw bad(e.message, 502); });

@@ -4,6 +4,8 @@ import { providers } from "./test/providers.ts";
 
 export default defineConfig(async () => ({
   plugins: [cloudflareTest({
+    // Workers AI only exists on Cloudflare. Tests stand in for it.
+    remoteBindings: false,
     main: "./worker/index.ts",
     wrangler: { configPath: "./wrangler.jsonc" },
     miniflare: {

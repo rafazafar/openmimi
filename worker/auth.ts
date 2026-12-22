@@ -13,8 +13,9 @@ const EVERYONE = "everyone";
 export const usesAccess = (env: Env) => Boolean(env.ACCESS_TEAM_DOMAIN || env.ACCESS_AUD);
 
 export function missingSettings(env: Env): string[] {
-  const needed = usesAccess(env) ? (["ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "ELEVENLABS_API_KEY"] as const) : (["APP_PASSWORD", "ELEVENLABS_API_KEY"] as const);
-  return needed.filter((k) => !env[k]);
+  const needed = usesAccess(env) ? (["ACCESS_TEAM_DOMAIN", "ACCESS_AUD"] as const) : (["APP_PASSWORD"] as const);
+  // Workers AI transcribes when there is no key.
+  return [...needed, ...(env.AI ? [] : (["ELEVENLABS_API_KEY"] as const))].filter((k) => !env[k]);
 }
 
 /** Who is asking: an address from Access, null for someone with the shared password, undefined for a stranger. */

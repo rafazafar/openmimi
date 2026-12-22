@@ -99,9 +99,9 @@
     <h2>どのデータがどこへ行くか、はっきりしています。</h2>
     <p class="lead">録音と文字起こしの保存先は、自社の Cloudflare アカウントです。処理のために外部へ送るのは、次のものだけです。</p>
     <table class="flow"><thead><tr><th>送るもの</th><th>送り先</th><th>送るとき</th></tr></thead><tbody>
-      <tr><td>音声と、用語集の言葉</td><td>ElevenLabs</td><td>文字起こしをするとき（録音中のリアルタイム表示を含む）</td></tr>
+      <tr><td>音声と、用語集の言葉</td><td>ElevenLabs</td><td>ElevenLabs の API キーを設定した場合、文字起こしのたび</td></tr>
       <tr><td>YouTube や TikTok のリンク</td><td>ElevenLabs（動画も ElevenLabs が取得します）</td><td>リンクを貼り付けたとき</td></tr>
-      <tr><td>文字起こしのテキスト</td><td>OpenAI、または自社で指定した AI サーバー</td><td>議事録、質問、翻訳などの AI 機能を有効にしたとき</td></tr>
+      <tr><td>文字起こしのテキスト</td><td>OpenAI、または自社で指定した AI サーバー</td><td>OpenAI の API キーを設定した場合、議事録、質問、翻訳のとき</td></tr>
     </tbody></table>
   </div></div>
 
@@ -116,8 +116,8 @@
     <p class="lead">OpenMimi 自体は無料です。利用料は、各サービスに直接支払います。</p>
     <ol class="steps">
       <li><h3>Cloudflare アカウント</h3><p>Workers の有料プランが必要です。録音、文字起こし、アプリをここに置きます。</p></li>
-      <li><h3>ElevenLabs の API キー</h3><p>文字起こしに使います。</p></li>
-      <li><h3>OpenAI の API キー（任意）</h3><p>議事録、AI への質問、翻訳に使います。OpenAI の Responses API に対応した別のサーバーも指定できます。</p></li>
+      <li><h3>ElevenLabs の API キー（任意）</h3><p>Cloudflare の代わりに ElevenLabs で文字起こしをします。リアルタイム文字起こし、用語集、YouTube や TikTok のリンクに必要です。</p></li>
+      <li><h3>OpenAI の API キー（任意）</h3><p>議事録、AI への質問、翻訳に、Cloudflare の代わりに OpenAI を使います。OpenAI の Responses API に対応した別のサーバーも指定できます。</p></li>
     </ol>
     <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">導入手順を見る（英語）</a></div>
   </section>

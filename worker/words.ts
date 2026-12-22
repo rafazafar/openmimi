@@ -2,7 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { Hono } from "hono";
 import { isWritten, WRITTEN } from "../shared/languages";
 import { isWord, MAX_WORDS, type Translation, type TranslationState, type VocabularyWord } from "../shared/words";
-import { object, structured } from "./ai";
+import { hasAi, object, structured } from "./ai";
 import { ownerOf } from "./auth";
 import { type App, bad, changedOne, json, text } from "./http";
 import type { Record1 } from "./meetings";
@@ -56,7 +56,7 @@ translate.get("/meetings/:id/translations/:language", async (c) => {
 });
 /** Translates what is not translated yet or, with `again`, everything. */
 translate.post("/meetings/:id/translations/:language", async (c) => {
-  if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
+  if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
   const { id } = c.req.param(), language = asked(c.req.param("language"));
   if (!(await c.env.DB.prepare("SELECT 1 FROM segments WHERE meeting_id = ?").bind(id).first())) throw bad("There is no transcript yet.", 409);
   await startTranslation(c.env, id, language, ownerOf(c.var.user), c.req.query("again") === "1");

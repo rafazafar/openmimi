@@ -4,6 +4,7 @@ import { toSegments } from "../shared/transcript";
 import { readLink } from "../shared/links";
 import type { Language } from "../shared/types";
 import { mailReady } from "./mail";
+import { hasAi } from "./ai";
 import { audioKey, getSegments, getSpeakers, rawKey } from "./db";
 import { copyLink } from "./links";
 import { summarize, templateSections } from "./minutes";
@@ -70,7 +71,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
     // Sorting comes before the minutes, because a rule may choose how they are written. A rule that fails must not cost the transcript.
     if (from === "audio") await step.do("apply automations", RETRY, () => applyRules(this.env, id, run)).catch((e) => console.error("Automations failed", id, e));
 
-    if (!this.env.OPENAI_API_KEY) return finish("finish without summary", "ready", null);
+    if (!hasAi(this.env)) return finish("finish without summary", "ready", null);
     try {
       await step.do("summarize", RETRY, async () => {
         const [segments, names, m] = await Promise.all([getSegments(DB, id), getSpeakers(DB, id), DB.prepare("SELECT template, minutes_language AS language, owner_id AS owner FROM meetings WHERE id = ?").bind(id).first<{ template: string | null; language: string | null; owner: string | null }>()]);

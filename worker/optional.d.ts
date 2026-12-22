@@ -1,5 +1,6 @@
 // Settings a server may leave out. Wrangler can't generate these, because .dev.vars.example keeps them commented out.
 interface __BaseEnv_Env {
+  ELEVENLABS_API_KEY?: string;
   OPENAI_API_KEY?: string;
   OPENAI_BASE_URL?: string;
   SUMMARY_MODEL?: string;

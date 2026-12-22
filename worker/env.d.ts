@@ -5,10 +5,10 @@ interface __BaseEnv_Env {
 	FILES: R2Bucket;
 	DB: D1Database;
 	LOGIN_LIMIT: RateLimit;
+	AI: Ai;
 	ASSETS: Fetcher;
 	ELEVENLABS_BASE_URL: string;
 	APP_PASSWORD: string;
-	ELEVENLABS_API_KEY: string;
 	ADMIN_EMAIL: string;
 	RESEND_API_KEY: string;
 	EMAIL_FROM: string;
@@ -27,7 +27,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "ELEVENLABS_BASE_URL" | "APP_PASSWORD" | "ELEVENLABS_API_KEY" | "ADMIN_EMAIL" | "RESEND_API_KEY" | "EMAIL_FROM" | "APP_URL">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "ELEVENLABS_BASE_URL" | "APP_PASSWORD" | "ADMIN_EMAIL" | "RESEND_API_KEY" | "EMAIL_FROM" | "APP_URL">> {}
 }
 declare module "*.txt" {
 	const value: string;

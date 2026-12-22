@@ -99,9 +99,9 @@
     <h2>Know where your data goes.</h2>
     <p class="lead">Recordings and transcripts are stored in your own Cloudflare account. Only the following is sent elsewhere for processing.</p>
     <table class="flow"><thead><tr><th>What is sent</th><th>Where</th><th>When</th></tr></thead><tbody>
-      <tr><td>Audio and your vocabulary list</td><td>ElevenLabs</td><td>When a recording is transcribed, including live while you record</td></tr>
+      <tr><td>Audio and your vocabulary list</td><td>ElevenLabs</td><td>When you add an ElevenLabs key, for every transcription</td></tr>
       <tr><td>YouTube and TikTok links</td><td>ElevenLabs, which also fetches the video</td><td>When you paste a link</td></tr>
-      <tr><td>Transcript text</td><td>OpenAI, or an AI server you choose</td><td>When you turn on AI features such as minutes, questions and translation</td></tr>
+      <tr><td>Transcript text</td><td>OpenAI, or an AI server you choose</td><td>When you add an OpenAI key, for minutes, questions and translation</td></tr>
     </tbody></table>
   </div></div>
 
@@ -116,8 +116,8 @@
     <p class="lead">OpenMimi itself is free. You pay each service directly for what you use.</p>
     <ol class="steps">
       <li><h3>A Cloudflare account</h3><p>It needs the Workers Paid plan. The app, recordings and transcripts live here.</p></li>
-      <li><h3>An ElevenLabs API key</h3><p>Used for transcription.</p></li>
-      <li><h3>An OpenAI API key (optional)</h3><p>Used for minutes, questions and translation. You can also use another server that supports the OpenAI Responses API.</p></li>
+      <li><h3>An ElevenLabs API key (optional)</h3><p>Transcribes with ElevenLabs instead of Cloudflare. Needed for live transcription, vocabulary, and YouTube and TikTok links.</p></li>
+      <li><h3>An OpenAI API key (optional)</h3><p>Writes minutes, answers and translations with OpenAI instead of Cloudflare. You can also use another server that supports the OpenAI Responses API.</p></li>
     </ol>
     <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">Read the setup steps</a></div>
   </section>

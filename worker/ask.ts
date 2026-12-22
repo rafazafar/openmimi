@@ -3,7 +3,7 @@ import { type AskEvent, type Chat, type ChatItem, type ChatMessage, CITE, MAX_QU
 import { readSummary, summaryText } from "../shared/minutes";
 import { clock, speakerName } from "../shared/transcript";
 import { listMeetings, oneMeeting, reach } from "./access";
-import { type Message, object, type Purpose, streamed, structured } from "./ai";
+import { hasAi, type Message, object, type Purpose, roomFor, streamed, structured } from "./ai";
 import { ownerOf } from "./auth";
 import { getSegments, getSpeakers } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
@@ -28,8 +28,6 @@ const PLAN = object({
   records: { type: "array", items: { type: "integer" }, description: "Numbers of the records worth reading in full, most useful first, at most 8" },
   searches: { type: "array", items: { type: "string" }, description: "Words to look for in all transcripts, at most 8" },
 });
-/** Characters of records given to the AI at once. */
-const ROOM = 160_000;
 /** Finds what is worth reading for a question about all records: the AI picks from the titles, and names words to search for. */
 async function library(env: Env, purpose: Purpose, all: Found[], talk: Message[], today: string): Promise<{ text: string; sources: Found[]; read: number }> {
   if (!all.length) return { text: "There are no records yet.", sources: [], read: 0 };
@@ -39,10 +37,11 @@ async function library(env: Env, purpose: Purpose, all: Found[], talk: Message[]
 Pick the records whose title or date fits the question. When the question is broad, pick the most recent ones. Give search words when the answer could be in any record: short words as they would be spoken, in each language the meetings may use.
 Do not answer the question itself. Records, newest first:\n${all.slice(0, 400).map((m) => `${m.n}. ${new Date(m.createdAt).toISOString().slice(0, 10)} ${m.name}`).join("\n")}` });
   const picked = [...new Set(plan.records)].slice(0, 8).flatMap((n) => all.find((m) => m.n === n) ?? []), parts: string[] = [], whole = new Set<Found>();
-  let room = ROOM;
+  const most = roomFor(env);
+  let room = most;
   for (const [i, x] of (await Promise.all(picked.map((m) => wholeRecord(env.DB, m)))).entries()) {
     // Room is kept back for lines found by searching, which are all there is of a record that did not fit.
-    const fits = x.full.length <= room - ROOM / 8, t = fits ? x.full : x.short.slice(0, Math.max(0, room - ROOM / 8));
+    const fits = x.full.length <= room - most / 8, t = fits ? x.full : x.short.slice(0, Math.max(0, room - most / 8));
     if (fits) whole.add(picked[i]!);
     if (t) parts.push(t); room -= t.length;
   }
@@ -78,7 +77,7 @@ ask.delete("/chats/:id", async (c) => { changedOne(await c.env.DB.prepare("DELET
 
 /** Answers a question as a stream of AskEvents. Starts a new chat unless it continues one. */
 ask.post("/ask", async (c) => {
-  if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
+  if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
   const b = await json(c), question = text(b.question, "Question", MAX_QUESTION), { DB } = c.env, { user } = c.var, r = await reach(DB, user);
   const today = typeof b.today === "string" && /^\d{4}-\d\d-\d\d$/.test(b.today) ? b.today : new Date().toISOString().slice(0, 10);
   const old = typeof b.chat === "string" ? await mine(DB, user.id, b.chat) : null, meetingId = old ? old.meetingId : typeof b.meeting === "string" ? b.meeting : null;

@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { readLink } from "../shared/links";
 import { clock, exportMeeting } from "../shared/transcript";
-import { folderPath, isWorking, type Language, type Meeting } from "../shared/types";
+import { ENGINES, folderPath, isWorking, type Language, type Meeting } from "../shared/types";
 import { api } from "./api";
 import { AskPanel } from "./Ask";
 import { InsightsPanel } from "./Insights";
@@ -27,7 +27,7 @@ type Side = "minutes" | Panel | null;
 const PANELS = (): [Panel, IconName, string][] => [["ask", "spark", T("Ask AI", "AIに質問")], ["marks", "mark", T("Bookmarks", "ブックマーク")], ["comments", "comment", T("Comments", "コメント")], ["insights", "pie", T("Insights", "分析")]];
 
 export function MeetingPage({ id }: { id: string }) {
-  const { changed, folders, show, version, say } = useApp(), actions = useActions(), { lang } = usePrefs();
+  const { changed, folders, show, version, say, session } = useApp(), actions = useActions(), { lang } = usePrefs();
   const [m, setM] = useState<Meeting | null>(null), [problem, setProblem] = useState(""), [side, setSide] = useState<Side>("minutes"), [tab, setTab] = useState<"transcript" | "minutes">("transcript"), [nav, setNav] = useState(false);
   const audio = useRef<Media>(null), start = useRef(Number(/^#t=([\d.]+)$/.exec(location.hash)?.[1] ?? 0)), [time, setTime] = useState(start.current), [jump, setJump] = useState<Jump>({ t: start.current, n: start.current ? 1 : 0 });
 
@@ -115,7 +115,7 @@ export function MeetingPage({ id }: { id: string }) {
           {/* One place for both tabs, so that switching does not load the video again. */}
           {picture && <div className={`stage ${small ? "small" : ""}`}><div ref={setStage} /><IconButton icon={small ? "down" : "up"} size={14} label={small ? T("Show video", "動画を表示") : T("Hide video", "動画を隠す")} onClick={() => setSmall(!small)} /></div>}
           {together && tab === "minutes" ? <div className="minutes">{minutes}</div> : !m ? !problem && <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div> : <>
-            <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>ElevenLabs Scribe v3</b></span>{settled && <button type="button" className="link" onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}</div>
+            <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>{ENGINES[session.speech]}</b></span>{settled && <button type="button" className="link" onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}</div>
             {translation.bar}
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
             {m.status === "failed" && !hasText && <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
