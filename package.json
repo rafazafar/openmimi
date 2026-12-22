@@ -21,8 +21,8 @@
       "APP_PASSWORD": { "description": "The password everyone signs in with. Make it long. You can switch to Cloudflare Access later." },
       "ELEVENLABS_API_KEY": { "description": "Used for transcription. Create one in [ElevenLabs](https://elevenlabs.io/app/settings/api-keys)." },
       "ELEVENLABS_BASE_URL": { "description": "Keep this unless your ElevenLabs account uses a regional server." },
-      "DB": { "description": "Stores transcripts, minutes and settings." },
-      "FILES": { "description": "Stores recordings and attachments." }
+      "DB": { "description": "Database for transcripts, minutes and settings." },
+      "FILES": { "description": "Storage for recordings and attachments." }
     }
   },
   "dependencies": {
