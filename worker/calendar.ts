@@ -1,27 +1,33 @@
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { type CalendarAccount, type CalendarEvent, type CalendarProvider, type CalendarView, findCall, isCalendar, type Outcome, safeLink, serviceOf } from "../shared/calendar";
-import { type App, bad } from "./http";
+import { type CalendarAccount, type CalendarChoice, type CalendarEvent, type CalendarProvider, type CalendarView, findCall, isCalendar, MAX_CHOSEN, type Outcome, safeLink, serviceOf } from "../shared/calendar";
+import { type App, bad, json } from "./http";
 
 type Found = Omit<CalendarEvent, "record">;
+type Listed = Omit<CalendarChoice, "on">;
 type Client = { id: string; secret: string };
 type Provider = {
   /** The app registered with the provider, if this server has one. */
   app(env: Env): Client | null;
   authorize(env: Env): string; token(env: Env): string;
-  scope: string; /** The calendar scope that must have been granted. */ needs: string;
+  scope: string; /** The calendar scope that must have been granted. */ needs: string; /** The scope for seeing which calendars there are. */ lists: string;
   extra: Record<string, string>;
-  events(accessToken: string, from: number, to: number): Promise<Found[]>;
+  calendars(accessToken: string): Promise<Listed[]>;
+  /** The events of one calendar. null is the main one. */
+  events(accessToken: string, calendar: string | null, from: number, to: number): Promise<Found[]>;
   revoke?(refreshToken: string): Promise<unknown>;
 };
 
 /** The provider no longer honours what was granted, so only connecting again helps. */
 class Expired extends Error {}
+/** Deleted, or no longer shared. */
+class Gone extends Error {}
 const ask = (url: string, init: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(8000) });
 async function get<T>(url: string, accessToken: string, headers: Record<string, string> = {}): Promise<T> {
   const res = await ask(url, { headers: { authorization: `Bearer ${accessToken}`, ...headers } });
   if (res.status === 401) throw new Expired();
-  if (!res.ok) throw new Error(`The events request returned ${res.status}`);
+  if (res.status === 404) throw new Gone("Not found");
+  if (!res.ok) throw new Error(`The calendar request returned ${res.status}`);
   return (await res.json()) as T;
 }
 const event = (provider: CalendarProvider, id: string, title: string | undefined, start: string, end: string, join: string | null, page: unknown): Found =>
@@ -31,6 +37,8 @@ type GoogleEvent = {
   id: string; status?: string; summary?: string; start?: { dateTime?: string }; end?: { dateTime?: string }; htmlLink?: string; hangoutLink?: string; location?: string; description?: string;
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] }; attendees?: { self?: boolean; responseStatus?: string }[];
 };
+type GoogleCalendar = { id: string; summary?: string; summaryOverride?: string; primary?: boolean };
+type GraphCalendar = { id: string; name?: string; isDefaultCalendar?: boolean };
 type GraphEvent = {
   id: string; subject?: string; start: { dateTime: string }; end: { dateTime: string }; isAllDay?: boolean; isCancelled?: boolean; responseStatus?: { response?: string }; webLink?: string;
   location?: { displayName?: string }; onlineMeeting?: { joinUrl?: string } | null; onlineMeetingUrl?: string | null;
@@ -41,12 +49,19 @@ const PROVIDERS: Record<CalendarProvider, Provider> = {
     app: (env) => (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET } : null),
     authorize: () => "https://accounts.google.com/o/oauth2/v2/auth",
     token: () => "https://oauth2.googleapis.com/token",
-    scope: "openid email https://www.googleapis.com/auth/calendar.events.owned.readonly",
-    needs: "https://www.googleapis.com/auth/calendar.events.owned.readonly",
+    scope: "openid email https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+    needs: "https://www.googleapis.com/auth/calendar.events.readonly",
+    lists: "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
     extra: { access_type: "offline", prompt: "consent" },
-    events: async (accessToken, from, to) => {
+    calendars: async (accessToken) => {
+      // Below reader, events have no title.
+      const query = new URLSearchParams({ minAccessRole: "reader", maxResults: "250", fields: "items(id,summary,summaryOverride,primary)" });
+      const { items = [] } = await get<{ items?: GoogleCalendar[] }>(`https://www.googleapis.com/calendar/v3/users/me/calendarList?${query}`, accessToken);
+      return items.map((c) => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, main: c.primary === true }));
+    },
+    events: async (accessToken, calendar, from, to) => {
       const query = new URLSearchParams({ singleEvents: "true", orderBy: "startTime", timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), maxResults: "500", eventTypes: "default", fields: "items(id,status,summary,start,end,htmlLink,hangoutLink,location,description,conferenceData/entryPoints,attendees(self,responseStatus))" });
-      const { items = [] } = await get<{ items?: GoogleEvent[] }>(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${query}`, accessToken);
+      const { items = [] } = await get<{ items?: GoogleEvent[] }>(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar ?? "primary")}/events?${query}`, accessToken);
       // All-day events have a date and no time.
       return items.flatMap((e) => (!e.start?.dateTime || !e.end?.dateTime || e.status === "cancelled" || e.attendees?.some((a) => a.self && a.responseStatus === "declined") ? []
         : [event("google", e.id, e.summary, e.start.dateTime, e.end.dateTime, safeLink(e.conferenceData?.entryPoints?.find((p) => p.entryPointType === "video")?.uri) ?? safeLink(e.hangoutLink) ?? findCall([e.location, e.description]), e.htmlLink)]));
@@ -59,10 +74,15 @@ const PROVIDERS: Record<CalendarProvider, Provider> = {
     token: (env) => `${tenant(env)}/token`,
     scope: "openid email profile offline_access Calendars.ReadBasic",
     needs: "Calendars.ReadBasic",
+    lists: "Calendars.ReadBasic",
     extra: { prompt: "select_account" },
-    events: async (accessToken, from, to) => {
+    calendars: async (accessToken) => {
+      const { value = [] } = await get<{ value?: GraphCalendar[] }>("https://graph.microsoft.com/v1.0/me/calendars?$select=id,name,isDefaultCalendar&$top=100", accessToken);
+      return value.map((c) => ({ id: c.id, name: c.name || c.id, main: c.isDefaultCalendar === true }));
+    },
+    events: async (accessToken, calendar, from, to) => {
       const query = new URLSearchParams({ startDateTime: new Date(from).toISOString(), endDateTime: new Date(to).toISOString(), $top: "500", $orderby: "start/dateTime", $select: "id,subject,start,end,isAllDay,isCancelled,responseStatus,webLink,location,onlineMeeting,onlineMeetingUrl" });
-      const { value = [] } = await get<{ value?: GraphEvent[] }>(`https://graph.microsoft.com/v1.0/me/calendarView?${query}`, accessToken, { prefer: 'outlook.timezone="UTC"' });
+      const { value = [] } = await get<{ value?: GraphEvent[] }>(`https://graph.microsoft.com/v1.0/me/${calendar === null ? "" : `calendars/${encodeURIComponent(calendar)}/`}calendarView?${query}`, accessToken, { prefer: 'outlook.timezone="UTC"' });
       // Graph leaves the zone off the times it gives in UTC.
       return value.flatMap((e) => (e.isAllDay || e.isCancelled || e.responseStatus?.response === "declined" ? []
         : [event("microsoft", e.id, e.subject, `${e.start.dateTime}Z`, `${e.end.dateTime}Z`, safeLink(e.onlineMeeting?.joinUrl) ?? safeLink(e.onlineMeetingUrl) ?? findCall([e.location?.displayName]), e.webLink)]));
@@ -109,6 +129,7 @@ function addressIn(idToken: string | undefined) {
 }
 /** Providers spell a granted scope with or without the address in front. */
 const lastPart = (scope: string) => scope.split("/").at(-1)!.toLowerCase();
+const allows = (got: Tokens, scope: string) => (got.scope ?? "").split(" ").map(lastPart).includes(lastPart(scope));
 
 const COOKIE = "openmimi-calendar", PATH = "/api/calendar";
 const redirectUri = (c: Context<App>, provider: CalendarProvider) => `${new URL(c.req.url).origin}${PATH}/${provider}/callback`;
@@ -125,21 +146,31 @@ async function connect(c: Context<App>, provider: CalendarProvider, p: Provider)
   if (error || !client || !code || !state || !verifier || returned !== state) return "failed";
   const got = await requestTokens(c.env, p, client, { grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirectUri(c, provider) });
   // Google lets people untick the calendar and continue.
-  if (!got.refresh_token || !(got.scope ?? "").split(" ").map(lastPart).includes(lastPart(p.needs))) return "incomplete";
-  await c.env.DB.prepare("INSERT INTO calendars (user_id, provider, email, token, connected_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, provider) DO UPDATE SET email = excluded.email, token = excluded.token, connected_at = excluded.connected_at")
+  if (!got.refresh_token || !allows(got, p.needs)) return "incomplete";
+  // Another account has other calendars, so the choice stays only with the same one.
+  await c.env.DB.prepare("INSERT INTO calendars (user_id, provider, email, token, connected_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, provider) DO UPDATE SET email = excluded.email, token = excluded.token, connected_at = excluded.connected_at, chosen = CASE WHEN email = excluded.email THEN chosen END")
     .bind(c.var.user.id, provider, addressIn(got.id_token), await seal(client.secret, `${c.var.user.id}/${provider}`, got.refresh_token), Date.now()).run();
   return "connected";
 }
 
-type Row = { provider: CalendarProvider; email: string; token: string };
+type Row = { provider: CalendarProvider; email: string; token: string; chosen: string | null };
+/** What the provider allows right now, from what was kept when connecting. */
+async function open(env: Env, userId: string, row: Row, client: Client): Promise<Tokens> {
+  const owner = `${userId}/${row.provider}`;
+  const refreshToken = await unseal(client.secret, owner, row.token).catch(() => { throw new Expired(); });
+  const got = await requestTokens(env, PROVIDERS[row.provider], client, { grant_type: "refresh_token", refresh_token: refreshToken });
+  // Only over the token that was just used, so connecting again meanwhile wins.
+  if (got.refresh_token && got.refresh_token !== refreshToken) await env.DB.prepare("UPDATE calendars SET token = ? WHERE user_id = ? AND provider = ? AND token = ?").bind(await seal(client.secret, owner, got.refresh_token), userId, row.provider, row.token).run();
+  return got;
+}
+const chosenIn = (row: Row) => (row.chosen === null ? null : (JSON.parse(row.chosen) as string[]));
 async function readCalendar(env: Env, userId: string, row: Row, client: Client, from: number, to: number): Promise<{ account: CalendarAccount; events: Found[] }> {
-  const p = PROVIDERS[row.provider], owner = `${userId}/${row.provider}`, account = (state: CalendarAccount["state"]): CalendarAccount => ({ provider: row.provider, email: row.email, state });
+  const p = PROVIDERS[row.provider], account = (state: CalendarAccount["state"]): CalendarAccount => ({ provider: row.provider, email: row.email, state });
   try {
-    const refreshToken = await unseal(client.secret, owner, row.token).catch(() => { throw new Expired(); });
-    const got = await requestTokens(env, p, client, { grant_type: "refresh_token", refresh_token: refreshToken });
-    // Only over the token that was just used, so connecting again meanwhile wins.
-    if (got.refresh_token && got.refresh_token !== refreshToken) await env.DB.prepare("UPDATE calendars SET token = ? WHERE user_id = ? AND provider = ? AND token = ?").bind(await seal(client.secret, owner, got.refresh_token), userId, row.provider, row.token).run();
-    return { account: account("ok"), events: await p.events(got.access_token, from, to) };
+    const { access_token } = await open(env, userId, row, client);
+    const read = await Promise.all((chosenIn(row) ?? [null]).map((id) => p.events(access_token, id, from, to).catch((e) => { if (e instanceof Gone) return []; throw e; })));
+    // A meeting with a colleague is in both calendars under one id. The first calendar wins.
+    return { account: account("ok"), events: [...new Map(read.flat().reverse().map((e) => [e.id, e])).values()] };
   } catch (e) {
     if (e instanceof Expired) return { account: account("expired"), events: [] };
     console.warn("A calendar was not read:", row.provider, e instanceof Error ? e.message : e);
@@ -147,7 +178,34 @@ async function readCalendar(env: Env, userId: string, row: Row, client: Client, 
   }
 }
 
+/** The calendars in a connected account, the main one first. null when the access does not cover seeing them, so only connecting again helps. */
+async function choices(c: Context<App>): Promise<CalendarChoice[] | null> {
+  const { provider, p, user } = named(c), client = p.app(c.env);
+  const row = await c.env.DB.prepare("SELECT provider, email, token, chosen FROM calendars WHERE user_id = ? AND provider = ?").bind(user.id, provider).first<Row>();
+  if (!client || !row) throw bad("Not found.", 404);
+  try {
+    const got = await open(c.env, user.id, row, client);
+    if (!allows(got, p.lists)) return null;
+    const chosen = chosenIn(row), all = await p.calendars(got.access_token);
+    return all.map((x) => ({ ...x, on: chosen ? chosen.includes(x.id) : x.main })).sort((a, b) => Number(b.main) - Number(a.main) || a.name.localeCompare(b.name));
+  } catch (e) {
+    if (e instanceof Expired) return null;
+    console.warn("Calendars were not listed:", provider, e instanceof Error ? e.message : e);
+    throw bad("Your calendars could not be loaded. Try again.", 502);
+  }
+}
+
 export const calendar = new Hono<App>()
+  .get("/calendar/:provider/calendars", async (c) => c.json(await choices(c)))
+  .put("/calendar/:provider/calendars", async (c) => {
+    const all = await choices(c), { ids } = await json(c);
+    // Only what the account really has, because the ids become part of an address.
+    const chosen = Array.isArray(ids) && all ? all.filter((x) => ids.includes(x.id)).map((x) => x.id) : [];
+    if (!chosen.length) throw bad("Choose at least one calendar.");
+    if (chosen.length > MAX_CHOSEN) throw bad(`Choose up to ${MAX_CHOSEN} calendars.`);
+    await c.env.DB.prepare("UPDATE calendars SET chosen = ? WHERE user_id = ? AND provider = ?").bind(JSON.stringify(chosen), c.var.user.id, c.req.param("provider")).run();
+    return c.body(null, 204);
+  })
   .post("/calendar/:provider/connect", async (c) => {
     const { provider, p, user } = named(c), client = p.app(c.env);
     if (!client) throw bad("This calendar is not set up on the server.", 503);
@@ -175,7 +233,7 @@ export const calendar = new Hono<App>()
     if (!personal) throw bad("Personal accounts need Cloudflare Access.", 403);
     const [from, to] = [c.req.query("from"), c.req.query("to")].map((v) => (/^\d{1,14}$/.test(v ?? "") ? Number(v) : NaN)) as [number, number];
     if (!(to > from && to - from <= 31 * 86_400_000)) throw bad("Unknown period.");
-    const { results } = await c.env.DB.prepare("SELECT provider, email, token FROM calendars WHERE user_id = ? ORDER BY provider").bind(id).all<Row>();
+    const { results } = await c.env.DB.prepare("SELECT provider, email, token, chosen FROM calendars WHERE user_id = ? ORDER BY provider").bind(id).all<Row>();
     const read = await Promise.all(results.flatMap((row) => { const client = isCalendar(row.provider) && PROVIDERS[row.provider].app(c.env); return client ? [readCalendar(c.env, id, row, client, from, to)] : []; }));
     const events = read.flatMap((r) => r.events).sort((a, b) => a.start - b.start || a.end - b.end);
     // The latest comes last, so it wins.

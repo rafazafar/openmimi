@@ -1,14 +1,14 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { type CalendarView, findCall, serviceOf } from "../shared/calendar";
+import { type CalendarChoice, type CalendarView, findCall, serviceOf } from "../shared/calendar";
 import type { Meeting, Session } from "../shared/types";
 import { access, ask, idOf, person, serveKeys, type Someone } from "./people";
 
 /** A stand-in for the provider. Each test says what it answers. */
 type Form = Record<string, string>;
 const asked: { url: string; form: Form }[] = [];
-let grant: (form: Form) => Response, listed: () => Response, outlook: { grant: () => Response; listed: () => Response; prefer?: string | null };
-const SCOPE = "https://www.googleapis.com/auth/userinfo.email openid https://www.googleapis.com/auth/calendar.events.owned.readonly";
+let grant: (form: Form) => Response, listed: (calendar: string) => Response, lists: () => Response, outlook: { grant: () => Response; listed: (calendar: string | null) => Response; lists: () => Response; prefer?: string | null };
+const EVENTS = "https://www.googleapis.com/auth/userinfo.email openid https://www.googleapis.com/auth/calendar.events.readonly", SCOPE = `${EVENTS} https://www.googleapis.com/auth/calendar.calendarlist.readonly`;
 const idToken = (claims: object) => `h.${btoa(JSON.stringify(claims)).replaceAll("=", "")}.s`;
 const granted = (more: object = {}) => Response.json({ access_token: "access-1", refresh_token: "refresh-1", scope: SCOPE, id_token: idToken({ email: "ann@work.test" }), ...more });
 beforeAll(() => {
@@ -18,16 +18,20 @@ beforeAll(() => {
     const form = Object.fromEntries(new URLSearchParams(init?.body instanceof URLSearchParams ? init.body : ""));
     if (url === "https://oauth2.googleapis.com/token") { asked.push({ url, form }); return grant(form); }
     if (url === "https://oauth2.googleapis.com/revoke") { asked.push({ url, form }); return new Response(); }
-    if (url.startsWith("https://www.googleapis.com/calendar/v3/calendars/primary/events?")) { asked.push({ url, form: { authorization: new Headers(init?.headers).get("authorization")! } }); return listed(); }
+    if (url.startsWith("https://www.googleapis.com/calendar/v3/users/me/calendarList?")) return lists();
+    const google = /^https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/([^/]+)\/events\?/.exec(url), graph = /^https:\/\/graph\.microsoft\.com\/v1\.0\/me\/(?:calendars\/([^/]+)\/)?calendarView\?/.exec(url);
+    if (google) { asked.push({ url, form: { authorization: new Headers(init?.headers).get("authorization")! } }); return listed(decodeURIComponent(google[1]!)); }
     if (/^https:\/\/login\.microsoftonline\.com\/[^/]+\/oauth2\/v2\.0\/token$/.test(url)) { asked.push({ url, form }); return outlook.grant(); }
-    if (url.startsWith("https://graph.microsoft.com/v1.0/me/calendarView?")) { outlook.prefer = new Headers(init?.headers).get("prefer"); return outlook.listed(); }
+    if (url.startsWith("https://graph.microsoft.com/v1.0/me/calendars?")) return outlook.lists();
+    if (graph) { outlook.prefer = new Headers(init?.headers).get("prefer"); return outlook.listed(graph[1] ? decodeURIComponent(graph[1]) : null); }
     return others(url, init);
   });
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   asked.length = 0; grant = () => granted(); listed = () => Response.json({ items: [] });
-  outlook = { grant: () => granted({ scope: "openid https://graph.microsoft.com/calendars.readbasic", id_token: idToken({ preferred_username: "ann@outlook.test" }) }), listed: () => Response.json({ value: [] }) };
+  lists = () => Response.json({ items: [{ id: "team@group", summary: "Team" }, { id: "boss@work.test", summary: "boss@work.test", summaryOverride: "Boss" }, { id: "ann@work.test", summary: "Ann", primary: true }] });
+  outlook = { grant: () => granted({ scope: "openid https://graph.microsoft.com/calendars.readbasic", id_token: idToken({ preferred_username: "ann@outlook.test" }) }), listed: () => Response.json({ value: [] }), lists: () => Response.json({ value: [{ id: "b/2=", name: "Birthdays" }, { id: "a1", name: "Calendar", isDefaultCalendar: true }] }) };
 });
 
 const server = { ...access, GOOGLE_CLIENT_ID: "gid", GOOGLE_CLIENT_SECRET: "gsecret", MICROSOFT_CLIENT_ID: "mid", MICROSOFT_CLIENT_SECRET: "msecret" };
@@ -58,7 +62,7 @@ test("connecting goes to the provider with a state, a challenge for the code and
   const who = someone("start"), { url, cookie } = await begin(who), q = Object.fromEntries(url.searchParams);
   expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
   expect(q).toMatchObject({ client_id: "gid", response_type: "code", redirect_uri: "https://mimi.test/api/calendar/google/callback", code_challenge_method: "S256", access_type: "offline", prompt: "consent", login_hint: "start@example.com" });
-  expect(q.scope).toContain("calendar.events.owned.readonly");
+  expect(q.scope!.split(" ").slice(2)).toEqual(["https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"]);
   expect(q.state!.length).toBeGreaterThanOrEqual(32);
   expect(cookie).toMatch(/HttpOnly/);
   expect(cookie).toMatch(/SameSite=Lax/);
@@ -171,7 +175,7 @@ test("a shared password connects no calendar", async () => {
   const shared = { ...server, ACCESS_TEAM_DOMAIN: undefined, ACCESS_AUD: undefined, APP_PASSWORD: "correct horse" } as unknown as Env;
   const login = await (await import("../worker/index")).default.request("https://mimi.test/api/login", { method: "POST", headers: { "x-requested-with": "test" }, body: JSON.stringify({ password: "correct horse" }) }, shared);
   const cookie = { cookie: login.headers.get("set-cookie")!.split(";")[0]! };
-  for (const [path, method] of [["/calendar/google/connect", "POST"], ["/calendar/google/callback?code=a&state=b", "GET"], ["/calendar/google", "DELETE"], [`/calendar?from=${T0}&to=${T0 + HOUR}`, "GET"]] as const)
+  for (const [path, method] of [["/calendar/google/connect", "POST"], ["/calendar/google/callback?code=a&state=b", "GET"], ["/calendar/google", "DELETE"], ["/calendar/google/calendars", "GET"], ["/calendar/google/calendars", "PUT"], [`/calendar?from=${T0}&to=${T0 + HOUR}`, "GET"]] as const)
     expect([path, (await ask(shared, path, cookie, method)).status]).toEqual([path, 403]);
   expect(((await (await ask(shared, "/session", cookie)).json()) as Session).calendars).toEqual([]);
 });
@@ -197,6 +201,80 @@ test("disconnecting forgets the calendar and takes back the grant", async () => 
   await vi.waitFor(() => expect(asked).toEqual([{ url: "https://oauth2.googleapis.com/revoke", form: { token: "refresh-1" } }]));
   expect(await env.DB.prepare("SELECT count(*) AS n FROM calendars WHERE user_id = ?").bind(await idOf(who)).first("n")).toBe(0);
   expect((await view(who)).accounts).toEqual([]);
+});
+
+const choices = async (who: Someone, provider = "google") => (await (await who(`/calendar/${provider}/calendars`)).json()) as CalendarChoice[] | null;
+const choose = async (who: Someone, ids: unknown, provider = "google") => (await who(`/calendar/${provider}/calendars`, "PUT", { ids })).status;
+const ticked = async (who: Someone, provider = "google") => (await choices(who, provider))!.filter((c) => c.on).map((c) => c.id);
+const titles = async (who: Someone) => (await view(who)).events.map((e) => e.title);
+test("the main calendar is shown until others are chosen, and then only the chosen ones", async () => {
+  const who = someone("choose");
+  await connect(who);
+  listed = (calendar) => Response.json({ items: [meeting(`of ${calendar}`, 1)] });
+  expect(await choices(who)).toEqual([{ id: "ann@work.test", name: "Ann", main: true, on: true }, { id: "boss@work.test", name: "Boss", main: false, on: false }, { id: "team@group", name: "Team", main: false, on: false }]);
+  expect(await titles(who)).toEqual(["of primary"]);
+  expect(await choose(who, ["team@group", "boss@work.test"])).toBe(204);
+  expect((await titles(who)).sort()).toEqual(["of boss@work.test", "of team@group"]);
+  expect(await ticked(who)).toEqual(["boss@work.test", "team@group"]);
+});
+test("only calendars of the account can be chosen, at least one and not too many", async () => {
+  const who = someone("picky");
+  await connect(who);
+  for (const ids of [undefined, "team@group", [], ["../../users/me/settings"], [5]]) expect([ids, await choose(who, ids)]).toEqual([ids, 400]);
+  expect(await choose(who, ["team@group", "../../users/me/settings"])).toBe(204);
+  expect(await ticked(who)).toEqual(["team@group"]);
+  const many = Array.from({ length: 21 }, (_, i) => ({ id: `c${i}`, summary: `c${i}` }));
+  lists = () => Response.json({ items: many });
+  expect(await choose(who, many.map((c) => c.id))).toBe(400);
+  expect(await choose(who, many.slice(1).map((c) => c.id))).toBe(204);
+});
+test("a meeting in two chosen calendars is shown once, and a calendar that is gone hides nothing else", async () => {
+  const who = someone("twice");
+  await connect(who);
+  await choose(who, ["ann@work.test", "boss@work.test", "team@group"]);
+  listed = (calendar) => (calendar === "team@group" ? new Response("gone", { status: 404 }) : Response.json({ items: [meeting("shared", 1, { summary: `from ${calendar}` }), meeting(calendar, 2)] }));
+  const { accounts, events } = await view(who);
+  expect(accounts[0]!.state).toBe("ok");
+  expect(events.map((e) => e.title).sort()).toEqual(["ann@work.test", "boss@work.test", "from ann@work.test"]);
+  listed = (calendar) => (calendar === "team@group" ? new Response("no", { status: 500 }) : Response.json({ items: [] }));
+  expect((await view(who)).accounts[0]!.state).toBe("unreachable");
+});
+test("access from before the list was asked for still shows events, and the list asks to connect again", async () => {
+  const who = someone("before");
+  await connect(who);
+  listed = (calendar) => Response.json({ items: [meeting(calendar, 1)] });
+  grant = () => granted({ scope: "openid https://www.googleapis.com/auth/calendar.events.owned.readonly" });
+  expect(await titles(who)).toEqual(["primary"]);
+  expect(await choices(who)).toBeNull();
+  expect(await choose(who, ["team@group"])).toBe(400);
+  grant = () => Response.json({ error: "invalid_grant" }, { status: 400 });
+  expect(await choices(who)).toBeNull();
+  grant = () => granted();
+  lists = () => new Response("busy", { status: 503 });
+  expect((await who("/calendar/google/calendars")).status).toBe(502);
+  // Unticking only the list still connects.
+  grant = () => granted({ scope: EVENTS });
+  await connect(who);
+  expect(await titles(who)).toEqual(["primary"]);
+});
+test("connecting again keeps the choice, unless it is another account", async () => {
+  const who = someone("again");
+  await connect(who);
+  await choose(who, ["team@group"]);
+  await connect(who);
+  expect(await ticked(who)).toEqual(["team@group"]);
+  grant = () => granted({ id_token: idToken({ email: "ann@home.test" }) });
+  await connect(who);
+  expect(await ticked(who)).toEqual(["ann@work.test"]);
+});
+test("nobody sees or changes another person's choice", async () => {
+  const who = someone("chooser"), other = someone("nosy");
+  await connect(who);
+  expect((await other("/calendar/google/calendars")).status).toBe(404);
+  expect(await choose(other, ["team@group"])).toBe(404);
+  await connect(other);
+  await choose(other, ["team@group"]);
+  expect(await ticked(who)).toEqual(["ann@work.test"]);
 });
 
 const graphTime = (hour: number) => ({ dateTime: `${new Date(T0 + hour * HOUR).toISOString().slice(0, -1)}0000`, timeZone: "UTC" });
@@ -226,6 +304,15 @@ test("Outlook events read the same as Google's", async () => {
   expect(events.map((e) => [e.id, e.start, e.service])).toEqual([["microsoft:teams", T0 + HOUR, "Microsoft Teams"], ["google:google-one", T0 + 2 * HOUR, null], ["microsoft:room", T0 + 3 * HOUR, "Zoom"]]);
   expect(events[0]).toMatchObject({ title: "teams", end: T0 + 2 * HOUR, page: "https://outlook.office365.com/owa/?itemid=1" });
   expect(outlook.prefer).toBe('outlook.timezone="UTC"');
+});
+test("Outlook calendars can be chosen too", async () => {
+  const who = someone("outlook-choice");
+  await connect(who, "microsoft");
+  outlook.listed = (calendar) => Response.json({ value: [appointment(`of ${calendar}`, 1)] });
+  expect(await choices(who, "microsoft")).toEqual([{ id: "a1", name: "Calendar", main: true, on: true }, { id: "b/2=", name: "Birthdays", main: false, on: false }]);
+  expect(await titles(who)).toEqual(["of null"]);
+  expect(await choose(who, ["a1", "b/2="], "microsoft")).toBe(204);
+  expect((await titles(who)).sort()).toEqual(["of a1", "of b/2="]);
 });
 test("one calendar failing does not hide the other", async () => {
   const who = someone("both");

@@ -139,7 +139,7 @@ OpenMimi can email people when a recording is finished, when something is shared
 
 ### Calendars
 
-Each person can connect their own Google or Outlook calendar under **Integrations & Apps**, and sees only their own events. It needs Cloudflare Access, and an app that you register with Google, Microsoft or both. OpenMimi reads the next 14 days of the main calendar, only while someone has it open, and stores no events. All-day events and events you declined are left out. Nothing is recorded automatically.
+Each person can connect their own Google or Outlook calendar under **Integrations & Apps**, and sees only their own events. It needs Cloudflare Access, and an app that you register with Google, Microsoft or both. OpenMimi reads the next 14 days, only while someone has it open, and stores no events. It starts with the main calendar, and **Choose calendars** adds others, such as a team calendar or one that a colleague shared. All-day events and events you declined are left out. Nothing is recorded automatically.
 
 In the steps below, `<your address>` is where people open OpenMimi, such as `mimi.example.com`.
 
@@ -149,7 +149,7 @@ In the steps below, `<your address>` is where people open OpenMimi, such as `mim
 2. Open **Google Auth Platform** and name the app. Under **Audience**:
    - With Google Workspace, choose **Internal**. Only people in your organization can connect.
    - Otherwise choose **External**, then publish the app to **Production**. An app left in **Testing** disconnects people after 7 days. Until Google has verified it, people see a warning that the app is unverified, and at most 100 people can connect.
-3. Under **Data Access**, add the scopes `openid`, `.../auth/userinfo.email` and `https://www.googleapis.com/auth/calendar.events.owned.readonly`.
+3. Under **Data Access**, add the scopes `openid`, `.../auth/userinfo.email`, `https://www.googleapis.com/auth/calendar.events.readonly` and `https://www.googleapis.com/auth/calendar.calendarlist.readonly`.
 4. Under **Clients**, create a client of type **Web application** with the authorized redirect URI `https://<your address>/api/calendar/google/callback`.
 5. Give OpenMimi the client ID and secret.
 
@@ -201,7 +201,7 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 | Live sound from the browser | ElevenLabs | While you record with real-time transcription on |
 | A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
 | Names of records, projects and folders, comments, and the address of the person notified | Resend | If you set up emails |
-| Your sign-in address, and a request for the events of a period | Google or Microsoft | If you connect your calendar |
+| Your sign-in address, and requests for your list of calendars and the events of a period | Google or Microsoft | If you connect your calendar |
 | Transcript text | OpenAI, or the server in `OPENAI_BASE_URL` | If you set `OPENAI_API_KEY` |
 
 Without those keys, audio and transcript text are processed by Workers AI in your Cloudflare account. OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.

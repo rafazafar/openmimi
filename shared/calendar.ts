@@ -10,6 +10,10 @@ export type CalendarEvent = {
 };
 export type CalendarAccount = { provider: CalendarProvider; email: string; state: "ok" | "expired" | "unreachable" };
 export type CalendarView = { accounts: CalendarAccount[]; events: CalendarEvent[] };
+/** One calendar in a connected account. */
+export type CalendarChoice = { id: string; name: string; main: boolean; /** Its events are shown. */ on: boolean };
+/** Each one is a separate request, every time the events are read. */
+export const MAX_CHOSEN = 20;
 export const CALENDAR_DAYS = 14;
 /** What the callback reports back in ?calendar= */
 export const OUTCOMES = ["connected", "denied", "incomplete", "failed"] as const;

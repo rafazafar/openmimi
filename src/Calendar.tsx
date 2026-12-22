@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CALENDAR_DAYS, type CalendarEvent, type CalendarProvider, CALENDARS, type CalendarView, isCalendar, type Outcome, OUTCOMES } from "../shared/calendar";
+import { CALENDAR_DAYS, type CalendarChoice, type CalendarEvent, type CalendarProvider, CALENDARS, type CalendarView, isCalendar, MAX_CHOSEN, type Outcome, OUTCOMES } from "../shared/calendar";
 import { api } from "./api";
 import { Confirm } from "./Library";
 import { RecordDialog } from "./New";
@@ -8,7 +8,7 @@ import { message, T } from "./prefs";
 import { canShareSound } from "./recorder";
 import { Row, Toggle } from "./Settings";
 import { useApp } from "./store";
-import { Empty, go, Icon, later, Link, Off } from "./ui";
+import { Dialog, Empty, go, Icon, later, Link, Off } from "./ui";
 
 const calendarName = (p: CalendarProvider) => T(CALENDARS[p], { google: "Google カレンダー", microsoft: "Outlook カレンダー" }[p]);
 const README = "https://github.com/rafazafar/openmimi#calendars";
@@ -94,21 +94,46 @@ function byDay(events: CalendarEvent[], now: number) {
   return [...days].map(([day, list]) => ({ day, name: name(day), list }));
 }
 
+/** Picks which of the account's calendars are shown. `list` is what the server answered, if it has been asked already. */
+function ChooseCalendars({ provider, list }: { provider: CalendarProvider; list?: CalendarChoice[] }) {
+  const { show, attempt } = useApp(), [all, setAll] = useState<CalendarChoice[] | null | undefined>(list), [problem, setProblem] = useState("");
+  const load = useCallback(() => { setProblem(""); api.calendars(provider).then(setAll, (e) => setProblem(message(e))); }, [provider]);
+  useEffect(() => { if (!list) load(); }, [list, load]);
+  const chosen = all?.filter((c) => c.on) ?? [], many = chosen.length > MAX_CHOSEN;
+  const save = () => { show(null); void attempt(async () => { await api.chooseCalendars(provider, chosen.map((c) => c.id)); kept.clear(); }, T("Saved.", "保存しました。")); };
+  return (
+    <Dialog title={T("Choose calendars", "カレンダーを選択")} onClose={() => show(null)} onSubmit={() => { if (chosen.length && !many) save(); }}
+      actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button>
+        {all === null ? <Connect provider={provider} label={T("Connect again", "再接続")} primary /> : <button className="button primary" disabled={!chosen.length || many}>{T("Save", "保存")}</button>}</>}>
+      {problem ? <Problem text={problem}><button type="button" className="button" onClick={load}>{T("Try again", "再試行")}</button></Problem>
+        : all === undefined ? <Loading />
+        : all === null ? <p>{T(`Connect ${calendarName(provider)} again and allow access to your list of calendars. Then you can choose which ones to show.`, `${calendarName(provider)}を再接続して、カレンダーの一覧へのアクセスを許可してください。その後、表示するカレンダーを選択できます。`)}</p>
+        : <>
+          <p className="hint">{T("Events from these calendars appear in OpenMimi. Only you can see them.", "選択したカレンダーの予定が OpenMimi に表示されます。予定が見えるのは自分だけです。")}</p>
+          <div className="choices">{all.map((c) => <label key={c.id} className="check"><input type="checkbox" checked={c.on} onChange={(e) => setAll(all.map((x) => (x.id === c.id ? { ...x, on: e.target.checked } : x)))} /><span>{c.name}{c.main && <small>{T("Main calendar", "メインのカレンダー")}</small>}</span></label>)}</div>
+          {many && <p className="hint" role="alert">{T(`Choose up to ${MAX_CHOSEN} calendars.`, `選択できるカレンダーは${MAX_CHOSEN}個までです。`)}</p>}
+        </>}
+    </Dialog>
+  );
+}
+
 const outcomeText: Record<Outcome, (name: string) => string> = {
   connected: (n) => T(`${n} is connected.`, `${n}を接続しました。`),
   denied: (n) => T(`${n} was not connected, because access was not allowed.`, `アクセスが許可されなかったため、${n}は接続されませんでした。`),
   incomplete: (n) => T(`${n} was not connected. Connect again and allow access to your calendar.`, `${n}は接続されませんでした。もう一度接続して、カレンダーへのアクセスを許可してください。`),
   failed: (n) => T(`${n} could not be connected. Try again.`, `${n}を接続できませんでした。もう一度お試しください。`),
 };
-/** Says once how connecting went, as told by the address the provider sent the browser back to. */
+/** Says once how connecting went, as told by the address the provider sent the browser back to, and offers the calendars if there is a choice. */
 function useOutcome() {
-  const { say } = useApp();
+  const { say, show } = useApp();
   useEffect(() => {
     const query = new URLSearchParams(location.search), outcome = OUTCOMES.find((o) => o === query.get("calendar")), provider = query.get("with");
     if (!outcome || !isCalendar(provider)) return;
     say(outcomeText[outcome](calendarName(provider)), outcome !== "connected");
     go(location.pathname, true);
-  }, [say]);
+    // The main calendar is shown meanwhile, so there is nothing to report if this fails.
+    if (outcome === "connected") api.calendars(provider).then((list) => { if (list && list.length > 1 && location.pathname === "/events") show(<ChooseCalendars provider={provider} list={list} />); }, () => undefined);
+  }, [say, show]);
 }
 const useTitle = (title: string) => useEffect(() => { document.title = `${title} · OpenMimi`; }, [title]);
 const Loading = () => <p className="hint" role="status"><span className="spin" aria-hidden="true" /> {T("Loading", "読み込み中")}</p>;
@@ -160,7 +185,7 @@ export function IntegrationsPage() {
     return <Row key={p} name={calendarName(p)} hint={!a ? T("See your meetings, join them and record them.", "予定を表示して、参加や録音ができます。") : <>{a.email}{a.state === "expired" ? T(" · Access has expired.", " ・ アクセスの有効期限が切れています。") : a.state === "unreachable" ? T(" · Could not be reached.", " ・ 接続できませんでした。") : ""}</>}>
       {!view ? !problem && <span className="spin" role="status" aria-label={T("Loading", "読み込み中")} />
         : !a ? <Connect provider={p} label={T("Connect", "接続")} />
-        : <span className="picture"><button type="button" className="button plain" onClick={() => disconnect(p)}>{T("Disconnect", "接続を解除")}</button>{a.state === "expired" && <Connect provider={p} label={T("Connect again", "再接続")} />}</span>}
+        : <span className="picture">{a.state !== "expired" && <button type="button" className="button" onClick={() => show(<ChooseCalendars provider={p} />)}>{T("Choose calendars", "カレンダーを選択")}</button>}<button type="button" className="button plain" onClick={() => disconnect(p)}>{T("Disconnect", "接続を解除")}</button>{a.state === "expired" && <Connect provider={p} label={T("Connect again", "再接続")} />}</span>}
     </Row>;
   };
   return (
