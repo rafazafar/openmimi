@@ -157,7 +157,7 @@ dialog footer .button { min-width: 80px; }
 .scrim { position: fixed; inset: 0; z-index: 19; background: rgb(5 8 13 / .4); }
 
 /* background work */
-.corner { position: fixed; right: 24px; bottom: 24px; z-index: 30; display: grid; gap: 8px; justify-items: end; width: min(340px, 100vw - 32px); pointer-events: none; }
+.corner { position: fixed; right: 24px; bottom: 24px; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: end; width: min(340px, 100vw - 32px); pointer-events: none; }
 .corner > *, .toast { pointer-events: auto; }
 .toast, .transfer, .now-recording { border-radius: 8px; background: var(--raised); border: 1px solid var(--line); box-shadow: 0 8px 28px var(--shadow); }
 .toast { display: flex; align-items: start; gap: 8px; padding: 10px 8px 10px 12px; }
@@ -396,7 +396,7 @@ input.speaker { min-height: 28px !important; width: 200px; }
 .plot { position: relative; height: 180px; margin: 0 0 28px 56px; } .plot .line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); } .plot .line i { position: absolute; right: calc(100% + 8px); top: -9px; color: var(--muted); font-size: 11px; line-height: 18px; font-style: normal; white-space: nowrap; }
 .plot ul { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); } .plot li { position: relative; display: flex; align-items: flex-end; justify-content: center; outline-offset: -2px; } .plot .bar { width: calc(100% - 2px); max-width: 24px; border-radius: 4px 4px 0 0; background: var(--blue-fill); } .plot li.on .bar { background: var(--blue-hover); } .plot .tick { position: absolute; top: calc(100% + 6px); color: var(--muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
 .plot .tip { position: absolute; z-index: 1; display: grid; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: 0 4px 16px var(--shadow); font-size: 12px; line-height: 18px; white-space: nowrap; transform: translateX(-50%); pointer-events: none; } .plot .tip span { color: var(--muted); }
-.share { display: block; min-width: 80px; height: 6px; border-radius: 3px; background: var(--fill); } .share i { display: block; height: 100%; border-radius: 3px; background: var(--blue-fill); } .ai-use .num { width: 110px; }
+.token-bar { display: block; min-width: 80px; height: 6px; border-radius: 3px; background: var(--fill); } .token-bar i { display: block; height: 100%; border-radius: 3px; background: var(--blue-fill); } .ai-use .num { width: 110px; }
 
 /* choosing what to film */
 .films { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 0; border: 0; } .films label { display: grid; gap: 6px; text-align: center; cursor: pointer; } .films label.off { opacity: .5; cursor: default; } .films svg { display: block; width: 100%; border: 1px solid var(--edge); border-radius: 8px; background: var(--shell); } .films label:has(:checked) { color: var(--blue); } .films :checked + svg { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); background: var(--blue-pale); } .films :focus-visible + svg { outline: 2px solid var(--blue); outline-offset: 2px; }

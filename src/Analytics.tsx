@@ -99,7 +99,7 @@ export function Analytics() {
         <p className="hint">{T("You see only your own figures. Seeing other members’ figures needs an administrator role, which is not available yet.", "表示されるのは自分のデータのみです。ほかのメンバーのデータの表示には管理者の役割が必要ですが、まだ使えません。")}</p></> : <p className="hint">{needsAccounts()}</p>}
       <h2>{T("AI usage", "AIの利用状況")}</h2>
       <table className="ai-use"><thead><tr><th>{T("Feature", "機能")}</th><th className="num">{T("Requests", "リクエスト")}</th><th className="num">{T("Tokens", "トークン")}</th><th aria-hidden="true" /></tr></thead>
-        <tbody>{ai.map((x) => <tr key={x.kind}><td>{names[x.kind]}</td><td className="num">{got ? count(x.requests) : "--"}</td><td className="num">{got ? count(x.tokens) : "--"}</td><td aria-hidden="true"><span className="share"><i style={{ width: `${(x.tokens / most) * 100}%` }} /></span></td></tr>)}</tbody></table>
+        <tbody>{ai.map((x) => <tr key={x.kind}><td>{names[x.kind]}</td><td className="num">{got ? count(x.requests) : "--"}</td><td className="num">{got ? count(x.tokens) : "--"}</td><td aria-hidden="true"><span className="token-bar"><i style={{ width: `${(x.tokens / most) * 100}%` }} /></span></td></tr>)}</tbody></table>
       <p className="hint">{T("Records in the trash are counted. Records deleted for good are not.", "ゴミ箱の中の記録も含みます。完全に削除した記録は含みません。")}</p>
     </div>
   );
