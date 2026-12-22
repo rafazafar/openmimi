@@ -25,7 +25,7 @@ function what({ what: w, target }: Event, name: Named): string {
     case "link": return w.state === "made" ? T("Created a public link", "公開リンクを作成") : w.state === "changed" ? T("Changed the public link", "公開リンクを変更") : T("Removed the public link", "公開リンクを削除");
     case "trash": return T("Moved to trash", "ゴミ箱に移動");
     case "restore": return T("Restored from trash", "ゴミ箱から復元");
-    case "delete": return folder ? T("Deleted the folder", "フォルダを削除") : T("Deleted permanently", "完全に削除");
+    case "delete": return w.project ? T("Deleted the project", "プロジェクトを削除") : folder ? T("Deleted the folder", "フォルダを削除") : T("Deleted permanently", "完全に削除");
     case "role": return w.role === "admin" ? T("Made an admin", "管理者に変更") : T("Made a member", "メンバーに変更");
     case "transfer": return T(`Transferred ${recordCount(w.records)} and ${folderCount(w.folders)} from ${name(target!.id)} to ${name(w.to)}${w.kept ? ", keeping access for the previous owner" : ""}`, `${name(target!.id)}の${recordCount(w.records)}と${folderCount(w.folders)}を${name(w.to)}に移管${w.kept ? "（以前のオーナーも編集可）" : ""}`);
     case "setting": return w.key === "publicLinks" ? T(`Turned public links ${onOff(w.value)}`, `公開リンクを${onOff(w.value)}に変更`)
@@ -37,8 +37,8 @@ function what({ what: w, target }: Event, name: Named): string {
 function subject({ target: t, what: w }: Event, name: Named): string {
   if (!t) return "";
   if (t.kind === "person") return name(t.id);
-  if (t.state === "hidden") return t.kind === "folder" ? T("Private folder", "非公開フォルダ") : T("Private record", "非公開の記録");
-  return t.name ?? (w.action === "delete" ? w.name : null) ?? (t.kind === "folder" ? T("Deleted folder", "削除されたフォルダ") : T("Deleted record", "削除された記録"));
+  if (t.state === "hidden") return t.kind === "folder" ? T("Private project or folder", "非公開のプロジェクトまたはフォルダ") : T("Private record", "非公開の記録");
+  return t.name ?? (w.action === "delete" ? w.name : null) ?? (t.kind === "folder" ? T("Deleted project or folder", "削除されたプロジェクトまたはフォルダ") : T("Deleted record", "削除された記録"));
 }
 
 function ActivityLog() {
@@ -52,7 +52,7 @@ function ActivityLog() {
     try {
       const all: Event[] = [];
       for (let more = true; more;) { const r = await api.events(filter, all.at(-1)?.id, EVENTS_AT_ONCE); all.push(...r.events); more = r.more; }
-      saveTable(T("Activity log", "操作ログ"), [[T("Time", "日時"), T("Person", "ユーザー"), T("Email", "メールアドレス"), T("Activity", "操作"), T("Record, folder or person", "対象"), "ID"], ...all.map((e) => [new Date(e.at).toISOString(), who(e), person(e.userId)?.email ?? "", what(e, name), subject(e, name), e.target?.id ?? ""])]);
+      saveTable(T("Activity log", "操作ログ"), [[T("Time", "日時"), T("Person", "ユーザー"), T("Email", "メールアドレス"), T("Activity", "操作"), T("Record, project, folder or person", "対象"), "ID"], ...all.map((e) => [new Date(e.at).toISOString(), who(e), person(e.userId)?.email ?? "", what(e, name), subject(e, name), e.target?.id ?? ""])]);
     } catch (e) { say(message(e), true); } finally { setBusy(false); }
   };
   const about = (e: Event): ReactNode => (e.target?.state === "open" && e.target.kind !== "person" ? <Link to={`/${e.target.kind === "folder" ? "folders" : "m"}/${e.target.id}`}>{subject(e, name)}</Link> : subject(e, name));
@@ -83,7 +83,7 @@ export function Security() {
   return (
     <>
       <Row name={T("Sign-in method", "サインイン方法")} hint={session.access ? T("Who can sign in, and rules such as two-step login, are set in Cloudflare Access.", "サインインできる人や2段階認証などのルールは、Cloudflare Access で設定します。") : T("Everyone who has the password can read, edit and delete every record.", "パスワードを知っている人は誰でも、すべての記録を閲覧・編集・削除できます。")}><span>{session.access ? "Cloudflare Access" : T("Shared password", "共有パスワード")}</span></Row>
-      <Row name={T("Who can open new records", "新しい記録にアクセスできるユーザー")} off={!session.accounts} why={needsAccounts()} hint={T("Applies to records made from now on. A private folder always stays private.", "今後作成する記録に適用されます。非公開フォルダの中は常に非公開です。")}>
+      <Row name={T("Who can open new records", "新しい記録にアクセスできるユーザー")} off={!session.accounts} why={needsAccounts()} hint={T("Applies to records made from now on. What is in a private project always stays private.", "今後作成する記録に適用されます。非公開プロジェクトの中は常に非公開です。")}>
         <Select aria-label={T("Who can open new records", "新しい記録にアクセスできるユーザー")} disabled={!session.accounts || !session.admin} value={space.newRecords} options={[["everyone", T("Everyone in the workspace", "ワークスペースの全員")], ["private", T("Only the creator", "作成者のみ")]]} onChange={(newRecords) => change({ newRecords })} /></Row>
       <Row name={T("Public links", "公開リンク")} off={!session.accounts} why={needsAccounts()} hint={T("Owners can share a record with people outside the workspace by link. Turning this off closes every link.", "オーナーは、リンクを使ってワークスペース外のユーザーに記録を共有できます。オフにすると、すべてのリンクが無効になります。")}><Toggle on={space.publicLinks} label={T("Public links", "公開リンク")} why={session.accounts ? adminsOnly() : needsAccounts()} onChange={session.accounts && session.admin ? (publicLinks) => change({ publicLinks }) : undefined} /></Row>
       <h2>{T("Activity log", "操作ログ")}</h2>

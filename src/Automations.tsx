@@ -23,7 +23,7 @@ const splitWords = (text: string) => [...new Set(text.split(/[,、\n]/).map((w) 
 type Act = "minutes" | "folder" | "translate";
 const ACTS: Act[] = ["minutes", "folder", "translate"], ACT_ICON = { minutes: "spark", folder: "folderMove", translate: "translate" } as const satisfies Record<Act, IconName>;
 const does = (b: Flow, a: Act) => (a === "minutes" ? b.minutes : Boolean(b[a]));
-const actName = (a: Act) => ({ minutes: T("Generate minutes", "議事録を生成"), folder: T("Move to folder", "フォルダに移動"), translate: T("Translate transcript", "文字起こしを翻訳") })[a];
+const actName = (a: Act) => ({ minutes: T("Generate minutes", "議事録を生成"), folder: T("Move to project or folder", "プロジェクト・フォルダに移動"), translate: T("Translate transcript", "文字起こしを翻訳") })[a];
 /** What sets a rule off, then what it does. */
 const signs = (b: Flow | Sweep): IconName[] => (b.kind === "sweep" ? ["clock", "trash"] : [b.inside ? "folder" : "text", ...ACTS.filter((a) => does(b, a)).map((a) => ACT_ICON[a])]);
 
@@ -59,7 +59,7 @@ export function Automations() {
   return (
     <div className="vocabulary rules">
       <Tabs value={tab} onChange={setTab} label={T("Kind of rule", "ルールの種類")} options={[["flow", T("Automation rules", "自動化ルール")], ["sweep", T("Auto-deletion rules", "自動削除ルール")]]} />
-      <div className="library-bar"><p className="hint">{flows ? T("Automations sort, translate and prepare records for you, as soon as they are transcribed or moved into a folder.", "文字起こしの完了時やフォルダへの移動時に、記録を自動で整理・翻訳・準備します。")
+      <div className="library-bar"><p className="hint">{flows ? T("Automations sort, translate and prepare records for you, as soon as they are transcribed or moved into a project or folder.", "文字起こしの完了時やプロジェクト・フォルダへの移動時に、記録を自動で整理・翻訳・準備します。")
         : T("Clear out old records once a day. Rules apply to the records you created. Starred records are never moved to the trash.", "古い記録を1日1回整理します。自分が作成した記録に適用されます。スター付きの記録がゴミ箱に移動されることはありません。")}</p>{shown.length > 0 && add}</div>
       {problem && <p role="alert" className="problem">{problem}</p>}
       {flows && shown.length > 0 && <h2>{T("Personal automation", "個人の自動化")}</h2>}
@@ -101,7 +101,7 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
   const [filters, setFilters] = useState<Filter[]>([...(was?.words.length ? ["words" as const] : []), ...(was && was.media !== "any" ? ["media" as const] : []), ...(was?.spoken ? ["spoken" as const] : [])]);
   const [acting, setActing] = useState<Act[]>(was ? ACTS.filter((a) => does(was, a)) : [ai ? "minutes" : "folder"]), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false);
   const set = (x: Partial<Flow>) => setB({ ...b, ...x }), inside = trigger === "inside";
-  const withLost = (list: (readonly [string, string])[], id: string | null, gone: string) => (id && !list.some(([x]) => x === id) ? [...list, [id, gone] as const] : list), noFolder = T("Folder no longer exists", "存在しないフォルダ"), pick = ["", T("Choose a folder", "フォルダを選択")] as const;
+  const withLost = (list: (readonly [string, string])[], id: string | null, gone: string) => (id && !list.some(([x]) => x === id) ? [...list, [id, gone] as const] : list), noFolder = T("Place no longer exists", "存在しない場所"), pick = ["", T("Choose a project or folder", "プロジェクト・フォルダを選択")] as const;
   const spaces = (id: string | null) => withLost([...(id ? [] : [pick]), ...places(folders)], id, noFolder);
   const templates = withLost([["", T("Auto", "自動")], ...custom.map((t) => [t.id, t.name] as const), ...BUILT_IN.map((t) => [t.id, TT(t.name)] as const)], b.template, T("Deleted template", "削除済みのテンプレート"));
   const FILTERS: Record<Filter, string> = { words: T("Mentions any of these words", "次のいずれかの言葉を含む"), media: T("Type", "種類"), spoken: T("Spoken language", "話されている言語") };
@@ -118,7 +118,7 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
       actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!ok}>{r ? T("Save", "保存") : T("Create automation", "自動化を作成")}</button></>}>
       <div className="segmented full"><Off label={T("Workspace", "ワークスペース")} why={T("Automations for the whole workspace are not available yet.", "ワークスペース全体の自動化はまだ使えません。")}>{T("Workspace", "ワークスペース")}</Off><button type="button" aria-pressed>{T("Personal", "個人")}</button></div>
       <section className="part"><h3>{T("Trigger", "トリガー")}</h3>
-        <label className="field"><span>{T("Trigger when", "実行するタイミング")}</span><Select<typeof trigger> value={trigger} options={[...(trigger ? [] : [["", T("Choose a trigger", "トリガーを選択")] as const]), ["done", T("Transcription completed", "文字起こしが完了したとき")], ["inside", T("New transcript in folder", "フォルダに記録が追加されたとき")]]} onChange={change} /></label>
+        <label className="field"><span>{T("Trigger when", "実行するタイミング")}</span><Select<typeof trigger> value={trigger} options={[...(trigger ? [] : [["", T("Choose a trigger", "トリガーを選択")] as const]), ["done", T("Transcription completed", "文字起こしが完了したとき")], ["inside", T("New transcript in project or folder", "プロジェクト・フォルダに記録が追加されたとき")]]} onChange={change} /></label>
         {trigger && <div className="config">
           {inside ? <label className="field"><span>{T("Folder", "フォルダ")}</span><Select value={b.inside ?? ""} options={spaces(b.inside)} onChange={(v) => set({ inside: v || null })} /></label>
             : session.accounts && <label className="field"><span>{T("My access to this record", "この記録に対する自分の権限")}</span><Select value="creator" disabled options={[["creator", T("Creator", "作成者")]]} onChange={() => undefined} /></label>}
@@ -153,8 +153,8 @@ function SweepDialog({ r, onSave }: { r?: Rule<Sweep>; onSave: Save }) {
   const { folders } = useApp(), [b, setB] = useState<Sweep>(r?.body ?? NEW_SWEEP), [typed, setTyped] = useState<string | null>(r?.name ?? null), [count, setCount] = useState<number | null>(null), records = b.what === "records";
   const name = typed ?? (records ? T(`Trash records after ${span(b.days)}`, `${span(b.days)}後にゴミ箱へ移動`) : T(`Empty the trash after ${span(b.days)}`, `${span(b.days)}後にゴミ箱を空にする`));
   useEffect(() => { let stale = false; setCount(null); api.ruleCount(b, r?.id).then((n) => { if (!stale) setCount(n); }, () => undefined); return () => { stale = true; }; }, [b.what, b.days, b.folder]);
-  const spaces = [["", T("All folders", "すべてのフォルダ")], ...places(folders)] as (readonly [string, string])[];
-  if (b.folder && !spaces.some(([id]) => id === b.folder)) spaces.push([b.folder, T("Folder no longer exists", "存在しないフォルダ")]);
+  const spaces = [["", T("Everywhere", "すべての場所")], ...places(folders)] as (readonly [string, string])[];
+  if (b.folder && !spaces.some(([id]) => id === b.folder)) spaces.push([b.folder, T("Place no longer exists", "存在しない場所")]);
   return (
     <RuleDialog r={r} title={r ? T("Edit auto-deletion rule", "自動削除ルールを編集") : T("New auto-deletion rule", "自動削除ルールを作成")} name={name} setName={setTyped} ready save={() => onSave(name.trim(), b)}>
       <fieldset className="ways"><legend>{T("What to do", "実行する内容")}</legend>
@@ -163,7 +163,7 @@ function SweepDialog({ r, onSave }: { r?: Rule<Sweep>; onSave: Save }) {
       </fieldset>
       <div className={records ? "pair" : ""}>
         <label className="field"><span>{records ? T("Older than", "作成からの経過日数") : T("In the trash longer than", "ゴミ箱に入れてからの日数")}</span><Select value={String(b.days)} options={SWEEP_DAYS.map((d) => [String(d), span(d)] as const)} onChange={(d) => setB({ ...b, days: Number(d) })} /></label>
-        {records && <label className="field"><span>{T("In folder", "対象のフォルダ")}</span><Select value={b.folder ?? ""} options={spaces} onChange={(v) => setB({ ...b, folder: v || null })} /></label>}
+        {records && <label className="field"><span>{T("Where", "対象の場所")}</span><Select value={b.folder ?? ""} options={spaces} onChange={(v) => setB({ ...b, folder: v || null })} /></label>}
       </div>
       <p className={`notice ${records || !count ? "" : "bad"}`} role="status"><Icon n={records || !count ? "info" : "alert"} />{count === null ? T("Counting…", "確認しています…") : count === 0 ? T("Nothing matches today. The rule runs once a day.", "現在、対象の記録はありません。ルールは1日1回実行されます。")
         : records ? T(`${N(count, "record", "records", "")} will move to the trash tonight. The rule runs once a day.`, `今夜、${count}件の記録がゴミ箱に移動されます。ルールは1日1回実行されます。`) : T(`${N(count, "record", "records", "")} will be deleted for good tonight. This cannot be undone.`, `今夜、${count}件の記録が完全に削除されます。元に戻すことはできません。`)}</p>

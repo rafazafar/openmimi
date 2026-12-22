@@ -8,7 +8,7 @@ import { useApp } from "./store";
 import { Dialog, Icon, Select } from "./ui";
 
 export const recordCount = (n: number) => T(`${n} ${n === 1 ? "record" : "records"}`, `記録${n}件`);
-export const folderCount = (n: number) => T(`${n} ${n === 1 ? "folder" : "folders"}`, `フォルダ${n}件`);
+export const folderCount = (n: number) => T(`${n} ${n === 1 ? "project or folder" : "projects and folders"}`, `プロジェクト・フォルダ${n}件`);
 
 function TransferDialog({ from, owned }: { from: Person; owned: Owned }) {
   const { people, session, show, say, changed } = useApp(), others = people.filter((p) => p.id !== from.id && p.id !== session.me?.id), [to, setTo] = useState(""), [keep, setKeep] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
@@ -42,7 +42,7 @@ export function Resources() {
       <p className="hint">{T("What each person owns. You can hand it all to a colleague, for example when somebody leaves. You see only totals here, not what is private.", "各ユーザーが所有する記録とフォルダの合計です。退職などの際に、まとめて別のユーザーに移管できます。表示されるのは合計だけで、非公開の内容は表示されません。")}</p>
       <label className="search"><Icon n="search" /><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={T("Search by name or email", "名前またはメールアドレスで検索")} aria-label={T("Search members", "メンバーを検索")} /></label>
       {problem && <p role="alert" className="problem">{problem}</p>}
-      {data && <table><thead><tr><th>{T("Owner", "オーナー")}</th><th className="num">{T("Records", "記録")}</th><th className="num wide-only">{T("Folders", "フォルダ")}</th><th className="num wide-only">{T("Storage used", "録音の使用容量")}</th><th><span className="sr">{T("Transfer", "移管")}</span></th></tr></thead>
+      {data && <table><thead><tr><th>{T("Owner", "オーナー")}</th><th className="num">{T("Records", "記録")}</th><th className="num wide-only">{T("Projects and folders", "プロジェクト・フォルダ")}</th><th className="num wide-only">{T("Storage used", "録音の使用容量")}</th><th><span className="sr">{T("Transfer", "移管")}</span></th></tr></thead>
         <tbody>{rows.map(({ p, ...x }) => { const empty = !x.records && !x.trash && !x.folders; return <tr key={x.id}><td><span className="member"><Avatar person={p} size={32} /><span><b>{p.name}{x.id === session.me?.id && T(" (you)", "（自分）")}</b><small>{p.email}</small></span></span></td>{cells(x)}
           <td><button type="button" className="button" disabled={empty} title={empty ? T("There is nothing to transfer.", "移管するものはありません。") : undefined} aria-label={T(`Transfer everything ${p.name} owns`, `${p.name}さんの記録とフォルダを移管`)} onClick={() => show(<TransferDialog from={p} owned={x} />)}>{T("Transfer", "移管")}</button></td></tr>; })}
           {none && !words && (none.records > 0 || none.trash > 0 || none.folders > 0) && <tr><td><span className="member"><Avatar person={null} size={32} /><span><b>{T("No owner", "オーナーなし")}</b><small>{T("Made before personal accounts", "個人アカウントの設定前に作成")}</small></span></span></td>{cells(none)}<td /></tr>}</tbody></table>}

@@ -7,7 +7,7 @@ import { Avatar } from "./people";
 import { message, setPref, spokenName, T, usePrefs, when } from "./prefs";
 import type { Recorder } from "./recorder";
 import { useApp, useMeetings } from "./store";
-import { Dialog, FileIcon, FolderIcon, go, Icon, IconButton, type IconName, Link, Menu, Off, useEscape, usePath } from "./ui";
+import { Dialog, FileIcon, go, Icon, IconButton, type IconName, Link, Menu, Off, PlaceIcon, useEscape, usePath } from "./ui";
 
 export const Logo = () => <span className="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" aria-hidden="true"><path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6" /></svg>openmimi</span>;
 
@@ -35,7 +35,7 @@ const CLOSED = "openmimi-starred-closed";
 /** Starred folders and records, listed under a heading that folds. */
 function Starred({ folded }: { folded?: boolean }) {
   const { list } = useMeetings({ view: "starred" }), { folders } = useApp(), path = usePath(), [closed, setClosed] = useState(() => { try { return localStorage.getItem(CLOSED) === "1"; } catch { return false; } });
-  const all = [...(folders ?? []).filter((f) => f.starred).map((f) => ({ id: f.id, name: f.name, to: `/folders/${f.id}`, icon: <FolderIcon /> })), ...(list ?? []).map((m) => ({ id: m.id, name: m.name, to: `/m/${m.id}`, icon: <FileIcon type={m.contentType} /> }))].slice(0, 20);
+  const all = [...(folders ?? []).filter((f) => f.starred).map((f) => ({ id: f.id, name: f.name, to: `/folders/${f.id}`, icon: <PlaceIcon project={f.root} /> })), ...(list ?? []).map((m) => ({ id: m.id, name: m.name, to: `/m/${m.id}`, icon: <FileIcon type={m.contentType} /> }))].slice(0, 20);
   const fold = () => { setClosed(!closed); try { localStorage.setItem(CLOSED, closed ? "0" : "1"); } catch { /* lasts until reload */ } };
   return (
     <div className="starred">
@@ -138,7 +138,7 @@ export function QuickFind() {
         {problem && <p role="alert" className="problem">{problem}</p>}
         {!query && meetings.length > 0 && <p className="list-head">{T("Recent", "最近")}</p>}
         <ul ref={list} aria-busy={found?.q !== query}>
-          {places.map((f) => <li key={f.id}><Link to={`/folders/${f.id}`} onClick={close}><FolderIcon /><span className="name">{f.name}</span></Link></li>)}
+          {places.map((f) => <li key={f.id}><Link to={`/folders/${f.id}`} onClick={close}><PlaceIcon project={f.root} /><span className="name">{f.name}</span></Link></li>)}
           {meetings.map((m) => <li key={m.id}><Link to={`/m/${m.id}`} onClick={close}><FileIcon type={m.contentType} /><span className="name">{m.name}{m.match && <span className="match">{around(m.match, found!.q)}</span>}</span><span className="meta">{when(m.createdAt)}</span></Link></li>)}
         </ul>
         {query && found?.q === query && !places.length && !meetings.length && <p className="none">{T("No results found.", "一致する記録がありません。")}</p>}

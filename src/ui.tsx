@@ -11,6 +11,7 @@ export const Link = ({ to, onClick, ...p }: { to: string } & AnchorHTMLAttribute
 
 /* ---------- icons ---------- */
 const ICONS = {
+  project: "M4 8h16v11.500H4zM9 8V5h6v3M4 13h16",
   home: "M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z", folder: "M3.500 6.500A1.500 1.500 0 0 1 5 5h4.500l2 2.500H19A1.500 1.500 0 0 1 20.500 9v8.500A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500zM3.500 11h17", folderPlus: "M3.500 6.500A1.500 1.500 0 0 1 5 5h4.500l2 2.500H19A1.500 1.500 0 0 1 20.500 9v8.500A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500zM12 10.500v5M9.500 13h5", folderMove: "M3.500 6.500A1.500 1.500 0 0 1 5 5h4.500l2 2.500H19A1.500 1.500 0 0 1 20.500 9v8.500A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500zM9 13.200h6M12.800 11l2.200 2.200-2.200 2.200",
   calendar: "M4 6.500h16V20H4zM4 11h16M8.500 4v4M15.500 4v4M8 15h3", star: "M12 4l2.500 5.200 5.600.8-4 4 .9 5.600-5-2.700-5 2.700.9-5.600-4-4 5.600-.8z", search: "M11 4.500a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13zM15.800 15.800 20 20", trash: "M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.7 13h9.600l.7-13M10 10.500v6M14 10.500v6",
   mic: "M12 3.500a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3M8.500 21h7", fileUp: "M6 3.500h8.500L19 8v12.500H6zM12.500 17v-6M10 13l2.500-2.500L15 13", bot: "M4 9.500a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM12 6.500V4M9 12h.01M15 12h.01M2 11v2M22 11v2", play2: "M4 5.500h16v13H4zM10.500 9.500v5l4-2.500z", screen: "M3.500 6.500h12v11h-12zM15.500 10.500l5-3v9l-5-3z", wave: "M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4", apps: "M4.500 4.500h6v6h-6zM4.500 13.500h6v6h-6zM13.500 13.500h6v6h-6zM16.500 4v7M13 7.500h7", fold: "M11.500 6 5.500 12l6 6M18.500 6l-6 6 6 6", unfold: "M12.500 6l6 6-6 6M5.500 6l6 6-6 6",
@@ -28,6 +29,8 @@ export const Icon = ({ n, size = 16, solid = SOLID.has(n) }: { n: IconName; size
   <svg className="icon" viewBox="0 0 24 24" width={size} height={size} fill={solid ? "currentColor" : "none"} stroke="currentColor" strokeWidth={n === "more" ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[n]} /></svg>
 );
 export const FolderIcon = () => <svg className="folder-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M2.500 6.500a2 2 0 0 1 2-2h4.800l2.200 2.500h8a2 2 0 0 1 2 2v8.500a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z" /></svg>;
+/** The coloured mark in front of a project or folder. */
+export const PlaceIcon = ({ project }: { project: boolean }) => (project ? <svg className="folder-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 7V5.500A1.500 1.500 0 0 1 9.500 4h5A1.500 1.500 0 0 1 16 5.500V7h3.500a2 2 0 0 1 2 2v3h-19V9a2 2 0 0 1 2-2zM10 7h4V6h-4zM2.500 13.500h7.500V15h4v-1.500h7.500V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z" /></svg> : <FolderIcon />);
 /** Tells video, uploaded audio and browser recordings apart. */
 export const FileIcon = ({ type }: { type: string }) => { const k = type.startsWith("video/") ? "video" : type.startsWith("audio/webm") ? "live" : "audio"; return <span className={`file-icon ${k}`}><Icon n={k === "video" ? "screen" : k === "live" ? "mic" : "wave"} size={12} /></span>; };
 
