@@ -16,12 +16,12 @@ import { applyRules } from "./rules";
 import { reason, RETRY } from "./steps";
 import { dropTranslated } from "./words";
 
-export type ProcessParams = { meetingId: string; from: "audio" | "transcript"; /** Missing on runs from before projects. */ by?: string };
+export type ProcessParams = { meetingId: string; from: "audio" | "transcript"; /** Missing on runs from before projects. */ by?: string; /** The site's own address, such as https://mimi.example.com. */ origin?: string };
 
 /** Every write checks run_id, so a run that was replaced or whose meeting was deleted changes nothing. */
 export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
   async run(event: Readonly<WorkflowEvent<ProcessParams>>, step: WorkflowStep) {
-    const { meetingId: id, from, by = "" } = event.payload, run = event.instanceId, { DB, FILES } = this.env;
+    const { meetingId: id, from, by = "", origin } = event.payload, run = event.instanceId, { DB, FILES } = this.env;
     const finish = async (name: string, status: "ready" | "failed", error: string | null) => {
       await step.do(name, async () => {
         await DB.prepare("UPDATE meetings SET status = ?, error = ? WHERE id = ? AND run_id = ?").bind(status, error, id, run).run();
@@ -45,7 +45,8 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
           const words = await wordsFor(DB, await reach(DB, { id: by }), id);
           if (m?.url && !m.size) return void (await FILES.put(rawKey(id, run), await transcribe(this.env, m.url, m.filename, m.language, words)));
           if (!m || !(await FILES.head(audioKey(id)))) throw new NonRetryableError("The recording is no longer in storage.");
-          await FILES.put(rawKey(id, run), await transcribe(this.env, async () => (await FILES.get(audioKey(id)))!, m.filename, m.language, words));
+          const address = origin?.startsWith("https:") ? `${origin}/p/recording/${id}/${run}` : null;
+          await FILES.put(rawKey(id, run), await transcribe(this.env, { size: m.size, open: async () => (await FILES.get(audioKey(id)))!, address }, m.filename, m.language, words));
         });
         await step.do("save transcript", RETRY, async () => {
           const raw = await FILES.get(rawKey(id, run));

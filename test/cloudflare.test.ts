@@ -20,7 +20,7 @@ const said = (content: string, finish_reason: string | null = null) => ({ choice
 const chat = (content: string, finish_reason = "stop") => events(said(content.slice(0, 3)), said(content.slice(3), finish_reason), { choices: [], usage: { prompt_tokens: 0, completion_tokens: 0 } }, { response: "", usage: { prompt_tokens: 11, completion_tokens: 4 } });
 const plan = (server: Env) => structured<{ n: number }>(server, purpose, { name: "plan", schema: { type: "object" }, instructions: "Be brief.", input: "Hello" });
 const lastUsage = () => env.DB.prepare("SELECT input_tokens AS i, output_tokens AS o FROM ai_usage ORDER BY rowid DESC LIMIT 1").first();
-const recording = async () => { await env.FILES.put("audio-test", "sound", { httpMetadata: { contentType: "audio/webm" } }); return (await env.FILES.get("audio-test"))!; };
+const recording = { size: 5, address: null, open: async () => { await env.FILES.put("audio-test", "sound", { httpMetadata: { contentType: "audio/webm" } }); return (await env.FILES.get("audio-test"))!; } };
 
 test("without an OpenAI key, Workers AI answers in the asked shape", async () => {
   const { calls, server } = keyless(chat('{"n":3}'), { SUMMARY_MODEL: "gpt-6.2-sol" });
@@ -57,6 +57,10 @@ test("without an ElevenLabs key, Nova-3 transcribes with speakers, and its late 
   expect(t.audio_duration_secs).toBe(9);
   expect(toSegments(t.words).map((s) => [s.speaker, s.start, s.text])).toEqual([["speaker_0", 0, "次のreleaseです。"], ["speaker_1", 3, "Sounds good."]]);
   expect(calls[0]).toMatchObject({ model: "@cf/deepgram/nova-3", inputs: { audio: { contentType: "audio/webm" }, language: "multi", diarize: true } });
+});
+
+test("a large recording that ElevenLabs cannot fetch says what to open", async () => {
+  await expect(transcribe(env, { ...recording, size: 424704473, address: "https://closed.test/p/recording/x" }, "a.mp4", "ja")).rejects.toThrow("need the path /p of this site to open without signing in");
 });
 
 test("a server without keys is complete, and says what it cannot do", async () => {

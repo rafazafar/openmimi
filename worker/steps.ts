@@ -8,11 +8,11 @@ export const reason = (e: unknown) => (e instanceof Error ? e.message : String(e
 
 /** Claims the meeting for a new run, then starts it. The claim fails if another run is working on it. */
 /** `by` is the person it is for. It uses only what that person may see of the project. */
-export async function startRun(env: Env, by: string, id: string, from: ProcessParams["from"], allowed: string, language: Language | null = null) {
+export async function startRun(env: Env, by: string, id: string, from: ProcessParams["from"], allowed: string, { language = null, origin }: { language?: Language | null; origin?: string } = {}) {
   const run = crypto.randomUUID(), status = from === "audio" ? "transcribing" : "summarizing";
   const claim = await env.DB.prepare(`UPDATE meetings SET status = ?, error = NULL, run_id = ?, language = COALESCE(?, language) WHERE id = ? AND status IN (${allowed})`).bind(status, run, language, id).run();
   if (claim.meta.changes === 0) throw bad("This meeting is already being processed.", 409);
-  try { await env.PROCESS.create({ id: run, params: { meetingId: id, from, by } }); }
+  try { await env.PROCESS.create({ id: run, params: { meetingId: id, from, by, origin } }); }
   catch (e) {
     await env.DB.prepare("UPDATE meetings SET status = iif(EXISTS (SELECT 1 FROM segments WHERE meeting_id = meetings.id), 'ready', 'failed'), error = 'Processing could not start. Try again.' WHERE id = ? AND run_id = ?").bind(id, run).run();
     throw e;
