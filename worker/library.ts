@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import { folderHeight, folderPath, isLevel, MAX_FOLDER_DEPTH, type Status, VIEWS, type View, isWorking } from "../shared/types";
-import { folderLevel, listMeetings, oneMeeting, reach, type Reach, sharing, visibleFolders } from "./access";
+import { folderAndInside, folderLevel, listMeetings, oneMeeting, reach, type Reach, sharing, visibleFolders } from "./access";
 import { ownerOf } from "./auth";
 import { audioKey, getUsage } from "./db";
 import { log } from "./events";
@@ -9,7 +9,7 @@ import { later, mailShared } from "./mail";
 
 type C = Context<App>;
 const mine = (c: C) => reach(c.env.DB, c.var.user);
-/** Reads where something should go: null is the top level, undefined leaves it alone. */
+/** Reads where something should go: null is outside any project, undefined leaves it alone. */
 export const parent = (v: unknown) => (v === undefined || v === null ? v : text(v, "Folder", 80));
 
 export function needFolder(r: Reach, id: string, level: 1 | 2) {
@@ -50,6 +50,7 @@ export const library = new Hono<App>();
 library.get("/usage", async (c) => c.json(await getUsage(c.env.DB)));
 
 library.get("/folders", async (c) => c.json(visibleFolders(await mine(c))));
+/** Without a parent it makes a project. */
 library.post("/folders", async (c) => {
   const b = await json(c), name = text(b.name, "Name", 100), to = parent(b.parentId) ?? null, id = crypto.randomUUID(), hidden = b.private === true && c.var.user.personal;
   checkPlace(await mine(c), to);
@@ -59,16 +60,39 @@ library.post("/folders", async (c) => {
 library.patch("/folders/:id", async (c) => {
   const b = await json(c), id = c.req.param("id"), name = b.name === undefined ? null : text(b.name, "Name", 100), to = parent(b.parentId), r = await mine(c);
   needFolder(r, id, 2);
+  if (to === null && r.rows.get(id)!.parentId !== null) throw bad("A folder stays inside a project. Move it to a project or to another folder.");
   if (to !== undefined) { const f = r.rows.get(id)!; checkPlace(r, to, id); checkOpening(r, { ownerId: f.ownerId, everyone: f.everyone, from: f.parentId }, to); }
   // Checked again inside the write, so two moves at the same moment cannot put two folders inside each other.
   const safe = "?4 NOT IN (WITH RECURSIVE up (id) AS (SELECT ?3 UNION SELECT f.parent_id FROM folders f JOIN up ON f.id = up.id) SELECT id FROM up WHERE id IS NOT NULL)";
   changedOne(await c.env.DB.prepare(`UPDATE folders SET name = COALESCE(?1, name), parent_id = iif(?2, ?3, parent_id) WHERE id = ?4 AND (NOT ?2 OR ${safe})`).bind(name, Number(to !== undefined), to ?? null, id).run());
+  // Inside another project it is a folder, and those are not described.
+  if (to) await c.env.DB.prepare("DELETE FROM projects WHERE folder_id = ?1 AND EXISTS (SELECT 1 FROM folders WHERE id = ?1 AND parent_id IS NOT NULL)").bind(id).run();
   return c.body(null, 204);
 });
+/** Removes a project and the folders in it. The records are kept outside any project, and stay exactly as private as they were. */
+const removeProject = (db: D1Database, folders: string[]) => {
+  // Every folder next to itself and each folder above it, because access comes from all of them.
+  const up = `WITH RECURSIVE up (folder, above) AS (SELECT value, value FROM json_each(?1) UNION SELECT up.folder, f.parent_id FROM up JOIN folders f ON f.id = up.above WHERE f.parent_id IS NOT NULL)`, all = JSON.stringify(folders);
+  return db.batch([
+    db.prepare(`${up} INSERT INTO grants (user_id, meeting_id, level, created_at)
+      SELECT g.user_id, m.id, max(g.level), ?2 FROM meetings m JOIN up ON up.folder = m.folder_id
+      JOIN (SELECT folder_id, user_id, level FROM grants WHERE folder_id IS NOT NULL UNION ALL SELECT id, owner_id, 2 FROM folders WHERE owner_id IS NOT NULL) g ON g.folder_id = up.above
+      WHERE m.owner_id IS NOT g.user_id GROUP BY m.id, g.user_id
+      ON CONFLICT (meeting_id, user_id) WHERE meeting_id IS NOT NULL DO UPDATE SET level = max(level, excluded.level)`).bind(all, Date.now()),
+    db.prepare(`${up} UPDATE meetings SET everyone = min(everyone, (SELECT min(f.everyone) FROM up JOIN folders f ON f.id = up.above WHERE up.folder = meetings.folder_id)), folder_id = NULL WHERE folder_id IN (SELECT value FROM json_each(?1))`).bind(all),
+    db.prepare("DELETE FROM folders WHERE id IN (SELECT value FROM json_each(?1))").bind(all),
+  ]);
+};
 /** Removes only the folder. What was in it moves up one level and stays exactly as private as it was. */
 library.delete("/folders/:id", async (c) => {
   const id = c.req.param("id"), up = "(SELECT parent_id FROM folders WHERE id = ?1)", { DB } = c.env, r = await mine(c);
   needFolder(r, id, 2);
+  const was = r.rows.get(id)!, name = r.places.get(id)!.everyone > 0 ? was.name : null;
+  if (was.parentId === null) {
+    await removeProject(DB, folderAndInside(r, id));
+    await log(DB, c.var.user, { action: "delete", name, project: true }, { kind: "folder", id });
+    return c.body(null, 204);
+  }
   const keep = (table: "folders" | "meetings", inside: "parent_id" | "folder_id", key: "folder_id" | "meeting_id") => [
     DB.prepare(`INSERT INTO grants (user_id, ${key}, level, created_at)
       SELECT g.user_id, x.id, g.level, ?2 FROM ${table} x JOIN (SELECT user_id, level FROM grants WHERE folder_id = ?1 UNION ALL SELECT owner_id, 2 FROM folders WHERE id = ?1 AND owner_id IS NOT NULL) g
@@ -77,7 +101,7 @@ library.delete("/folders/:id", async (c) => {
     DB.prepare(`UPDATE ${table} SET ${inside} = ${up}, everyone = min(everyone, (SELECT everyone FROM folders WHERE id = ?1)) WHERE ${inside} = ?1`).bind(id),
   ];
   await DB.batch([...keep("meetings", "folder_id", "meeting_id"), ...keep("folders", "parent_id", "folder_id"), DB.prepare("DELETE FROM folders WHERE id = ?1").bind(id)]);
-  await log(DB, c.var.user, { action: "delete", name: r.places.get(id)!.everyone > 0 ? r.rows.get(id)!.name : null }, { kind: "folder", id });
+  await log(DB, c.var.user, { action: "delete", name }, { kind: "folder", id });
   return c.body(null, 204);
 });
 

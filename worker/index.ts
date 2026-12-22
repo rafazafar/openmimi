@@ -16,6 +16,7 @@ import { templates } from "./minutes";
 import { bookmarkKinds } from "./notes";
 import { people } from "./people";
 import { speechEngine } from "./providers";
+import { projects } from "./projects";
 import { publicLinks, publicPages } from "./public";
 import { resources } from "./resources";
 import { rules, sweep } from "./rules";
@@ -56,7 +57,7 @@ app.post("/logout", (c) => { deleteCookie(c, COOKIE, { path: "/" }); return c.bo
 
 // Everything from here on needs a signed-in person.
 app.use(async (c, next) => { const user = await whoIs(c); if (!user) throw bad("Sign in first.", 401); c.set("user", user); await next(); });
-app.route("/", people).route("/", publicLinks).route("/", library).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary).route("/", rules).route("/", analytics).route("/", resources).route("/", events);
+app.route("/", people).route("/", publicLinks).route("/", library).route("/", projects).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary).route("/", rules).route("/", analytics).route("/", resources).route("/", events);
 
 /** The app, and the only pages that open without signing in. */
 const site = new Hono<App>();

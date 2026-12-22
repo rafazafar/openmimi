@@ -89,7 +89,7 @@ test("a private folder closes everything in it, and what is shared out of it can
 });
 
 test("deleting a private folder leaves what was in it just as private", async () => {
-  const top = await folder(ann, "Salaries", null, true), sub = await folder(ann, "2026", top), id = await record(bob, top), b = await idOf(bob);
+  const top = await folder(ann, "Salaries", await folder(ann, "HR"), true), sub = await folder(ann, "2026", top), id = await record(bob, top), b = await idOf(bob);
   await ann(`/folders/${top}/sharing/${b}`, "PUT", { level: 1 });
   await ann(`/folders/${top}`, "DELETE");
   expect(await status(cat, `/meetings/${id}`)).toBe(404);
@@ -121,7 +121,8 @@ test("only the owner can take something out of a private folder", async () => {
   const his = await id(bob("/folders", "POST", { name: "Bob's", private: true }));
   await ann(`/folders/${hr}/sharing/${bobId}`, "PUT", { level: 2 });
   expect((await bob(`/meetings/${m}`, "PATCH", { folderId: null })).status).toBe(403);
-  expect((await bob(`/folders/${sub}`, "PATCH", { parentId: null })).status).toBe(403);
+  const open = await id(bob("/folders", "POST", { name: "For all" }));
+  expect((await bob(`/folders/${sub}`, "PATCH", { parentId: open })).status).toBe(403);
   expect((await bob(`/meetings/${m}`, "PATCH", { folderId: sub })).status).toBe(204);
   expect((await bob(`/meetings/${m}`, "PATCH", { folderId: his })).status).toBe(204);
   expect((await ann(`/meetings/${m}`, "PATCH", { folderId: null })).status).toBe(204);

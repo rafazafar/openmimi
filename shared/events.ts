@@ -9,7 +9,7 @@ export type Happening =
   | { action: "export"; format: Copied }
   | { action: "share"; /** null: everyone in the workspace. */ person: string | null; level: Level }
   | { action: "link"; state: "made" | "changed" | "removed" }
-  | { action: "delete"; /** Kept only when the whole workspace could see it. */ name: string | null }
+  | { action: "delete"; /** Kept only when the whole workspace could see it. */ name: string | null; /** The folder was a project. */ project?: true }
   | { action: "role"; role: Role }
   | { action: "transfer"; to: string; records: number; folders: number; kept: boolean }
   | { action: "setting"; key: keyof WorkspaceSettings; value: string | number | boolean | null };

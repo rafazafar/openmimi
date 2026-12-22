@@ -110,7 +110,7 @@ export async function applyFolderRules(env: Env, id: string) {
   const template = first(hits, "template") ?? m.template, language = first(hits, "minutesLanguage") ?? m.minutesLanguage;
   if (m.written && template === m.template && language === m.minutesLanguage) return;
   await DB.prepare("UPDATE meetings SET template = ?, minutes_language = ? WHERE id = ? AND status = 'ready'").bind(template, language, id).run();
-  await startRun(env, id, "transcript", "'ready'");
+  await startRun(env, hits.find((f) => f.minutes)!.owner ?? "", id, "transcript", "'ready'");
 }
 
 /* ---------- old records ---------- */

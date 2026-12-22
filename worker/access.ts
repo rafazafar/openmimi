@@ -33,10 +33,17 @@ export async function reach(db: D1Database, user: Pick<User, "id">): Promise<Rea
 export const folderLevel = (r: Reach, id: string): Level => { const p = r.places.get(id); return p ? max(p.given, p.everyone) : 0; };
 export function visibleFolders(r: Reach): Folder[] {
   return [...r.rows.values()].filter((f) => folderLevel(r, f.id) > 0).map(({ granted, starred, ...f }) => ({
-    ...f, level: folderLevel(r, f.id), starred: Boolean(starred), given: granted !== null && f.ownerId !== r.user.id,
-    // A folder shared out of a private one stands at the top level for the person it was shared with.
+    ...f, root: f.parentId === null, level: folderLevel(r, f.id), starred: Boolean(starred), given: granted !== null && f.ownerId !== r.user.id,
+    // A folder shared out of a private project has nothing above it for the person it was shared with.
     parentId: f.parentId && folderLevel(r, f.parentId) > 0 ? f.parentId : null,
   }));
+}
+
+/** Ids of a folder and all folders in it, however deep. */
+export function folderAndInside(r: Reach, id: string): string[] {
+  const out = [id];
+  for (const x of out) for (const f of r.rows.values()) if (f.parentId === x && !out.includes(f.id)) out.push(f.id);
+  return out;
 }
 
 const NAME = "COALESCE(m.title, m.summary->>'title', m.filename)";
@@ -55,11 +62,12 @@ const VIEW: Record<View, string> = {
   recent: "m.deleted_at IS NULL", starred: "m.deleted_at IS NULL AND s.user_id IS NOT NULL", mine: "m.deleted_at IS NULL AND m.owner_id = ?1",
   shared: "m.deleted_at IS NULL AND g.level IS NOT NULL AND m.owner_id IS NOT ?1", trash: "m.deleted_at IS NOT NULL",
 };
-/** `folder: null` lists only what is outside any folder. */
-export async function listMeetings(db: D1Database, r: Reach, what: { view: View } | { folder: string | null } | { find: string }): Promise<MeetingListItem[]> {
+/** `folder: null` lists only what is outside any project. `under` also looks in the folders inside. */
+export async function listMeetings(db: D1Database, r: Reach, what: { view: View } | { folder: string | null } | { under: string } | { find: string }): Promise<MeetingListItem[]> {
   const run = async (sql: string, ...more: unknown[]) => (await db.prepare(sql).bind(r.user.id, r.sql, ...more).all<Raw<MeetingListItem>>()).results.map(tidy(r));
   if ("view" in what) return run(`SELECT ${COLS}, NULL AS match FROM ${FROM} WHERE ${VIEW[what.view]} AND ${LEVEL} >= ${what.view === "trash" ? 2 : 1} ORDER BY ${what.view === "trash" ? "m.deleted_at" : "m.created_at"} DESC LIMIT 500`);
   if ("folder" in what) return run(`SELECT ${COLS}, NULL AS match FROM ${FROM} WHERE m.deleted_at IS NULL AND m.folder_id IS ?3 AND ${LEVEL} > 0 ORDER BY m.created_at DESC LIMIT 500`, what.folder);
+  if ("under" in what) return run(`SELECT ${COLS}, NULL AS match FROM ${FROM} WHERE m.deleted_at IS NULL AND m.folder_id IN (SELECT value FROM json_each(?3)) AND ${LEVEL} > 0 ORDER BY m.created_at DESC LIMIT 500`, JSON.stringify(folderAndInside(r, what.under)));
   // instr, not LIKE: D1 caps LIKE patterns at 50 bytes, which is only 16 Japanese characters.
   return run(`SELECT * FROM (SELECT ${COLS}, (SELECT text FROM segments WHERE meeting_id = m.id AND instr(lower(text), ?3) ORDER BY idx LIMIT 1) AS match FROM ${FROM} WHERE m.deleted_at IS NULL AND ${LEVEL} > 0)
     WHERE match IS NOT NULL OR instr(lower(name), ?3) ORDER BY createdAt DESC LIMIT 100`, what.find.replace(/[A-Z]/g, (c) => c.toLowerCase()));

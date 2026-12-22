@@ -117,7 +117,7 @@ test("the log keeps the names of private things private", async () => {
   for (const id of [secret, inside]) { await ann(`/meetings/${id}/sharing/${await idOf(bob)}`, "PUT", { level: 1 }); expect((await about(id))[0]!.target).toMatchObject({ name: null, state: "hidden" }); }
   for (const id of [secret, inside]) { await ann(`/meetings/${id}`, "DELETE"); await ann(`/trash/${id}`, "DELETE"); }
   await ann(`/folders/${hidden}`, "DELETE");
-  for (const id of [secret, inside, hidden]) expect((await about(id))[0]!.what).toEqual({ action: "delete", name: null });
+  for (const id of [secret, inside, hidden]) expect((await about(id))[0]!.what).toEqual({ action: "delete", name: null, ...(id === hidden && { project: true }) });
   expect(JSON.stringify(await log("?limit=500"))).not.toContain(`Title ${secret}`);
 });
 

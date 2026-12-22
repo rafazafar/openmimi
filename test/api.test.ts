@@ -193,8 +193,8 @@ test("folders cannot loop or go too deep", async () => {
   const pair = await newFolder("pair"); await newFolder("inside", pair);
   expect((await call(`/folders/${pair}`, "PATCH", { parentId: chain[6] })).status).toBe(400);
   expect((await call(`/folders/${pair}`, "PATCH", { parentId: chain[5] })).status).toBe(204);
-  expect((await call(`/folders/${pair}`, "PATCH", { name: "moved", parentId: null })).status).toBe(204);
-  expect((await folders()).find((f) => f.id === pair)).toMatchObject({ name: "moved", parentId: null });
+  expect((await call(`/folders/${pair}`, "PATCH", { name: "moved", parentId: chain[0] })).status).toBe(204);
+  expect((await folders()).find((f) => f.id === pair)).toMatchObject({ name: "moved", parentId: chain[0], root: false });
 });
 test("a recording is kept when its folder was deleted before the upload", async () => {
   const { id } = await upload("late", { folderId: "deleted-folder" });
@@ -326,5 +326,5 @@ test("a shared password has no personal accounts, so nothing can be shared or hi
 
 test("minutes come from OpenAI when no other server is set", async () => {
   const lines = [{ idx: 0, speaker: "speaker_0", start: 0, end: 1, text: "金曜日です。" }];
-  await expect(summarize({ ...env, OPENAI_BASE_URL: "", SUMMARY_MODEL: "" }, { kind: "minutes", user: null }, lines, {}, { template: null, language: null })).resolves.toMatchObject({ title: "リリース会議" });
+  await expect(summarize({ ...env, OPENAI_BASE_URL: "", SUMMARY_MODEL: "" }, { kind: "minutes", user: null }, lines, {}, { template: null, language: null, background: null })).resolves.toMatchObject({ title: "リリース会議" });
 });
