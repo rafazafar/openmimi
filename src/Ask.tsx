@@ -88,7 +88,7 @@ export function Conversation({ id, about, project = null, onStarted }: { id: str
     return s ? <Link key={key} className="cite" to={`/m/${s.id}#t=${t}`} title={`${s.name} ${clock}`}>{clock}</Link> : null;
   };
   const copy = (t: string) => void navigator.clipboard.writeText(plain(t)).then(() => say(T("Copied.", "コピーしました。")), () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
-  const empty = messages?.length === 0 && !live, projects = (folders ?? []).filter((f) => f.root), all = T("All Records", "すべての記録");
+  const empty = messages?.length === 0 && !live, projects = (folders ?? []).filter((f) => f.root), all = T("All projects", "すべてのプロジェクト");
   const scopeName = scope ? folders?.find((f) => f.id === scope)?.name ?? T("a project that is gone or closed to you", "削除済みまたはアクセスできないプロジェクト") : all;
   const why = !session.summaries ? T("Add OPENAI_API_KEY on the server to use Ask AI.", "Ask AI を使うには、サーバーに OPENAI_API_KEY を設定してください。") : about && !about.meeting.segments.length ? T("You can ask once the transcript is ready.", "文字起こしが完了すると質問できます。") : null;
   return (

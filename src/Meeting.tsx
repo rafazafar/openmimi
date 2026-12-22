@@ -84,7 +84,7 @@ export function MeetingPage({ id }: { id: string }) {
       <header>
         <IconButton icon="menu" label={T("Menu", "メニュー")} aria-expanded={nav} onClick={() => setNav(!nav)} />
         <div className="about">
-          <p className="crumbs"><Icon n="folder" size={14} /><Link to="/records">{T("All Records", "すべての記録")}</Link>{path.map((f) => <span key={f.id}><Icon n="right" size={12} /><Link to={`/folders/${f.id}`}>{f.name}</Link></span>)}</p>
+          <p className="crumbs"><Icon n="project" size={14} /><Link to="/records">{T("Projects", "プロジェクト")}</Link>{path.map((f) => <span key={f.id}><Icon n="right" size={12} /><Link to={`/folders/${f.id}`}>{f.name}</Link></span>)}</p>
           <div className="title">{m && edits ? <Title name={m.name} onSave={(t) => change(api.rename(id, t))} /> : <h1>{name}</h1>}
             {m && <p className="meta"><FileIcon type={m.contentType} /><span>{when(m.createdAt)}</span>{m.duration !== null && <span>{length(m.duration)}</span>}<span>{spokenName(m.language)}</span></p>}{m?.isPublic && <SharedTag />}</div>
         </div>
