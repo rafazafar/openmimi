@@ -74,6 +74,11 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
     </header>
   );
 }
+/** The workspace's own picture, or its first letter. */
+export function WorkspaceLogo({ size }: { size: number }) {
+  const w = useApp().session.workspace, box = { width: size, height: size, fontSize: size * 0.46, lineHeight: `${size}px` };
+  return w?.logo ? <img className="workspace-logo" src={`/api/workspace/logo?v=${w.logo}`} alt="" style={box} /> : <b className="workspace-logo" style={box} aria-hidden="true">{[...(w?.name ?? "OpenMimi")][0]!.toUpperCase()}</b>;
+}
 export function AccountBar() {
   const { show, signOut, busy, session } = useApp(), prefs = usePrefs(), me = session.accounts ? session.me : null;
   return (
@@ -92,7 +97,7 @@ export function AccountBar() {
         null,
         { label: T("Sign out", "サインアウト"), icon: "out", hint: busy ? T("Finish the recording or upload first", "録音またはアップロードの完了後") : undefined, why: T("Finish the recording or upload first", "録音またはアップロードの完了後"), run: busy ? undefined : signOut },
       ]}>
-        <button type="button" className="workspace" aria-label={T("Workspace and account", "ワークスペースとアカウント")}><b aria-hidden="true">M</b><span>OpenMimi<small>{me ? me.name : T("Shared workspace", "共有ワークスペース")}</small></span><Icon n="down" size={14} />{me && <Avatar person={me} size={28} />}</button>
+        <button type="button" className="workspace" aria-label={T("Workspace and account", "ワークスペースとアカウント")}><WorkspaceLogo size={28} /><span>{session.workspace?.name ?? "OpenMimi"}<small>{me ? me.name : T("Shared workspace", "共有ワークスペース")}</small></span><Icon n="down" size={14} />{me && <Avatar person={me} size={28} />}</button>
       </Menu>
     </div>
   );

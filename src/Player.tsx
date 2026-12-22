@@ -1,12 +1,14 @@
-import { type RefObject, useCallback, useEffect, useState } from "react";
+import { type RefObject, type SyntheticEvent, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Bookmark } from "../shared/notes";
 import { clock } from "../shared/transcript";
+import { embedAddress, type Media, steer } from "./embed";
 import { type Kinds, kindItems, manageKinds } from "./Notes";
 import { T } from "./prefs";
 import { Icon, IconButton, Menu } from "./ui";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
-export function Player({ audio, src, duration, start, time, onTime, marks, kinds, onBookmark }: { start: number; marks: Bookmark[]; kinds: Kinds; /** Missing for people who cannot change the record. */ onBookmark?: (at: number, kind: string) => void; audio: RefObject<HTMLAudioElement | null>; src: string; duration: number | null; time: number; onTime: (t: number) => void }) {
+export function Player({ audio, src, embed, stage, onNoPicture, duration, start, time, onTime, marks, kinds, onBookmark }: { start: number; marks: Bookmark[]; kinds: Kinds; /** Missing for people who cannot change the record. */ onBookmark?: (at: number, kind: string) => void; audio: RefObject<Media | null>; src: string | null; /** A video on another site to play instead of a file. */ embed: { site: "youtube" | "tiktok"; video: string } | null; /** Where a picture goes. null: there is none. */ stage: HTMLElement | null; onNoPicture: () => void; duration: number | null; time: number; onTime: (t: number) => void }) {
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1), [measured, setMeasured] = useState(0), [broken, setBroken] = useState(false);
   // Browser recordings carry no length of their own, so prefer the one measured during transcription.
   const total = duration ?? measured;
@@ -17,10 +19,18 @@ export function Player({ audio, src, duration, start, time, onTime, marks, kinds
     const key = (e: KeyboardEvent) => { if (e.altKey && e.code === "Space" && !document.querySelector("dialog[open]")) { e.preventDefault(); toggle(); } };
     addEventListener("keydown", key); return () => removeEventListener("keydown", key);
   }, [toggle]);
+  const frame = useRef<HTMLIFrameElement>(null), hold = useCallback((e: HTMLMediaElement | null) => { audio.current = e; }, [audio]);
+  const heard = { preload: "metadata", onPlay: () => setPlaying(true), onPause: () => setPlaying(false), onError: () => setBroken(true), onTimeUpdate: (e: SyntheticEvent<HTMLMediaElement>) => onTime(e.currentTarget.currentTime),
+    onLoadedMetadata: (e: SyntheticEvent<HTMLMediaElement>) => { const m = e.currentTarget; if (start && !m.currentTime) m.currentTime = start; if (Number.isFinite(m.duration)) setMeasured(m.duration); if (m instanceof HTMLVideoElement && !m.videoWidth) onNoPicture(); } } as const;
+  useEffect(() => {
+    if (!embed || !frame.current) return;
+    const { media, release } = steer(embed.site, frame.current, { onTime, onPlaying: setPlaying, onLength: setMeasured }, start);
+    audio.current = media; return () => { release(); audio.current = null; };
+  }, [embed?.video, stage]);
   return (
     <div className="player" role="group" aria-label={T("Recording", "録音")}>
-      <audio ref={audio} src={src} preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setBroken(true)}
-        onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} onLoadedMetadata={(e) => { if (start && !e.currentTarget.currentTime) e.currentTarget.currentTime = start; if (Number.isFinite(e.currentTarget.duration)) setMeasured(e.currentTarget.duration); }} />
+      {embed ? stage && createPortal(<iframe ref={frame} src={embedAddress(embed.site, embed.video)} className={embed.site} title={T("Video", "動画")} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />, stage)
+        : src && (stage ? createPortal(<video ref={hold} src={src} playsInline onClick={toggle} {...heard} />, stage) : <audio ref={hold} src={src} {...heard} />)}
       {broken ? <p>{T("This browser cannot play the recording.", "このブラウザでは録音を再生できません。")}</p> : <>
         <input type="range" aria-label={T("Position", "再生位置")} aria-valuetext={clock(time)} min={0} max={total || 1} step={0.1} value={Math.min(time, total || 1)} style={{ "--done": `${(Math.min(time, total || 1) / (total || 1)) * 100}%` } as React.CSSProperties} onChange={(e) => { const t = Number(e.target.value); if (audio.current) audio.current.currentTime = t; onTime(t); }} />
         {total > 0 && marks.length > 0 && <div className="ticks">{marks.map((b) => <button key={b.id} type="button" className={`c-${kinds.of(b.kind).color}`} style={{ left: `${Math.min(1, b.at / total) * 100}%` }} title={[clock(b.at), kinds.of(b.kind).name, b.note].filter(Boolean).join(" · ")} aria-label={T(`Go to bookmark at ${clock(b.at)}`, `${clock(b.at)} のブックマークへ移動`)} onClick={() => { if (audio.current) audio.current.currentTime = b.at; onTime(b.at); }} />)}</div>}

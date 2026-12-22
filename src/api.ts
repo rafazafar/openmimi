@@ -41,6 +41,11 @@ export const api = {
   login: (password: string) => call("/login", "POST", { password }),
   logout: () => call("/logout", "POST"),
   usage: () => read<Usage>("/usage"),
+  /** Where to send sound for a live transcript. Works once. */
+  live: async (language: Language) => ((await (await call("/live", "POST", { language })).json()) as { url: string }).url,
+  /** Makes a record from a link. */
+  fromLink: async (url: string, language: Language, folderId: string | null) => ((await (await call("/links", "POST", { url, language, folderId })).json()) as { id: string }).id,
+  setLogo: (picture: Blob | null) => (picture ? call("/workspace/logo", "PUT", picture) : call("/workspace/logo", "DELETE")),
   search: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
   list: (w: Where) => read<MeetingListItem[]>("view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`),
   people: () => read<Person[]>("/people"),

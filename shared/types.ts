@@ -46,14 +46,14 @@ export type MeetingListItem = Access & {
   match: string | null;
 };
 export type Meeting = Omit<MeetingListItem, "match"> & {
-  error: string | null;
+  error: string | null; /** The link it was made from. */ link: string | null; /** Its file is here. Otherwise it plays from the link. */ stored: boolean;
   summary: Summary | null; /** Which version of the minutes this is. */ rev: number; /** Someone changed them by hand. */ edited: boolean; template: string | null; minutesLanguage: string | null;
   speakers: Record<string, string>; segments: Segment[]; /** What the AI noticed. null: not asked yet. */ insights: Insight[] | null; notes: Notes; translations: TranslationState[];
 };
 export type Person = { id: string; name: string; email: string | null; /** Changes with every new picture. null: none. */ picture: number | null };
 /** Choices that follow a person to every browser. */
-export type UserSettings = { /** The language minutes are written in. Missing: the language of the meeting. */ minutesLanguage?: Written; /** Ids of favourite templates. */ favorites?: string[] };
-export type WorkspaceSettings = { /** Who can open new records: only the person who made them, or everyone. */ newRecords: "private" | "everyone" };
+export type UserSettings = { /** The language minutes are written in. Missing: the language of the meeting. */ minutesLanguage?: Written; /** Ids of favourite templates. */ favorites?: string[]; /** Shows the words while recording. */ live?: boolean };
+export type WorkspaceSettings = { name: string; /** When the logo was uploaded. */ logo: number | null; /** Who can open new records: only the person who made them, or everyone. */ newRecords: "private" | "everyone"; /** Online meetings are recorded with picture unless someone turns it off. */ recordVideo: boolean };
 /** `accounts` is false with a shared password, where nobody can be told apart. */
 export type Session = { signedIn: boolean; missing: string[]; summaries: boolean; access: boolean; accounts: boolean; me: (Person & { settings: UserSettings }) | null; workspace: WorkspaceSettings | null };
 /** Who can open one folder or record. `inherited` people get in through a folder above it. */

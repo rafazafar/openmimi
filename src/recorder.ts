@@ -1,4 +1,5 @@
 import type { Language } from "../shared/types";
+import { type Listener, listen } from "./live";
 import { T } from "./prefs";
 
 /** Records to IndexedDB as it goes, so a crash or closed tab loses at most a few seconds. */
@@ -29,7 +30,7 @@ export async function unsaved(): Promise<Saved[]> {
 async function load(r: Saved): Promise<File> {
   const chunks = await tx<{ data: Blob }[]>("readonly", (t) => t.objectStore("chunks").index("id").getAll(r.id));
   const at = new Date(r.startedAt), p = (n: number) => String(n).padStart(2, "0");
-  const name = `Recording ${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}.${p(at.getMinutes())}.${r.type.includes("mp4") ? "m4a" : "webm"}`;
+  const name = `Recording ${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}.${p(at.getMinutes())}.${r.type.includes("mp4") ? (r.type.startsWith("video/") ? "mp4" : "m4a") : "webm"}`;
   return new File(chunks.map((c) => c.data), name, { type: r.type.split(";")[0] });
 }
 /** Uploads a stored recording, then deletes it here. Does nothing if another tab is already uploading it. */
@@ -48,28 +49,37 @@ export type Recorder = {
   /** Seconds recorded, without pauses. */
   seconds(): number;
   readonly paused: boolean;
+  /** What is being filmed. null: sound only. */
+  picture: MediaStream | null;
+  /** Starts showing the words as they are spoken, or returns what already does. */
+  listen(): Promise<Listener>;
+  readonly listener: Listener | null;
   pause(): void; resume(): void; stop(): Promise<void>;
 };
 export const canShareSound = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && !/Android|iPhone|iPad/.test(navigator.userAgent);
 
-export type Source = { mic: boolean; tab: boolean; language: Language; folder: string | null };
-export async function record(source: Source, onError: (message: string) => void): Promise<Recorder> {
+export type Source = { mic: boolean; tab: boolean; /** Records the picture of what is shared too. */ picture: boolean; /** The recording is about the screen, so it ends when sharing does. */ screen: boolean; live: boolean; language: Language; folder: string | null };
+export async function record(source: Source, onError: (message: string) => void, onEnd: () => void): Promise<Recorder> {
   const streams: MediaStream[] = [], release = () => streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
   let context: AudioContext | undefined;
   try {
     // The tab picker needs a fresh click, so it goes first.
     if (source.tab) {
-      const tab = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { suppressLocalAudioPlayback: false } as MediaTrackConstraints });
+      const tab = await navigator.mediaDevices.getDisplayMedia({ video: source.picture ? { frameRate: { ideal: 15, max: 30 }, width: { max: 1920 }, height: { max: 1200 } } : true, audio: { suppressLocalAudioPlayback: false } as MediaTrackConstraints });
       streams.push(tab);
-      if (!tab.getAudioTracks().length) throw new Error(T("The shared tab has no audio. Pick a browser tab and turn on “Also share tab audio”.", "共有した画面に音声がありません。ブラウザのタブを選び、「タブの音声も共有する」をオンにしてください。"));
+      const quiet = !tab.getAudioTracks().length;
+      if (quiet && source.screen && !source.mic) throw new Error(T("Nothing would be heard. Turn on the microphone, or share a browser tab with its audio.", "音声がありません。マイクをオンにするか、ブラウザのタブを音声つきで共有してください。"));
+      if (quiet && !source.screen) throw new Error(T("The shared tab has no audio. Pick a browser tab and turn on “Also share tab audio”.", "共有した画面に音声がありません。ブラウザのタブを選び、「タブの音声も共有する」をオンにしてください。"));
     }
     if (source.mic) streams.push(await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
 
     context = new AudioContext();
     const out = context.createMediaStreamDestination(), meter = context.createAnalyser();
-    for (const s of streams) { const n = context.createMediaStreamSource(new MediaStream(s.getAudioTracks())); n.connect(out); n.connect(meter); }
-    const type = ["audio/webm;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
-    const media = new MediaRecorder(out.stream, { mimeType: type, audioBitsPerSecond: 64000 });
+    for (const s of streams) { if (!s.getAudioTracks().length) continue; const n = context.createMediaStreamSource(new MediaStream(s.getAudioTracks())); n.connect(out); n.connect(meter); }
+    const filmed = source.picture ? streams[0]!.getVideoTracks() : [];
+    const type = (filmed.length ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"] : ["audio/webm;codecs=opus", "audio/mp4"]).find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
+    // About 700 MB an hour with picture, which is plenty for slides and faces.
+    const media = new MediaRecorder(filmed.length ? new MediaStream([...filmed, ...out.stream.getAudioTracks()]) : out.stream, { mimeType: type, audioBitsPerSecond: 64000, ...(filmed.length ? { videoBitsPerSecond: 1_500_000 } : {}) });
     const saved: Saved = { id: crypto.randomUUID(), startedAt: Date.now(), type: media.mimeType || type, language: source.language, folder: source.folder };
     await tx("readwrite", (t) => { t.objectStore("recordings").put(saved); });
 
@@ -87,19 +97,25 @@ export async function record(source: Source, onError: (message: string) => void)
         .catch(() => { if (!failed) onError(T("This browser is out of storage, so the recording is no longer being saved. Stop now and upload what you have.", "ブラウザの空き容量がなくなり、録音を保存できません。今すぐ停止して、ここまでの録音をアップロードしてください。")); failed = true; });
     };
     for (const s of streams) for (const track of s.getAudioTracks()) track.onended = () => {
-      if (media.state !== "inactive") onError(s === streams[0] && source.tab ? T("Tab sharing stopped, so the tab’s audio is no longer being recorded.", "タブの共有が停止したため、その音声は録音されていません。") : T("The microphone was disconnected.", "マイクの接続が切れました。"));
+      if (media.state !== "inactive" && !(source.screen && s === streams[0])) onError(s === streams[0] && source.tab ? T("Tab sharing stopped, so the tab’s audio is no longer being recorded.", "タブの共有が停止したため、その音声は録音されていません。") : T("The microphone was disconnected.", "マイクの接続が切れました。"));
     };
+    let stopping = false, listener: Promise<Listener> | null = null, ready: Listener | null = null;
+    // The browser's own "Stop sharing" button ends a screen recording.
+    if (source.screen) for (const t of filmed) t.onended = () => { if (!stopping) onEnd(); };
     media.start(5000);
     const samples = new Float32Array(meter.fftSize), ctx = context;
+    const seconds = () => (before + (since === null ? 0 : performance.now() - since)) / 1000;
+    const start = () => (listener ??= listen(ctx, ctx.createMediaStreamSource(out.stream), source.language, seconds).then((l) => { if (media.state === "paused") l.pause(); return (ready = l); }, (e) => { listener = null; throw e; }));
+    if (source.live) start().catch(() => onError(T("The live transcript could not start. The recording itself is fine.", "リアルタイム文字起こしを開始できませんでした。録音は続いています。")));
     return {
-      saved,
+      saved, picture: filmed.length ? new MediaStream(filmed) : null, listen: start, get listener() { return ready; },
       level: () => { meter.getFloatTimeDomainData(samples); let sum = 0; for (const v of samples) sum += v * v; return Math.min(1, Math.sqrt(sum / samples.length) * 5); },
-      seconds: () => (before + (since === null ? 0 : performance.now() - since)) / 1000,
+      seconds,
       get paused() { return media.state === "paused"; },
-      pause: () => { media.pause(); hold(); },
-      resume: () => { media.resume(); since = performance.now(); },
+      pause: () => { media.pause(); hold(); ready?.pause(); },
+      resume: () => { media.resume(); since = performance.now(); ready?.resume(); },
       stop: async () => {
-        hold(); document.removeEventListener("visibilitychange", stayAwake);
+        stopping = true; hold(); ready?.stop(); document.removeEventListener("visibilitychange", stayAwake);
         if (media.state !== "inactive") { media.stop(); await stopped; }
         await writes; release(); void ctx.close(); void awake?.release(); unlock(); await released;
       },

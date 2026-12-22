@@ -1,8 +1,10 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 import { toSegments } from "../shared/transcript";
+import { readLink } from "../shared/links";
 import type { Language } from "../shared/types";
 import { audioKey, getSegments, getSpeakers, rawKey } from "./db";
+import { copyLink } from "./links";
 import { summarize, templateSections } from "./minutes";
 import { settleHighlights } from "./notes";
 import { transcribe, type Transcription } from "./providers";
@@ -21,10 +23,18 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
 
     if (from === "audio") {
       try {
+        // A link to a file is copied first, so that it can be played here and survives the original.
+        await step.do("fetch link", { ...RETRY, timeout: "1 hour" }, async () => {
+          const m = await DB.prepare("SELECT source_url AS url FROM meetings WHERE id = ? AND run_id = ? AND size = 0").bind(id, run).first<{ url: string | null }>();
+          if (!m?.url || readLink(m.url)?.kind !== "file") return;
+          const file = await copyLink(this.env, id, m.url);
+          if (file) await DB.prepare("UPDATE meetings SET content_type = ?, size = ?, filename = COALESCE(?, filename) WHERE id = ? AND run_id = ?").bind(file.type, file.size, file.name, id, run).run();
+        });
         await step.do("transcribe", { ...RETRY, timeout: "2 hours" }, async () => {
           // A retry after a crash must not pay for the same transcription twice.
           if (await FILES.head(rawKey(id, run))) return;
-          const m = await DB.prepare("SELECT filename, language FROM meetings WHERE id = ? AND run_id = ?").bind(id, run).first<{ filename: string; language: Language }>();
+          const m = await DB.prepare("SELECT filename, language, source_url AS url, size FROM meetings WHERE id = ? AND run_id = ?").bind(id, run).first<{ filename: string; language: Language; url: string | null; size: number }>();
+          if (m?.url && !m.size) return void (await FILES.put(rawKey(id, run), await transcribe(this.env, m.url, m.filename, m.language, await getWords(DB))));
           if (!m || !(await FILES.head(audioKey(id)))) throw new NonRetryableError("The recording is no longer in storage.");
           await FILES.put(rawKey(id, run), await transcribe(this.env, async () => (await FILES.get(audioKey(id)))!, m.filename, m.language, await getWords(DB)));
         });

@@ -51,10 +51,13 @@ const JA: Record<string, string> = {
   "The minutes were changed elsewhere in the meantime. Reload the page to see the latest version.": "議事録が別の場所で変更されました。最新の内容を読み込みました。", "That template no longer exists.": "そのテンプレートはすでに削除されています。",
   "The transcript changed. Reload the page and try again.": "文字起こしが変更されました。ページを再読み込みして、もう一度お試しください。", "That kind of bookmark no longer exists.": "その種類のブックマークはすでに削除されています。", "That comment was deleted.": "そのコメントは削除されました。", "Attachments can be at most 50 MB.": "添付ファイルは50 MBまでです。",
   "There can be at most 1000 words.": "登録できる単語は1000語までです。", "That word is already on the list.": "その単語はすでに登録されています。", "Translation stopped unexpectedly. Try again.": "翻訳が予期せず停止しました。もう一度お試しください。", "There is no transcript yet.": "文字起こしはまだありません。", "Set OPENAI_API_KEY on the server to use AI features.": "AI機能を使うには、サーバーに OPENAI_API_KEY を設定してください。",
+  "This is not a link that can be opened. Paste the full address, starting with https://.": "開けないリンクです。https:// から始まるURL全体を貼り付けてください。", "This link leads somewhere that cannot be opened.": "このリンクの先は開くことができません。", "This link does not lead to an audio or video file.": "このリンクは音声・動画ファイルではありません。",
   "Choose an audio or video file.": "音声または動画のファイルを選んでください。", "The file is empty.": "ファイルが空です。", "Files can be at most 4 GB.": "ファイルは4 GBまでです。", "The upload is incomplete. Delete it and try again.": "アップロードが完了していません。削除してやり直してください。",
   "This meeting is already being processed.": "この記録はすでに処理中です。", "This meeting does not exist.": "この記録は存在しません。", "Set OPENAI_API_KEY on the server to generate minutes.": "議事録を生成するには、サーバーに OPENAI_API_KEY を設定してください。",
   "The recording is no longer in storage.": "録音が保存先に見つかりません。", "The transcript is no longer in storage.": "文字起こしが保存先に見つかりません。", "No speech was found in this recording.": "この録音から音声を検出できませんでした。", "There is no transcript to generate minutes from.": "議事録の元になる文字起こしがありません。",
 };
-export const said = (text: string) => T(text, JA[text] ?? text);
+/** The same for messages with something filled in. */
+const JA_PARTS: [RegExp, string][] = [[/^The link could not be opened \((\d+)\)\..*$/, "リンクを開けませんでした（$1）。サインインなしで誰でも開けるリンクか確認してください。"], [/^“(.+)” cannot be used\..*$/, "「$1」は使用できません。50文字・5単語以内で、括弧は使えません。"], [/^Minutes could not be generated\. (.*)$/, "議事録を生成できませんでした。$1"]];
+export const said = (text: string) => T(text, JA[text] ?? JA_PARTS.reduce((t, [r, ja]) => t.replace(r, ja), text));
 export const message = (e: unknown) => said(e instanceof Error ? e.message : String(e));
 export const words = (): Words => (prefs.lang === "ja" ? { speaker: (n) => `話者${n}`, transcript: "文字起こし" } : ENGLISH);

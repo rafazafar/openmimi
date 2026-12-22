@@ -1,10 +1,12 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { readLink } from "../shared/links";
 import { clock, exportMeeting } from "../shared/transcript";
 import { folderPath, isWorking, type Language, type Meeting } from "../shared/types";
 import { api } from "./api";
 import { AskPanel } from "./Ask";
 import { InsightsPanel } from "./Insights";
 import { Confirm, exportItems, save, shareItem, useActions } from "./Library";
+import type { Media } from "./embed";
 import { FindPanel } from "./Find";
 import { MinutesPane } from "./Minutes";
 import { languageChoices } from "./New";
@@ -26,7 +28,7 @@ const PANELS = (): [Panel, IconName, string][] => [["ask", "spark", T("Ask AI", 
 export function MeetingPage({ id }: { id: string }) {
   const { changed, folders, show, version, say } = useApp(), actions = useActions(), { lang } = usePrefs();
   const [m, setM] = useState<Meeting | null>(null), [problem, setProblem] = useState(""), [side, setSide] = useState<Side>("minutes"), [tab, setTab] = useState<"transcript" | "minutes">("transcript"), [nav, setNav] = useState(false);
-  const audio = useRef<HTMLAudioElement>(null), start = useRef(Number(/^#t=([\d.]+)$/.exec(location.hash)?.[1] ?? 0)), [time, setTime] = useState(start.current), [jump, setJump] = useState<Jump>({ t: start.current, n: start.current ? 1 : 0 });
+  const audio = useRef<Media>(null), start = useRef(Number(/^#t=([\d.]+)$/.exec(location.hash)?.[1] ?? 0)), [time, setTime] = useState(start.current), [jump, setJump] = useState<Jump>({ t: start.current, n: start.current ? 1 : 0 });
 
   const asked = useRef(0);
   const load = useCallback(() => { const mine = ++asked.current; return api.get(id).then((x) => { if (mine !== asked.current) return; setM(x); setProblem(""); document.title = `${x.name} · OpenMimi`; }, (e) => { if (mine === asked.current) setProblem(message(e)); }); }, [id]);
@@ -69,6 +71,8 @@ export function MeetingPage({ id }: { id: string }) {
   const merge = useCallback((idx: number) => void change(api.merge(id, idx)), [change, id]);
   const mergeAll = () => show(<Confirm title={T("Merge lines by the same speaker?", "同じ話者の行を結合しますか？")} action={T("Merge", "結合")} plain onYes={() => void change(api.merge(id).then((n) => say(n ? T(`Merged ${n} ${n === 1 ? "line" : "lines"}.`, `${n}行を結合しました。`) : T("There was nothing to merge.", "結合できる行はありませんでした。"))))}>{T("Neighboring lines by one speaker become a single line. To split them again you would have to re-transcribe.", "続けて話した同じ話者の行が1行になります。元に戻すには再度文字起こしが必要です。")}</Confirm>);
   const translation = useTranslation(m, settled, load), asShown = () => withTranslation(m!, translation.shown);
+  const link = m?.link ? readLink(m.link) : null, embed = useMemo(() => (m && !m.stored && link && link.kind !== "file" && link.video ? { site: link.kind, video: link.video } : null), [m?.stored, m?.link]);
+  const [stage, setStage] = useState<HTMLElement | null>(null), [flat, setFlat] = useState(false), [small, setSmall] = useState(false), picture = m !== null && m.status !== "uploading" && !flat && (embed !== null || (m.stored && m.contentType.startsWith("video/")));
   const beside = side === "minutes", minutes = m && <MinutesPane m={m} edits={Boolean(edits)} onSeek={seek} onSaved={(s) => setM((x) => x && { ...x, ...s, edited: true })} onReload={() => void load()} run={change} />;
   const wide = useWide(), together = !beside || !wide, panel = PANELS().find(([k]) => k === side), shut = () => setSide("minutes"), tone = (s: string) => speakers.indexOf(s) % 6;
   const panelHead = (more?: ReactNode) => <header><Icon n={panel![1]} /><h2>{panel![2]}</h2>{more}<IconButton icon="x" label={T("Close", "閉じる")} onClick={shut} /></header>;
@@ -94,7 +98,7 @@ export function MeetingPage({ id }: { id: string }) {
           {translation.button}
           <Menu label={T("More", "その他")} items={[
             edits && { label: T("Rename", "名前を変更"), icon: "edit", run: () => actions.rename(m) }, edits && { label: T("Move to Folder", "フォルダに移動"), icon: "folderMove", run: () => actions.askMove([m]) }, { label: m.starred ? T("Remove star", "スターを外す") : T("Star", "スターを付ける"), icon: "star", run: () => void change(api.star("meetings", id, !m.starred)) },
-            ...PANELS().map(([k, icon, label]): MenuItem => ({ label, icon, run: () => setSide(k) })), null, hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy }, settled && { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: again }, null,
+            ...PANELS().map(([k, icon, label]): MenuItem => ({ label, icon, run: () => setSide(k) })), null, m.link !== null && { label: T("Open the original", "元のページを開く"), icon: "link", run: () => window.open(m.link!, "_blank", "noopener,noreferrer") }, hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy }, settled && { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: again }, null,
             shareItem(actions, "meetings", m), hasText && { label: T("Find & replace", "検索と置換"), icon: "replace", run: find }, { label: T("Attachments", "添付ファイル"), icon: "clip", hint: m.notes.attachments.length ? String(m.notes.attachments.length) : undefined, run: attach }, hasText && settled && { label: T("Merge lines by the same speaker", "同じ話者の行を結合"), icon: "merge", run: mergeAll }, translation.menu, null,
             edits && { label: T("Delete", "削除"), icon: "trash", danger: true, run: () => actions.remove([m]) }]}><IconButton icon="more" label={T("More", "その他")} /></Menu>
         </div>}
@@ -105,6 +109,7 @@ export function MeetingPage({ id }: { id: string }) {
       {m?.status === "uploading" && <div className="notice"><Icon n="cloud" /><p>{T("This recording has not finished uploading. If it is not uploading in another tab, delete it and try again.", "この録音のアップロードは完了していません。別のタブでアップロード中でなければ、削除してやり直してください。")}</p></div>}
 
       <div className="desk">
+        {picture && <div className={`stage ${small ? "small" : ""}`}><div ref={setStage} /><IconButton icon={small ? "down" : "up"} size={14} label={small ? T("Show video", "動画を表示") : T("Hide video", "動画を隠す")} onClick={() => setSmall(!small)} /></div>}
         <section className={`card script ${together && tab === "minutes" ? "showing-minutes" : ""}`} aria-label={together && tab === "minutes" ? T("Minutes", "議事録") : T("Transcript", "文字起こし")}>
           {together && <Tabs value={tab} onChange={setTab} label={T("View", "表示")} options={[["transcript", T("Transcript", "文字起こし")], ["minutes", T("Minutes", "議事録")]]} />}
           {together && tab === "minutes" ? <div className="minutes">{minutes}</div> :           !m ? !problem && <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div> : <>
@@ -125,7 +130,8 @@ export function MeetingPage({ id }: { id: string }) {
         </aside>}
         {!together && <aside className="minutes" aria-label={T("Minutes", "議事録")}>{minutes}</aside>}
         <div className="rail" role="toolbar" aria-orientation="vertical" aria-label={T("Panels", "パネル")}>{PANELS().map(([k, icon, label]) => <IconButton key={k} icon={icon} label={label} aria-pressed={side === k} onClick={() => setSide(side === k ? "minutes" : k)} />)}</div>
-        {m && m.status !== "uploading" && <Player audio={audio} src={`/api/meetings/${id}/audio`} duration={m.duration} start={start.current} time={time} onTime={setTime} marks={m.notes.bookmarks} kinds={kinds} onBookmark={edits ? (at, kind) => void bookmark(at, kind) : undefined} />}
+        {m && m.status !== "uploading" && (m.stored || embed ? (!picture || stage) && <Player key={picture ? "picture" : "sound"} audio={audio} src={m.stored ? `/api/meetings/${id}/audio` : null} embed={embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={m.duration} start={start.current} time={time} onTime={setTime} marks={m.notes.bookmarks} kinds={kinds} onBookmark={edits ? (at, kind) => void bookmark(at, kind) : undefined} />
+          : m.link && m.status !== "transcribing" && <div className="player elsewhere"><p>{T("This recording stays on its own website.", "この録音は元のウェブサイトにあります。")}</p><a className="button" href={m.link} target="_blank" rel="noopener noreferrer"><Icon n="link" />{T("Open the original", "元のページを開く")}</a></div>)}
       </div>
     </div>
   );

@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import type { WorkspaceSettings } from "../shared/types";
-import { type App, bad, json } from "./http";
+import { type App, bad, json, sendPicture, storePicture, text } from "./http";
 
-const DEFAULTS: WorkspaceSettings = { newRecords: "everyone" };
+const DEFAULTS: WorkspaceSettings = { name: "OpenMimi", logo: null, newRecords: "everyone", recordVideo: false };
 export async function getWorkspace(db: D1Database): Promise<WorkspaceSettings> {
   const { results } = await db.prepare("SELECT key, value FROM workspace").all<{ key: string; value: string }>();
   return { ...DEFAULTS, ...Object.fromEntries(results.map((r) => [r.key, JSON.parse(r.value)])) };
@@ -13,7 +13,13 @@ const setWorkspace = (db: D1Database, change: Partial<WorkspaceSettings>) =>
 export const workspace = new Hono<App>();
 workspace.patch("/workspace", async (c) => {
   const b = await json(c), change: Partial<WorkspaceSettings> = {};
+  if (b.name !== undefined) change.name = text(b.name, "Name", 60);
   if (b.newRecords !== undefined) { if (b.newRecords !== "everyone" && b.newRecords !== "private") throw bad("Unknown setting."); change.newRecords = b.newRecords; }
+  if (b.recordVideo !== undefined) { if (typeof b.recordVideo !== "boolean") throw bad("Unknown setting."); change.recordVideo = b.recordVideo; }
   if (Object.keys(change).length) await setWorkspace(c.env.DB, change);
   return c.body(null, 204);
 });
+const LOGO = "workspace/logo";
+workspace.put("/workspace/logo", async (c) => { await storePicture(c, LOGO); await setWorkspace(c.env.DB, { logo: Date.now() }); return c.body(null, 204); });
+workspace.delete("/workspace/logo", async (c) => { await setWorkspace(c.env.DB, { logo: null }); await c.env.FILES.delete(LOGO); return c.body(null, 204); });
+workspace.get("/workspace/logo", (c) => sendPicture(c, LOGO));

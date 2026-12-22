@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { readLink } from "../shared/links";
 import { clock } from "../shared/transcript";
 import { type Folder, folderPath, type Language, LANGUAGES, MAX_SIZE } from "../shared/types";
-import { size, spokenName, T, usePrefs } from "./prefs";
+import { api } from "./api";
+import { message, size, spokenName, T, usePrefs } from "./prefs";
 import { canShareSound, type Recorder } from "./recorder";
 import { type Place, useApp } from "./store";
 import { Confirm } from "./Library";
-import { Dialog, Icon, type MenuItem, Select } from "./ui";
+import { Dialog, go, Icon, type MenuItem, Select } from "./ui";
 
 export const languageChoices = () => (Object.keys(LANGUAGES) as Language[]).map((l) => [l, spokenName(l)] as const);
 /** Folders in tree order, each with how deep it sits. */
@@ -24,7 +26,7 @@ function Where({ place, onChange }: { place: Place; onChange: (p: Place) => void
 
 type Sound = "mic" | "both" | "tab";
 export function RecordDialog({ folder = null, sound = "mic" }: { folder?: string | null; sound?: Sound }) {
-  const { show, start } = useApp(), { spoken } = usePrefs();
+  const { show, start, session } = useApp(), { spoken } = usePrefs(), [picture, setPicture] = useState(session.workspace?.recordVideo ?? false);
   const [place, setPlace] = useState<Place>({ language: spoken, folder }), [from, setFrom] = useState<Sound>(sound), [starting, setStarting] = useState(false), [problem, setProblem] = useState("");
   const ways: [Sound, string, string][] = [
     ["mic", T("Microphone", "マイク"), T("For a meeting in the room", "対面の会議に")],
@@ -32,16 +34,48 @@ export function RecordDialog({ folder = null, sound = "mic" }: { folder?: string
   ];
   return (
     <Dialog title={sound === "mic" ? T("Instant record", "すぐに録音") : T("Record online meeting", "オンライン会議を録音")} onClose={() => { if (!starting) show(null); }}
-      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic: from !== "tab", tab: from !== "mic", ...place }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
+      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic: from !== "tab", tab: from !== "mic", picture: picture && from !== "mic", screen: false, live: session.me?.settings.live ?? false, ...place }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
       actions={<><button type="button" className="button" disabled={starting} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={starting}>{T("Start recording", "録音を開始")}</button></>}>
       <fieldset className="ways" disabled={starting}>
         <legend>{T("Audio source", "録音する音声")}</legend>
         {ways.map(([k, title, hint]) => <label key={k}><input type="radio" name="sound" checked={from === k} onChange={() => setFrom(k)} /><span>{title}<small>{hint}</small></span></label>)}
       </fieldset>
       {from !== "mic" && <p className="hint">{T("Next, choose the tab with the call and turn on “Also share tab audio”. Wear headphones so voices are not recorded twice.", "次の画面で会議のタブを選び、「タブの音声も共有する」をオンにしてください。声が二重に録音されないよう、イヤホンをお使いください。")}</p>}
+      {from !== "mic" && <label className="check"><input type="checkbox" checked={picture} disabled={starting} onChange={(e) => setPicture(e.target.checked)} /><span>{T("Record video too", "映像も録画する")}<small>{T("Films the tab you choose. Takes about 700 MB an hour.", "選んだタブの映像を保存します。1時間あたり約700 MBです。")}</small></span></label>}
       <Where place={place} onChange={setPlace} />
       {problem && <p role="alert" className="problem">{problem}</p>}
       <p className="hint">{T("Tell everyone in the meeting that you are recording. The transcript appears after you finish.", "録音することを参加者全員に伝えてください。文字起こしは録音の終了後に表示されます。")}</p>
+    </Dialog>
+  );
+}
+
+/** Films the screen, a window or a tab, with or without a voice over it. */
+export function ScreenDialog({ folder = null }: { folder?: string | null }) {
+  const { show, start, session } = useApp(), { spoken } = usePrefs(), [place, setPlace] = useState<Place>({ language: spoken, folder }), [mic, setMic] = useState(true), [starting, setStarting] = useState(false), [problem, setProblem] = useState("");
+  return (
+    <Dialog title={T("Record screen", "画面を録画")} onClose={() => { if (!starting) show(null); }}
+      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic, tab: true, picture: true, screen: true, live: session.me?.settings.live ?? false, ...place }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
+      actions={<><button type="button" className="button" disabled={starting} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={starting}>{T("Choose what to share", "共有する画面を選択")}</button></>}>
+      <label className="check"><input type="checkbox" checked={mic} disabled={starting} onChange={(e) => setMic(e.target.checked)} /><span>{T("Record my microphone", "マイクの音声も録音する")}<small>{T("For explaining what you show.", "画面を説明しながら録画するときに。")}</small></span></label>
+      <p className="hint">{T("Next, choose a tab, a window or the whole screen. To record its sound, turn on audio sharing there. The recording ends when you stop sharing.", "次の画面で、タブ、ウィンドウ、または画面全体を選びます。音声も録音するには、そこで音声の共有をオンにしてください。共有を停止すると録画も終了します。")}</p>
+      <Where place={place} onChange={setPlace} />
+      {problem && <p role="alert" className="problem">{problem}</p>}
+      <p className="hint">{T("Takes about 700 MB an hour. The transcript appears after you finish.", "1時間あたり約700 MBです。文字起こしは録画の終了後に表示されます。")}</p>
+    </Dialog>
+  );
+}
+
+export function LinkDialog({ folder = null }: { folder?: string | null }) {
+  const { show, changed } = useApp(), { spoken } = usePrefs(), [place, setPlace] = useState<Place>({ language: spoken, folder }), [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), link = readLink(url);
+  const what = link && { youtube: T("YouTube video", "YouTube の動画"), tiktok: T("TikTok video", "TikTok の動画"), file: T(`File or page on ${new URL(link.url).hostname}`, `${new URL(link.url).hostname} のファイルまたはページ`) }[link.kind];
+  return (
+    <Dialog title={T("Transcribe from URL", "URLから文字起こし")} wide onClose={() => { if (!busy) show(null); }} onSubmit={async () => { if (!link || busy) return; setBusy(true); setProblem(""); try { const id = await api.fromLink(url, place.language, place.folder); show(null); changed(); go(`/m/${id}`); } catch (e) { setProblem(message(e)); setBusy(false); } }}
+      actions={<><button type="button" className="button" disabled={busy} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!link || busy}>{busy && <span className="spin" aria-hidden="true" />}{T("Transcribe", "文字起こしを開始")}</button></>}>
+      <label className="field"><span>{T("Link to a video or audio file", "動画または音声のリンク")}</span><textarea className="url-box" autoFocus rows={3} maxLength={2000} value={url} placeholder={T("Paste a URL here", "URLを貼り付けてください")} onChange={(e) => { setUrl(e.target.value.replace(/\n/g, "")); setProblem(""); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); } }} /></label>
+      <p className={url.trim() && !link ? "problem small-text" : "hint"}>{url.trim() ? what ?? T("This is not a complete link.", "正しいリンクではありません。") : T("YouTube, TikTok, Dropbox, Google Drive, or a direct link to a file. Anyone must be able to open it without signing in.", "YouTube、TikTok、Dropbox、Google ドライブ、またはファイルへの直接リンクに対応しています。サインインなしで開けるリンクが必要です。")}</p>
+      <Where place={place} onChange={setPlace} />
+      {problem && <p role="alert" className="problem">{problem}</p>}
+      <p className="hint">{T("Only transcribe content you have the right to use.", "使用する権利のあるコンテンツのみを文字起こししてください。")}</p>
     </Dialog>
   );
 }
@@ -71,13 +105,13 @@ export function useWays(folder: string | null = null): { icon: Exclude<MenuItem,
     { tone: "blue", icon: { label: T("Instant record", "すぐに録音"), icon: "mic", why, run: run(<RecordDialog folder={folder} />) } },
     { tone: "green", icon: { label: T("Upload & transcribe", "アップロードして文字起こし"), icon: "fileUp", why, run: run(<UploadDialog folder={folder} />) } },
     { tone: "red", icon: { label: T("Record online meeting", "オンライン会議を録音"), icon: "bot", why: canShareSound ? why : T("This browser cannot record a tab", "このブラウザではタブの音声を録音できません"), run: canShareSound ? run(<RecordDialog folder={folder} sound="both" />) : undefined } },
-    { tone: "red", icon: { label: T("Transcribe from URL", "URLから文字起こし"), icon: "play2" } },
-    { tone: "orange", icon: { label: T("Record screen", "画面を録画"), icon: "screen" } },
+    { tone: "red", icon: { label: T("Transcribe from URL", "URLから文字起こし"), icon: "play2", run: () => show(<LinkDialog folder={folder} />) } },
+    { tone: "orange", icon: { label: T("Record screen", "画面を録画"), icon: "screen", why: canShareSound ? why : T("This browser cannot record the screen", "このブラウザでは画面を録画できません"), run: canShareSound ? run(<ScreenDialog folder={folder} />) : undefined } },
   ];
 }
 
 export function RecordingPage({ recorder }: { recorder: Recorder }) {
-  const { finish, show, warnings } = useApp(), [seconds, setSeconds] = useState(() => recorder.seconds()), [paused, setPaused] = useState(recorder.paused), [ending, setEnding] = useState(false);
+  const { finish, show, say, warnings } = useApp(), [seconds, setSeconds] = useState(() => recorder.seconds()), [paused, setPaused] = useState(recorder.paused), [ending, setEnding] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null), levels = useRef<number[]>([]);
   useEffect(() => {
     const t = setInterval(() => {
@@ -92,15 +126,27 @@ export function RecordingPage({ recorder }: { recorder: Recorder }) {
     }, 100);
     return () => clearInterval(t);
   }, [recorder, paused]);
+  const live = useSyncExternalStore((f) => recorder.listener?.subscribe(f) ?? (() => undefined), () => recorder.listener?.read() ?? null), [opening, setOpening] = useState(false), video = useRef<HTMLVideoElement>(null), feed = useRef<HTMLDivElement>(null), stuck = useRef(true);
+  useEffect(() => { if (video.current) video.current.srcObject = recorder.picture; }, [recorder]);
+  useEffect(() => { if (stuck.current && feed.current) feed.current.scrollTop = feed.current.scrollHeight; }, [live]);
+  const listen = async () => { setOpening(true); try { await recorder.listen(); } catch { say(T("The live transcript could not start.", "リアルタイム文字起こしを開始できませんでした。"), true); } setOpening(false); };
   const end = async (keep: boolean) => { setEnding(true); await finish(keep); };
   return (
-    <section className="card recording">
+    <section className={`card recording ${live ? "with-live" : ""}`}>
       <h1>{paused ? T("Paused", "一時停止中") : T("Recording", "録音中")}</h1>
       <p className="timer" role="timer">{clock(seconds)}</p>
       {warnings.map((w) => <p key={w} role="alert" className="notice bad"><Icon n="alert" />{w}</p>)}
+      {recorder.picture && <video ref={video} className="preview" muted autoPlay playsInline aria-label={T("What is being recorded", "録画中の画面")} />}
       <canvas ref={canvas} aria-hidden="true" className={paused ? "paused" : ""} />
+      {live && <div className="live-feed" role="log" aria-label={T("Live transcript", "リアルタイム文字起こし")} ref={feed} onScroll={(e) => { const b = e.currentTarget; stuck.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }}>
+        {live.lines.map((l, i) => <p key={i}><time>{clock(l.at)}</time><span>{l.text}</span></p>)}
+        {live.partial && <p className="partial"><time>{clock(seconds)}</time><span>{live.partial}</span></p>}
+        {live.state === "failed" ? <p className="problem" role="alert">{T(`The live transcript stopped. ${live.problem} The recording continues and is transcribed in full afterwards.`, `リアルタイム文字起こしが停止しました。${live.problem} 録音は続いており、終了後にすべて文字起こしされます。`)}</p>
+          : live.state === "connecting" ? <p className="hint"><span className="spin" aria-hidden="true" />{T("Connecting…", "接続しています…")}</p> : !live.lines.length && !live.partial && live.state === "on" && <p className="hint">{T("Listening. Words appear here as people speak.", "聞き取り中です。話した内容がここに表示されます。")}</p>}
+      </div>}
       <div className="row">
         <button className="button" disabled={ending} onClick={() => { if (paused) recorder.resume(); else recorder.pause(); setPaused(!paused); }}><Icon n={paused ? "mic" : "pause"} />{paused ? T("Resume", "再開") : T("Pause", "一時停止")}</button>
+        {!recorder.listener && <button className="button" disabled={ending || opening || paused} onClick={() => void listen()}>{opening ? <span className="spin" aria-hidden="true" /> : <Icon n="text" />}{T("Live transcript", "リアルタイム文字起こし")}</button>}
         <button className="button primary" disabled={ending} onClick={() => void end(true)}><Icon n="stop" />{T("Finish and transcribe", "終了して文字起こし")}</button>
         <button className="button plain danger" disabled={ending} onClick={() => show(<Confirm title={T("Discard this recording?", "この録音を破棄しますか？")} action={T("Discard", "破棄")} onYes={() => void end(false)}>{T("This cannot be undone.", "元に戻すことはできません。")}</Confirm>)}>{T("Discard", "破棄")}</button>
       </div>

@@ -4,9 +4,9 @@ import { failure } from "./ai";
 
 export type Transcription = { words: Word[]; audio_duration_secs?: number; speaker_names?: Record<string, string> | null };
 
-/** Streams the recording from storage to ElevenLabs without holding it in memory. Returns the raw JSON text. */
-export async function transcribe(env: Env, open: () => Promise<R2ObjectBody>, filename: string, language: Language, words: string[] = []): Promise<string> {
-  const audio = await open();
+/** Streams the recording from storage to ElevenLabs without holding it in memory, or tells it which link to read. Returns the raw JSON text. */
+export async function transcribe(env: Env, from: (() => Promise<R2ObjectBody>) | string, filename: string, language: Language, words: string[] = []): Promise<string> {
+  const audio = typeof from === "string" ? null : await from();
   const boundary = `openmimi-${crypto.randomUUID()}`;
   const fields: [string, string][] = [["model_id", "scribe_v3"], ["diarize", "true"], ["timestamps_granularity", "word"], ["tag_audio_events", "false"]];
   // Data-residency regions reject name inference.
@@ -14,15 +14,16 @@ export async function transcribe(env: Env, open: () => Promise<R2ObjectBody>, fi
   if (language !== "auto") fields.push(["language_code", language === "en" ? "en" : "ja"]);
   if (language === "ja+en") fields.push(["secondary_language_codes", "en"]);
   fields.push(...words.map((w): [string, string] => ["keyterms", w]));
+  if (typeof from === "string") fields.push(["source_url", from]);
   const enc = new TextEncoder(), safeName = filename.replace(/["\r\n\\]/g, "_");
   const head = enc.encode(fields.map(([k, v]) => `--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join("")
-    + `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${safeName}"\r\nContent-Type: application/octet-stream\r\n\r\n`);
-  const tail = enc.encode(`\r\n--${boundary}--\r\n`);
+    + (audio ? `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${safeName}"\r\nContent-Type: application/octet-stream\r\n\r\n` : ""));
+  const tail = enc.encode(`${audio ? "\r\n" : ""}--${boundary}--\r\n`);
 
-  const { readable, writable } = new FixedLengthStream(head.length + audio.size + tail.length);
+  const { readable, writable } = new FixedLengthStream(head.length + (audio?.size ?? 0) + tail.length);
   const send = (async () => {
     const start = writable.getWriter(); await start.write(head); start.releaseLock();
-    await audio.body.pipeTo(writable, { preventClose: true });
+    await audio?.body.pipeTo(writable, { preventClose: true });
     const end = writable.getWriter(); await end.write(tail); await end.close();
   })();
   const request = fetch(`${env.ELEVENLABS_BASE_URL}/v1/speech-to-text`, {
@@ -35,8 +36,18 @@ export async function transcribe(env: Env, open: () => Promise<R2ObjectBody>, fi
   if (!res.ok) {
     const e = await failure("ElevenLabs", res);
     // One word it cannot take must not cost the whole transcript.
-    if (words.length && /keyterm|keyword/i.test(e.message)) { console.warn("Transcribing without the vocabulary:", e.message); return transcribe(env, open, filename, language); }
+    if (words.length && /keyterm|keyword/i.test(e.message)) { console.warn("Transcribing without the vocabulary:", e.message); return transcribe(env, from, filename, language); }
     throw e;
   }
   return res.text();
+}
+
+/** Lets one browser open one live transcription. The address holds a token that works once and expires after 15 minutes. */
+export async function liveAddress(env: Env, language: Language): Promise<string> {
+  const res = await fetch(`${env.ELEVENLABS_BASE_URL}/v1/single-use-token/realtime_scribe`, { method: "POST", headers: { "xi-api-key": env.ELEVENLABS_API_KEY } });
+  if (!res.ok) throw await failure("ElevenLabs", res);
+  const { token } = (await res.json()) as { token: string }, q = new URLSearchParams({ model_id: "scribe_v3_live", audio_format: "pcm_16000", commit_strategy: "vad", token });
+  if (language !== "auto") q.set("language_code", language === "en" ? "en" : "ja");
+  if (language === "ja+en") q.set("secondary_languages", "en");
+  return `${env.ELEVENLABS_BASE_URL.replace(/^http/, "ws")}/v1/speech-to-text/realtime?${q}`;
 }

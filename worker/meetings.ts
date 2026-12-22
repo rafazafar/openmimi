@@ -1,5 +1,6 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { isWritten } from "../shared/languages";
+import { linkName, readLink } from "../shared/links";
 import { parseSummary } from "../shared/minutes";
 import { MAX_LINE } from "../shared/notes";
 import { isLanguage, isWorking, type Language, type Level, MAX_SIZE, PART_SIZE, type UploadedPart } from "../shared/types";
@@ -8,9 +9,11 @@ import { ownerOf } from "./auth";
 import { audioKey, getMeeting } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
 import { deleteForever, needFolder, parent } from "./library";
+import { linkTitle, typeByName } from "./links";
 import { notice, pickTemplate } from "./minutes";
 import { notes, settleHighlights } from "./notes";
 import type { ProcessParams } from "./process";
+import { liveAddress } from "./providers";
 import { dropTranslated, translate } from "./words";
 import { getWorkspace } from "./workspace";
 
@@ -30,11 +33,10 @@ meetings.use("/meetings/:id/*", async (c, next) => {
   await next();
 });
 
-const TYPES: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", mp4: "video/mp4", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", webm: "audio/webm", flac: "audio/flac", aac: "audio/aac", mov: "video/quicktime" };
 /** Files are served back from this origin, so only media types are ever stored. */
 function mediaType(declared: unknown, filename: string) {
   if (typeof declared === "string" && /^(audio|video)\/[\w.+-]+(;\s*codecs=[\w.,"-]+)?$/.test(declared)) return declared;
-  const type = TYPES[filename.split(".").pop()?.toLowerCase() ?? ""];
+  const type = typeByName(filename);
   if (!type) throw bad("Choose an audio or video file.");
   return type;
 }
@@ -45,13 +47,32 @@ meetings.post("/meetings", async (c) => {
   if (typeof b.size !== "number" || !Number.isInteger(b.size) || b.size <= 0) throw bad("The file is empty.");
   if (b.size > MAX_SIZE) throw bad("Files can be at most 4 GB.", 413);
   const id = crypto.randomUUID(), upload = await c.env.FILES.createMultipartUpload(audioKey(id), { httpMetadata: { contentType } });
-  // A folder deleted or closed during a long recording must not cost the recording, so it falls back to no folder.
-  const { DB } = c.env, r = await reach(DB, c.var.user), folder = typeof b.folderId === "string" && folderLevel(r, b.folderId) === 2 ? b.folderId : null, owner = ownerOf(c.var.user);
-  const hidden = owner !== null && (await getWorkspace(DB)).newRecords === "private";
-  await DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at, folder_id, owner_id, everyone, minutes_language) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?, (SELECT id FROM folders WHERE id = ?), ?, ?, ?)")
-    .bind(id, filename, b.language, upload.uploadId, contentType, b.size, Date.now(), folder, owner, hidden ? 0 : 2, c.var.user.settings.minutesLanguage ?? null).run();
+  await insert(c, { id, filename, language: b.language, contentType, size: b.size, folderId: b.folderId, uploadId: upload.uploadId, url: null });
   return c.json({ id }, 201);
 });
+/** Where a browser can send sound while it records, to read along. */
+meetings.post("/live", async (c) => {
+  const { language } = await json(c);
+  if (!isLanguage(language)) throw bad("Unknown language.");
+  return c.json({ url: await liveAddress(c.env, language).catch((e: Error) => { throw bad(e.message, 502); }) });
+});
+/** Makes a record from a link to a file or a video. The file is fetched in the background. */
+meetings.post("/links", async (c) => {
+  const b = await json(c), link = readLink(text(b.url, "Link", 2000)), id = crypto.randomUUID();
+  if (!isLanguage(b.language)) throw bad("Unknown language.");
+  if (!link) throw bad("This is not a link that can be opened. Paste the full address, starting with https://.");
+  await insert(c, { id, filename: (await linkTitle(link)) ?? linkName(link), language: b.language, contentType: link.kind === "file" ? typeByName(new URL(link.url).pathname) ?? "video/link" : "video/link", size: 0, folderId: b.folderId, uploadId: "", url: link.url });
+  await startRun(c.env, id, "audio", "'uploading'");
+  return c.json({ id }, 201);
+});
+type New = { id: string; filename: string; language: Language; contentType: string; size: number; folderId: unknown; uploadId: string; url: string | null };
+async function insert(c: Context<Record1>, m: New) {
+  // A folder deleted or closed during a long recording must not cost the recording, so it falls back to no folder.
+  const { DB } = c.env, r = await reach(DB, c.var.user), folder = typeof m.folderId === "string" && folderLevel(r, m.folderId) === 2 ? m.folderId : null, owner = ownerOf(c.var.user);
+  const hidden = owner !== null && (await getWorkspace(DB)).newRecords === "private";
+  await DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at, folder_id, owner_id, everyone, minutes_language, source_url) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?, (SELECT id FROM folders WHERE id = ?), ?, ?, ?, ?)")
+    .bind(m.id, m.filename, m.language, m.uploadId, m.contentType, m.size, Date.now(), folder, owner, hidden ? 0 : 2, c.var.user.settings.minutesLanguage ?? null, m.url).run();
+}
 
 async function openUpload(env: Env, id: string) {
   const m = await env.DB.prepare("SELECT upload_id, size FROM meetings WHERE id = ? AND status = 'uploading'").bind(id).first<{ upload_id: string; size: number }>();

@@ -6,6 +6,7 @@ import { type App, bad, json, sendPicture, storePicture, text } from "./http";
 /** What each personal choice may be. */
 const SETTINGS: { [K in keyof Required<UserSettings>]: (v: unknown) => boolean } = {
   minutesLanguage: isWritten,
+  live: (v) => typeof v === "boolean",
   favorites: (v) => Array.isArray(v) && v.length <= 200 && v.every((x) => typeof x === "string" && x.length <= 80),
 };
 const pictureKey = (id: string) => `users/${id}/picture`;

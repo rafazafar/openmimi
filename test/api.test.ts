@@ -237,6 +237,39 @@ test("minutes saved in the old format still open", async () => {
   expect((await get(id)).summary).toEqual({ title: "定例", sections: [{ heading: "", blocks: [{ kind: "text", text: "概要です。", segment: null }] }, { heading: "決定事項", blocks: [{ kind: "bullet", text: "決定", segment: 1 }] }, { heading: "アクションアイテム", blocks: [{ kind: "todo", text: "佐藤：送る（金曜）", segment: 0 }] }] });
 });
 
+test("a link to a file is copied, and other links are read by ElevenLabs", async () => {
+  const from = async (url: string) => { const r = await call("/links", "POST", { url, language: "en" }); expect(r.status).toBe(201); return settled(((await r.json()) as { id: string }).id); };
+  let m = await from("files.test/moved");
+  expect(m).toMatchObject({ status: "ready", stored: true, contentType: "audio/mpeg", link: "https://files.test/moved" });
+  expect(m.segments.at(-1)!.text).toBe("en//12");
+  expect(await (await call(`/meetings/${m.id}/audio`)).text()).toBe("linked audio");
+  m = await from("https://youtu.be/jNQXAC9IVRw?si=tracking");
+  expect(m).toMatchObject({ status: "ready", stored: false, link: "https://www.youtube.com/watch?v=jNQXAC9IVRw" });
+  expect(((await (await call("/meetings")).json()) as MeetingListItem[]).length).toBeGreaterThan(0);
+  expect((await env.DB.prepare("SELECT filename FROM meetings WHERE id = ?").bind(m.id).first())!.filename).toBe("Me at the zoo");
+  expect(await from("https://files.test/page")).toMatchObject({ status: "ready", stored: false });
+  expect(await from("https://files.test/doc")).toMatchObject({ status: "failed", error: "This link does not lead to an audio or video file." });
+  expect(await from("https://files.test/secret.mp3")).toMatchObject({ status: "failed", error: "The link could not be opened (403). Check that anyone can open it without signing in." });
+  expect(await from("https://files.test/inside")).toMatchObject({ status: "failed", error: "This link leads somewhere that cannot be opened." });
+  expect((await call("/links", "POST", { url: "http://localhost:8787/x.mp3", language: "en" })).status).toBe(400);
+  expect((await call(`/meetings/${m.id}/transcribe`, "POST", { language: "ja" })).status).toBe(202);
+  expect((await settled(m.id)).segments.at(-1)!.text).toBe("ja//43");
+});
+test("a browser gets an address for live transcription, without the key", async () => {
+  const { url } = (await (await call("/live", "POST", { language: "ja+en" })).json()) as { url: string };
+  expect(url).toBe("wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=scribe_v3_live&audio_format=pcm_16000&commit_strategy=vad&token=once&language_code=ja&secondary_languages=en");
+});
+test("the workspace has a name, a logo and settings", async () => {
+  await call("/workspace", "PATCH", { name: " Acme ", recordVideo: true });
+  await call("/workspace/logo", "PUT", new Uint8Array([1, 2]), { "content-type": "image/png", "content-length": "2" });
+  const { workspace } = (await (await call("/session")).json()) as Session;
+  expect(workspace).toEqual({ name: "Acme", logo: expect.any(Number), newRecords: "everyone", recordVideo: true });
+  expect((await call("/workspace/logo")).headers.get("content-type")).toBe("image/png");
+  await call("/workspace/logo", "DELETE");
+  expect((await call("/workspace/logo")).status).toBe(404);
+  expect((await call("/workspace", "PATCH", { name: "" })).status).toBe(400);
+});
+
 test("the vocabulary reaches the speech recognition, which works without it if need be", async () => {
   const words = async () => (await (await call("/vocabulary")).json()) as VocabularyWord[];
   expect(await (await call("/vocabulary", "POST", { words: ["OpenMimi", "売上高", "openmimi"] })).json()).toEqual({ added: 2 });

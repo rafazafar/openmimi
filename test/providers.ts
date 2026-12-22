@@ -9,7 +9,10 @@ export async function providers(request: Request): Promise<Response> {
     if (request.headers.get("xi-api-key") !== "el-test") return Response.json({ detail: { message: "Invalid API key" } }, { status: 401 });
     // Parsing proves the hand-built streaming upload is a valid form.
     const form = await new Response(await request.arrayBuffer(), { headers: { "content-type": request.headers.get("content-type")! } }).formData();
-    const audio = await (form.get("file") as unknown as Blob).text();
+    const link = form.get("source_url") as string | null;
+    if (link?.includes("private")) return Response.json({ detail: { message: "Failed to download the file from the provided URL" } }, { status: 400 });
+    if (Boolean(link) === form.has("file")) return Response.json({ detail: { message: "Exactly one of file and source_url must be given" } }, { status: 400 });
+    const audio = link ?? (await (form.get("file") as unknown as Blob).text());
     if (audio.startsWith("REJECT")) return Response.json({ detail: { message: "Unsupported audio" } }, { status: 400 });
     if (audio.startsWith("SILENT")) return Response.json({ words: [], audio_duration_secs: 5 });
     const terms = form.getAll("keyterms") as string[];
@@ -19,6 +22,15 @@ export async function providers(request: Request): Promise<Response> {
       audio_duration_secs: 12.5, speaker_names: { speaker_1: "Emma" },
       words: [...say("リリースは金曜日です。", "speaker_0", 0), { text: " ", start: 1.1, end: 1.1, type: "spacing", speaker_id: "speaker_0" }, ...say("Sounds good.", "speaker_1", 2), ...say(echo, "speaker_0", 5)],
     });
+  }
+  if (url.pathname === "/v1/single-use-token/realtime_scribe") return Response.json({ token: "once" });
+  if (url.hostname === "www.youtube.com") return Response.json({ title: "Me at the zoo" });
+  if (url.hostname === "files.test") {
+    if (url.pathname === "/moved") return Response.redirect("https://files.test/talk.mp3?signed=1", 302);
+    if (url.pathname === "/inside") return Response.redirect("http://169.254.169.254/latest", 302);
+    if (url.pathname === "/page") return new Response("<html>", { headers: { "content-type": "text/html; charset=utf-8" } });
+    if (url.pathname === "/talk.mp3") return new Response("linked audio", { headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename*=UTF-8''%E4%BC%9A%E8%AD%B0.mp3" } });
+    return new Response("no", { status: url.pathname === "/doc" ? 200 : 403, headers: { "content-type": "application/pdf" } });
   }
   if (MODELS[url.href]) {
     const body = (await request.json()) as { input: string; model: string; instructions: string; stream?: boolean; text?: { format: { name: string } } };

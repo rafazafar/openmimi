@@ -7,7 +7,7 @@ import { BookmarkSettings } from "./Notes";
 import { languageChoices } from "./New";
 import { Avatar, needsAccounts, squarePicture } from "./people";
 import { length, message, type Prefs, setPref, size, T, usePrefs } from "./prefs";
-import { AccountBar, Logo } from "./Shell";
+import { AccountBar, Logo, WorkspaceLogo } from "./Shell";
 import { TemplateLibrary } from "./Templates";
 import { Vocabulary } from "./Vocabulary";
 import { useApp } from "./store";
@@ -17,7 +17,8 @@ const LOCKED = () => T("Set by OpenMimi", "OpenMimi の固定設定");
 function Row({ name, hint, off, why, children }: { name: string; hint?: ReactNode; off?: boolean; why?: string; children?: ReactNode }) {
   return <div className={`row ${off ? "off" : ""}`} title={off ? why ?? later() : undefined}><div><b>{name}</b>{hint && <small>{hint}</small>}</div>{children}</div>;
 }
-const Toggle = ({ on, label, why }: { on: boolean; label: string; why?: string }) => <button type="button" role="switch" aria-checked={on} aria-disabled="true" aria-label={label} title={why ?? later()} className="toggle" />;
+/** A switch. Without `onChange` it only shows how things are, and says why. */
+export const Toggle = ({ on, label, why, onChange }: { on: boolean; label: string; why?: string; onChange?: (on: boolean) => void }) => <button type="button" role="switch" aria-checked={on} aria-disabled={!onChange || undefined} aria-label={label} title={onChange ? undefined : why ?? later()} className={`toggle ${onChange ? "live-switch" : ""}`} onClick={onChange && (() => onChange(!on))} />;
 const OffButton = ({ children }: { children: string }) => <Off className="button" label={children}>{children}</Off>;
 
 /** A picture that is also the button for choosing another. */
@@ -59,7 +60,7 @@ function Preferences() {
       <Row name={T("Appearance", "外観")} hint={T("Saved in this browser.", "このブラウザに保存されます。")}><Select<Prefs["theme"]> id={theme} aria-label={T("Appearance", "外観")} value={prefs.theme} options={[["light", T("Light", "ライト")], ["dark", T("Dark", "ダーク")], ["device", T("Same as device", "端末の設定に合わせる")]]} onChange={(t) => setPref({ theme: t })} /></Row>
       <h2>{T("Transcription & minutes settings", "文字起こしと議事録の設定")}</h2>
       <Row name={T("Transcription language", "文字起こし言語")} hint={T("Default for new recordings and uploads. Saved in this browser.", "新しい録音とアップロードで最初に選ばれます。このブラウザに保存されます。")}><Select<Language> id={spoken} aria-label={T("Transcription language", "文字起こし言語")} value={prefs.spoken} options={languageChoices()} onChange={(l) => setPref({ spoken: l })} /></Row>
-      <Row name={T("Real-time transcription", "リアルタイム文字起こし")} off hint={T("The transcript appears after the recording ends.", "文字起こしは録音の終了後に表示されます。")}><Toggle on={false} label={T("Real-time transcription", "リアルタイム文字起こし")} /></Row>
+      <Row name={T("Real-time transcription", "リアルタイム文字起こし")} hint={T("Shows the words while you record. ElevenLabs bills this on top of the full transcript made afterwards.", "録音中に文字を表示します。終了後の文字起こしとは別に、ElevenLabs の料金がかかります。")}><Toggle on={session.me?.settings.live ?? false} label={T("Real-time transcription", "リアルタイム文字起こし")} onChange={(live) => void attempt(async () => { await api.changeMe({ live }); await refresh(); })} /></Row>
       <Row name={T("Minutes language", "議事録の言語")} hint={T("Minutes of new records are generated in this language.", "新しい記録の議事録は、この言語で生成されます。")}><Select aria-label={T("Minutes language", "議事録の言語")} value={session.me?.settings.minutesLanguage ?? ""} options={writtenChoices()} onChange={(l) => void attempt(async () => { await api.changeMe({ minutesLanguage: (l || null) as Written | null }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
       <h2>{T("Email Settings", "メール設定")}</h2>
       <Row name={T("Email language", "メールの言語")} off><OffButton>{T("Not set", "未設定")}</OffButton></Row>
@@ -69,12 +70,16 @@ function Preferences() {
 }
 
 function Workspace() {
-  const { version } = useApp(), [usage, setUsage] = useState<Usage | null>(null), [problem, setProblem] = useState("");
+  const { version, session, attempt, refresh } = useApp(), space = session.workspace!, [name, setName] = useState<string | null>(null), [usage, setUsage] = useState<Usage | null>(null), [problem, setProblem] = useState("");
   useEffect(() => { let stale = false; api.usage().then((u) => { if (!stale) { setUsage(u); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
+  const update = (job: () => Promise<unknown>, done: string) => attempt(async () => { await job(); await refresh(); }, done), store = async () => { const n = name?.trim(); if (n && n !== space.name) await update(() => api.changeWorkspace({ name: n }), T("Name saved.", "名前を保存しました。")); setName(null); };
   return (
     <>
-      <Row name={T("My workspace logo", "ワークスペースのロゴ")} off><OffButton>{T("Upload", "アップロード")}</OffButton></Row>
-      <Row name={T("Workspace name", "ワークスペース名")} off><OffButton>OpenMimi</OffButton></Row>
+      <Row name={T("My workspace logo", "ワークスペースのロゴ")} hint={T("Everyone sees it at the top right.", "画面右上に表示され、全員に見えます。")}>
+        <span className="picture">{space.logo !== null && <button type="button" className="button plain" onClick={() => void update(() => api.setLogo(null), T("Logo removed.", "ロゴを削除しました。"))}>{T("Remove", "削除")}</button>}
+          <PictureInput label={T("Upload logo", "ロゴをアップロード")} onPick={(file) => void update(async () => api.setLogo(await squarePicture(file)), T("Logo saved.", "ロゴを保存しました。"))}><WorkspaceLogo size={56} /></PictureInput></span></Row>
+      <Row name={T("Workspace name", "ワークスペース名")}>{name === null ? <button type="button" className="edit-value" onClick={() => setName(space.name)} aria-label={T("Change workspace name", "ワークスペース名を変更")}><span>{space.name}</span><Icon n="edit" /></button>
+        : <form className="inline" onSubmit={(e) => { e.preventDefault(); void store(); }}><input autoFocus aria-label={T("Workspace name", "ワークスペース名")} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setName(null); }} /><button type="button" className="button" onClick={() => setName(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!name.trim()}>{T("Save", "保存")}</button></form>}</Row>
       <h2>{T("Usage", "利用状況")}</h2>
       <div className="panel usage-panel">{problem ? <p role="alert" className="problem">{problem}</p> : <dl>
         <div><dt>{T("Transcribed", "文字起こし")}</dt><dd>{usage ? length(usage.seconds) : "--"}</dd></div><div><dt>{T("Records", "記録")}</dt><dd>{usage?.meetings ?? "--"}</dd></div><div><dt>{T("Storage used", "録音の使用容量")}</dt><dd>{usage ? size(usage.bytes) : "--"}</dd></div></dl>}</div>
@@ -89,7 +94,7 @@ function WorkspacePreferences() {
       <Row name={T("Speech-to-text engine", "音声認識エンジン")} hint={T("Recordings are sent to ElevenLabs to be transcribed.", "録音は文字起こしのため ElevenLabs に送信されます。")}><span>ElevenLabs Scribe v3</span></Row>
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}><Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} /></Row>
       <Row name={T("Generate minutes automatically", "議事録を自動生成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Generate minutes automatically", "議事録を自動生成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
-      <Row name={T("Video recording for online meetings", "オンライン会議の録画")} off hint={T("Only audio is recorded.", "録音されるのは音声のみです。")}><Toggle on={false} label={T("Video recording for online meetings", "オンライン会議の録画")} /></Row>
+      <Row name={T("Video recording for online meetings", "オンライン会議の録画")} hint={T("Films the shared tab as well as its sound. It can be switched for each recording. Takes about 700 MB an hour.", "共有したタブの映像も保存します。録音ごとに変更できます。1時間あたり約700 MBです。")}><Toggle on={session.workspace?.recordVideo ?? false} label={T("Video recording for online meetings", "オンライン会議の録画")} onChange={(recordVideo) => void attempt(async () => { await api.changeWorkspace({ recordVideo }); await refresh(); })} /></Row>
       <Row name={T("Folder permissions", "フォルダの権限")} off={!session.accounts} why={needsAccounts()} hint={T("Set for each folder and record. Open its menu and choose Share.", "フォルダや記録ごとに設定します。メニューから「共有」を選んでください。")} />
       <Row name={T("Who can open new records", "新しい記録にアクセスできるユーザー")} off={!session.accounts} why={needsAccounts()} hint={T("Applies to records made from now on. A private folder always stays private.", "今後作成する記録に適用されます。非公開フォルダの中は常に非公開です。")}>
         <Select aria-label={T("Who can open new records", "新しい記録にアクセスできるユーザー")} disabled={!session.accounts} value={session.workspace?.newRecords ?? "everyone"} options={[["everyone", T("Everyone in the workspace", "ワークスペースの全員")], ["private", T("Only the creator", "作成者のみ")]]} onChange={(newRecords) => void attempt(async () => { await api.changeWorkspace({ newRecords }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>

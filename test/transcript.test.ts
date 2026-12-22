@@ -1,3 +1,4 @@
+import { linkName, readLink } from "../shared/links";
 import { isWord, parseWords } from "../shared/words";
 import { expect, test } from "vitest";
 import { clock, exportMeeting, toSegments, type Word } from "../shared/transcript";
@@ -26,7 +27,7 @@ test("clock", () => expect([0, 65, 3725].map(clock)).toEqual(["0:00", "1:05", "1
 const meeting: Meeting = {
   id: "1", name: "定例", status: "ready", duration: 4000, createdAt: Date.UTC(2026, 11, 22), language: "ja+en", folderId: null, error: null, contentType: "audio/mpeg", deletedAt: null, ownerId: null, level: 2, everyone: 2, starred: false, given: false, speakers: { speaker_0: "佐藤" },
   segments: [{ idx: 0, speaker: "speaker_0", start: 3661.5, end: 3663.25, text: "以上です。" }, { idx: 1, speaker: "speaker_1", start: 3664, end: 3665, text: "Thanks." }],
-  rev: 1, edited: false, template: null, minutesLanguage: null, insights: null, notes: { bookmarks: [], highlights: [], comments: [], attachments: [] }, translations: [],
+  rev: 1, edited: false, template: null, minutesLanguage: null, insights: null, link: null, stored: true, notes: { bookmarks: [], highlights: [], comments: [], attachments: [] }, translations: [],
   summary: { title: "定例", sections: [{ heading: "", blocks: [{ kind: "text", text: "概要。", segment: null }] }, { heading: "アクション", blocks: [{ kind: "todo", text: "佐藤: 資料を送る", segment: 0, done: true }, { kind: "bullet", text: "以上", segment: null }] }] },
 };
 test("exports use speaker names, correct subtitle times and the summary", () => {
@@ -39,4 +40,14 @@ test("exports use speaker names, correct subtitle times and the summary", () => 
 test("words are read from plain lists and CSV files", () => {
   expect(parseWords('\ufeffOpenMimi\r\n"Smith, ""JR"" John",note\n\n 売上高 \nOpenMimi')).toEqual(["OpenMimi", 'Smith, "JR" John', "売上高"]);
   expect(["a b c d e", "売上高", "a b c d e f", "x".repeat(51), "<b>", ""].map(isWord)).toEqual([true, true, false, false, false, false]);
+});
+
+test("links are understood, and private addresses refused", () => {
+  const kind = (s: string) => { const l = readLink(s); return l && [l.kind, l.url]; };
+  for (const s of ["https://www.youtube.com/watch?v=jNQXAC9IVRw&t=3s", "youtu.be/jNQXAC9IVRw", "https://m.youtube.com/shorts/jNQXAC9IVRw", "https://youtube.com/live/jNQXAC9IVRw?x=1"]) expect(kind(s)).toEqual(["youtube", "https://www.youtube.com/watch?v=jNQXAC9IVRw"]);
+  expect(kind("https://www.tiktok.com/@a/video/123?lang=en")).toEqual(["tiktok", "https://www.tiktok.com/@a/video/123"]);
+  expect(kind("https://www.dropbox.com/scl/fi/x/a.mp4?rlkey=k&dl=0")).toEqual(["file", "https://www.dropbox.com/scl/fi/x/a.mp4?rlkey=k&dl=1"]);
+  expect(kind("https://drive.google.com/file/d/AB-c/view?usp=sharing")![1]).toBe("https://drive.usercontent.google.com/download?id=AB-c&export=download&confirm=t");
+  for (const s of ["", "hello", "ftp://a.com/x.mp3", "http://127.0.0.1/a.mp3", "http://[::1]/a.mp3", "http://localhost/a", "http://printer.local/a", "https://u:p@a.com/x", "https://a.com:8080/x"]) expect(kind(s)).toBeNull();
+  expect(linkName(readLink("https://a.com/x/%E4%BC%9A.mp3")!)).toBe("会.mp3");
 });

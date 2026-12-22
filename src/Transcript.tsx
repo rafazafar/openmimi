@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { type Bookmark, type Color, type Highlight, lineAt } from "../shared/notes";
 import { clock, speakerName } from "../shared/transcript";
 import type { Meeting, Segment } from "../shared/types";
+import type { Media } from "./embed";
 import { type Kinds, kindItems, Swatches, type Target } from "./Notes";
 import { T, words } from "./prefs";
 import type { Shown } from "./Translate";
@@ -19,7 +20,7 @@ export type Jump = { t: number; n: number };
 /** What is being searched for, and which hit is the current one. */
 export type Seeking = { pattern: RegExp; now: { idx: number; start: number } | null } | null;
 type Props = LineActions & {
-  m: Meeting; speakers: string[]; current: number; jump: Jump; audio: RefObject<HTMLAudioElement | null>; locked: boolean; lang: string; seeking: Seeking; kinds: Kinds; translation: Shown | null;
+  m: Meeting; speakers: string[]; current: number; jump: Jump; audio: RefObject<Media | null>; locked: boolean; lang: string; seeking: Seeking; kinds: Kinds; translation: Shown | null;
   onHighlight: (parts: Part[], color: Color) => void; onRecolor: (id: string, color: Color) => void; onUnhighlight: (id: string) => void;
 };
 type Tool = { x: number; top: number; bottom: number; parts: Part[]; at: number; old?: Highlight };

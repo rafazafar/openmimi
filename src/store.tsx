@@ -33,7 +33,7 @@ export const useApp = () => useContext(Context)!;
 export function Provider({ session, signOut, refresh, children }: { session: Session; signOut: () => void; refresh: () => Promise<void>; children: ReactNode }) {
   const [folders, setFolders] = useState<Folder[] | null>(null), [version, setVersion] = useState(0), [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [dialog, show] = useState<ReactNode>(null), [toast, setToast] = useState<Toast | null>(null);
-  const [recorder, setRecorder] = useState<Recorder | null>(null), [transfer, setTransfer] = useState<Transfer | null>(null), [rescued, setRescued] = useState<Saved[]>([]), [warnings, setWarnings] = useState<string[]>([]), opening = useRef(false);
+  const [recorder, setRecorder] = useState<Recorder | null>(null), [transfer, setTransfer] = useState<Transfer | null>(null), [rescued, setRescued] = useState<Saved[]>([]), [warnings, setWarnings] = useState<string[]>([]), opening = useRef(false), ended = useRef(() => {});
   const [people, setPeople] = useState<Person[]>([]);
   const loadFolders = useCallback(() => api.folders().then(setFolders), []);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
@@ -97,14 +97,16 @@ export function Provider({ session, signOut, refresh, children }: { session: Ses
   const start = async (source: Source) => {
     if (opening.current || recorder) return null;
     opening.current = true; setWarnings([]);
-    try { setRecorder(await record(source, (text) => setWarnings((w) => [...w, text]))); go("/recording"); return null; } catch (e) { return message(e); } finally { opening.current = false; }
+    try { setRecorder(await record(source, (text) => setWarnings((w) => [...w, text]), () => ended.current())); go("/recording"); return null; } catch (e) { return message(e); } finally { opening.current = false; }
   };
   const finish = async (keep: boolean) => {
-    const r = recorder!;
+    const r = recorder;
+    if (!r) return;
     await r.stop(); setRecorder(null);
     if (location.pathname === "/recording") go("/", true);
     if (keep) await sendSaved(r.saved); else { await discard(r.saved.id); findRescued(); }
   };
+  ended.current = () => void finish(true);
   return <Context value={{ session, signOut, refresh, people, person, folders, loadFolders, version, gone, changed, removeMeetings, restoreMeetings, attempt, dialog, show, toast, say, hush, busy, recorder, warnings, transfer, rescued, start, finish, send, sendSaved, dropSaved: (s) => void discard(s.id).then(findRescued) }}>{children}</Context>;
 }
 
