@@ -13,7 +13,7 @@ export function Members() {
   const words = find.trim().toLowerCase(), shown = list?.filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(words)) ?? [];
   const names: Record<Role, string> = { admin: T("Admin", "管理者"), member: T("Member", "メンバー") };
   return (
-    <div className="members">
+    <div className="member-list">
       <p className="hint">{T("Everyone who has signed in. Cloudflare Access decides who can. Admins can change the workspace settings and roles.", "サインインしたことのあるユーザーの一覧です。サインインできる人は Cloudflare Access で管理されます。管理者はワークスペース設定と役割を変更できます。")}</p>
       <label className="search"><Icon n="search" /><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={T("Search by name or email", "名前またはメールアドレスで検索")} aria-label={T("Search members", "メンバーを検索")} /></label>
       {problem && <p role="alert" className="problem">{problem}</p>}

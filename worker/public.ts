@@ -44,7 +44,7 @@ async function open(db: D1Database, token: string): Promise<Open | null> {
 }
 const STYLE = `:root{color-scheme:light dark;font:15px/1.7 -apple-system,system-ui,"Segoe UI",Roboto,"Hiragino Sans","Noto Sans JP",sans-serif;color:light-dark(#05080d,#eceef1);background:light-dark(#fff,#181b20)}
 *{box-sizing:border-box}body{max-width:760px;margin:0 auto;padding:40px 20px 80px;overflow-wrap:anywhere}h1,h2,h3{font-weight:500;line-height:1.4}h1{margin:0;font-size:26px}h2{margin:40px 0 12px;padding-bottom:8px;border-bottom:1px solid light-dark(#e0e2e5,#383f48);font-size:18px}h3{margin:24px 0 6px;font-size:15px}
-p{margin:6px 0}ul{margin:6px 0;padding-left:22px}.muted,time{color:light-dark(#69727c,#98a1ab);font-size:13px}audio,video{display:block;width:100%;margin-top:24px}video{border-radius:8px}.line{margin:18px 0}.line b{font-weight:500;margin-right:8px}
+p{margin:6px 0}ul{margin:6px 0;padding-left:22px}ul.todo{padding-left:4px;list-style:none}.muted,time{color:light-dark(#69727c,#98a1ab);font-size:13px}audio,video{display:block;width:100%;margin-top:24px}video{border-radius:8px}.line{margin:18px 0}.line b{font-weight:500;margin-right:8px}
 button{padding:0;border:0;background:none;color:light-dark(#1f6fd6,#6fb0ff);font:inherit;font-size:13px;cursor:pointer}:focus-visible{outline:2px solid;outline-offset:2px}`;
 const SCRIPT = `const p=document.querySelector("audio,video");document.addEventListener("click",(e)=>{const b=e.target.closest("button[data-at]");if(b&&p){p.currentTime=Number(b.dataset.at);p.play()}})`;
 
@@ -63,7 +63,7 @@ publicPages.get("/:token", async (c) => {
   const words = ja ? { ...ENGLISH, speaker: (n: number) => `話者${n}` } : ENGLISH, at = (sec: number) => (plays ? html`<button type="button" data-at="${sec}">${clock(sec)}</button>` : html`<time>${clock(sec)}</time>`);
   return c.html(page(m.name, html`<h1>${m.name}</h1><p class="muted">${new Date(m.createdAt).toLocaleDateString(ja ? "ja-JP" : "en-US", { dateStyle: "long", timeZone: "Asia/Tokyo" })}</p>
     ${plays ? (m.contentType.startsWith("video/") ? html`<video controls preload="metadata" src="${src}"></video>` : html`<audio controls preload="metadata" src="${src}"></audio>`) : ""}
-    ${s ? html`<h2>${t("Minutes", "議事録")}</h2>${s.sections.map((x) => html`${x.heading ? html`<h3>${x.heading}</h3>` : ""}${x.blocks.map((b) => (b.kind === "text" ? html`<p>${b.text}</p>` : html`<ul><li>${b.kind === "todo" ? (b.done ? "☑ " : "☐ ") : ""}${b.text}</li></ul>`))}`)}` : ""}
+    ${s ? html`<h2>${t("Minutes", "議事録")}</h2>${s.sections.map((x) => html`${x.heading ? html`<h3>${x.heading}</h3>` : ""}${x.blocks.map((b) => (b.kind === "text" ? html`<p>${b.text}</p>` : html`<ul class="${b.kind}"><li>${b.kind === "todo" ? (b.done ? "☑ " : "☐ ") : ""}${b.text}</li></ul>`))}`)}` : ""}
     <h2>${t("Transcript", "文字起こし")}</h2>${segments.map((x) => html`<div class="line"><b>${speakerName(names, x.speaker, words)}</b>${at(x.start)}<p>${x.text}</p></div>`)}
     ${plays ? html`<script nonce="${nonce}">${raw(SCRIPT)}</script>` : ""}`));
 });
