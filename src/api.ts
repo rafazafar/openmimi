@@ -1,4 +1,4 @@
-import { type Folder, type Language, type Meeting, type MeetingListItem, PART_SIZE, type Session, type UploadedPart, type Usage } from "../shared/types";
+import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, PART_SIZE, type Person, type Session, type Sharing, type UploadedPart, type Usage, type View, type WorkspaceSettings } from "../shared/types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -26,16 +26,29 @@ async function read<T>(path: string): Promise<T> {
   return once().catch((e) => { if (e instanceof ApiError && e.status === 0) return once(); throw e; });
 }
 
+/** A list of records: one of the views, or one folder, where null is the top level. */
+export type Where = { view: View } | { folder: string | null };
+type Kind = "folders" | "meetings";
+
 export const api = {
   session: () => read<Session>("/session"),
   login: (password: string) => call("/login", "POST", { password }),
   logout: () => call("/logout", "POST"),
   usage: () => read<Usage>("/usage"),
   search: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
-  /** `folder`: undefined for every meeting, null for those outside any folder. */
-  list: (folder?: string | null) => read<MeetingListItem[]>(folder === undefined ? "/meetings" : `/meetings?folder=${encodeURIComponent(folder ?? "none")}`),
+  list: (w: Where) => read<MeetingListItem[]>("view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`),
+  people: () => read<Person[]>("/people"),
+  changeMe: (change: { name: string }) => call("/me", "PATCH", change),
+  setPicture: (picture: Blob | null) => (picture ? call("/me/picture", "PUT", picture) : call("/me/picture", "DELETE")),
+  changeWorkspace: (change: Partial<WorkspaceSettings>) => call("/workspace", "PATCH", change),
+  star: (kind: Kind, id: string, on: boolean) => call(`/${kind}/${id}/star`, on ? "PUT" : "DELETE"),
+  sharing: (kind: Kind, id: string) => read<Sharing>(`/${kind}/${id}/sharing`),
+  share: (kind: Kind, id: string, person: string, level: Level) => call(`/${kind}/${id}/sharing/${person}`, "PUT", { level }),
+  shareAll: (kind: Kind, id: string, everyone: Level) => call(`/${kind}/${id}/sharing`, "PATCH", { everyone }),
+  restore: (id: string) => call(`/trash/${id}/restore`, "POST"),
+  removeForever: (id: string) => call(`/trash/${id}`, "DELETE"),
   folders: () => read<Folder[]>("/folders"),
-  makeFolder: async (name: string, parentId: string | null) => (await (await call("/folders", "POST", { name, parentId })).json()) as { id: string },
+  makeFolder: async (name: string, parentId: string | null, hidden: boolean) => (await (await call("/folders", "POST", { name, parentId, private: hidden })).json()) as { id: string },
   changeFolder: (id: string, change: { name?: string; parentId?: string | null }) => call(`/folders/${id}`, "PATCH", change),
   removeFolder: (id: string) => call(`/folders/${id}`, "DELETE"),
   move: (id: string, folderId: string | null) => call(`/meetings/${id}`, "PATCH", { folderId }),
@@ -45,6 +58,7 @@ export const api = {
   editSegment: (id: string, idx: number, change: { text: string; speaker: string }) => call(`/meetings/${id}/segments/${idx}`, "PATCH", change),
   transcribe: (id: string, language: Language) => call(`/meetings/${id}/transcribe`, "POST", { language }),
   summarize: (id: string) => call(`/meetings/${id}/summarize`, "POST"),
+  /** Moves a record to the trash. */
   remove: (id: string) => call(`/meetings/${id}`, "DELETE"),
 };
 

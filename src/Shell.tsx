@@ -2,9 +2,10 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { clock } from "../shared/transcript";
 import type { MeetingListItem } from "../shared/types";
 import { api } from "./api";
+import { Avatar } from "./people";
 import { message, setPref, spokenName, T, usePrefs, when } from "./prefs";
 import type { Recorder } from "./recorder";
-import { useApp } from "./store";
+import { useApp, useMeetings } from "./store";
 import { Dialog, FileIcon, FolderIcon, go, Icon, IconButton, type IconName, Link, Menu, Off, useEscape, usePath } from "./ui";
 
 export const Logo = () => <span className="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" aria-hidden="true"><path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6" /></svg>openmimi</span>;
@@ -29,15 +30,29 @@ function Item({ to, icon, children, on }: { to?: string; icon: IconName; childre
   const inside = <><Icon n={icon} /><span>{children}</span></>;
   return to ? <Link to={to} className="nav-item" aria-current={on ? "page" : undefined} title={children}>{inside}</Link> : <Off className="nav-item" label={children}>{inside}</Off>;
 }
+const CLOSED = "openmimi-starred-closed";
+/** Starred folders and records, listed under a heading that folds. */
+function Starred({ folded }: { folded?: boolean }) {
+  const { list } = useMeetings({ view: "starred" }), { folders } = useApp(), path = usePath(), [closed, setClosed] = useState(() => { try { return localStorage.getItem(CLOSED) === "1"; } catch { return false; } });
+  const all = [...(folders ?? []).filter((f) => f.starred).map((f) => ({ id: f.id, name: f.name, to: `/folders/${f.id}`, icon: <FolderIcon /> })), ...(list ?? []).map((m) => ({ id: m.id, name: m.name, to: `/m/${m.id}`, icon: <FileIcon type={m.contentType} /> }))].slice(0, 20);
+  const fold = () => { setClosed(!closed); try { localStorage.setItem(CLOSED, closed ? "0" : "1"); } catch { /* lasts until reload */ } };
+  return (
+    <div className="starred">
+      <div className="nav-row"><Item to="/records/starred" icon="star" on={path === "/records/starred"}>{T("Starred", "スター付き")}</Item>
+        {!folded && all.length > 0 && <IconButton icon={closed ? "down" : "up"} size={14} label={closed ? T("Show starred", "スター付きを表示") : T("Hide starred", "スター付きを隠す")} aria-expanded={!closed} onClick={fold} />}</div>
+      {!folded && !closed && all.map((x) => <Link key={x.id} to={x.to} className="nav-item sub" aria-current={path === x.to ? "page" : undefined} title={x.name}>{x.icon}<span>{x.name}</span></Link>)}
+    </div>
+  );
+}
 export function Sidebar({ folded, onFold }: { folded?: boolean; onFold?: () => void }) {
   const path = usePath();
   return (
     <nav className="sidebar" aria-label={T("Main", "メイン")}>
       <Item to="/" icon="home" on={path === "/"}>{T("Home", "ホーム")}</Item>
-      <Item to="/records" icon="folder" on={/^\/(records|folders)/.test(path)}>{T("All Records", "すべての記録")}</Item>
+      <Item to="/records" icon="folder" on={/^\/(records|folders)/.test(path) && path !== "/records/starred"}>{T("All Records", "すべての記録")}</Item>
       <Item icon="calendar">{T("Upcoming events", "今後の予定")}</Item>
       <hr />
-      <Item icon="star">{T("Starred", "スター付き")}</Item>
+      <Starred folded={folded} />
       <span className="push" />
       <Item icon="apps">{T("Integrations & Apps", "連携とアプリ")}</Item>
       <Item to="/settings" icon="gear">{T("Settings", "設定")}</Item>
@@ -59,11 +74,12 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   );
 }
 export function AccountBar() {
-  const { show, signOut, busy } = useApp(), prefs = usePrefs();
+  const { show, signOut, busy, session } = useApp(), prefs = usePrefs(), me = session.accounts ? session.me : null;
   return (
     <div className="account">
       <IconButton icon="help" label={T("Keyboard shortcuts", "キーボードショートカット")} onClick={() => show(<Shortcuts />)} />
       <Menu label={T("Account", "アカウント")} items={[
+        me && { node: <div className="whoami"><Avatar person={me} size={40} /><span><b>{me.name}</b><small>{me.email}</small></span></div> }, me && null,
         { label: T("Settings", "設定"), icon: "gear", run: () => go("/settings") },
         { label: T("Meeting Bot", "会議ボット"), icon: "bot" },
         null,
@@ -75,7 +91,7 @@ export function AccountBar() {
         null,
         { label: T("Sign out", "サインアウト"), icon: "out", hint: busy ? T("Finish the recording or upload first", "録音またはアップロードの完了後") : undefined, why: T("Finish the recording or upload first", "録音またはアップロードの完了後"), run: busy ? undefined : signOut },
       ]}>
-        <button type="button" className="workspace" aria-label={T("Workspace and account", "ワークスペースとアカウント")}><b aria-hidden="true">M</b><span>OpenMimi<small>{T("Shared workspace", "共有ワークスペース")}</small></span><Icon n="down" size={14} /></button>
+        <button type="button" className="workspace" aria-label={T("Workspace and account", "ワークスペースとアカウント")}><b aria-hidden="true">M</b><span>OpenMimi<small>{me ? me.name : T("Shared workspace", "共有ワークスペース")}</small></span><Icon n="down" size={14} />{me && <Avatar person={me} size={28} />}</button>
       </Menu>
     </div>
   );
@@ -145,7 +161,7 @@ export function Corner() {
   }, [show, dialog]);
   return (
     <div className="corner">
-      <div role={toast?.problem ? "alert" : "status"}>{toast && <div className={`toast ${toast.problem ? "bad" : ""}`}><Icon n={toast.problem ? "alert" : "check"} /><p>{toast.text}</p><IconButton icon="x" size={14} label={T("Dismiss", "閉じる")} onClick={hush} /></div>}</div>
+      <div role={toast?.problem ? "alert" : "status"}>{toast && <div className={`toast ${toast.problem ? "bad" : ""}`}><Icon n={toast.problem ? "alert" : "check"} /><p>{toast.text}</p>{toast.act && <button type="button" className="link act" onClick={() => { toast.act!.run(); hush(); }}>{toast.act.label}</button>}<IconButton icon="x" size={14} label={T("Dismiss", "閉じる")} onClick={hush} /></div>}</div>
       {transfer && <div className="transfer" role="status"><p><b>{T("Uploading", "アップロード中")}</b><span>{Math.round(transfer.fraction * 100)}%</span></p><p className="file">{transfer.name}</p><progress value={transfer.fraction} aria-label={T("Upload progress", "アップロードの進み具合")} /><small>{T("Keep this tab open.", "このタブを閉じないでください。")}</small></div>}
       {recorder && path !== "/recording" && <Live recorder={recorder} />}
     </div>

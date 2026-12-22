@@ -2,26 +2,44 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Language, Usage } from "../shared/types";
 import { api } from "./api";
 import { languageChoices } from "./New";
+import { Avatar, needsAccounts, squarePicture } from "./people";
 import { length, message, type Prefs, setPref, size, T, usePrefs } from "./prefs";
 import { AccountBar, Logo } from "./Shell";
 import { useApp } from "./store";
 import { Empty, Icon, IconButton, type IconName, later, Link, Off, Select, useEscape } from "./ui";
 
 const LOCKED = () => T("Set by OpenMimi", "OpenMimi の固定設定");
-function Row({ name, hint, off, children }: { name: string; hint?: ReactNode; off?: boolean; children?: ReactNode }) {
-  return <div className={`row ${off ? "off" : ""}`} title={off ? later() : undefined}><div><b>{name}</b>{hint && <small>{hint}</small>}</div>{children}</div>;
+function Row({ name, hint, off, why, children }: { name: string; hint?: ReactNode; off?: boolean; why?: string; children?: ReactNode }) {
+  return <div className={`row ${off ? "off" : ""}`} title={off ? why ?? later() : undefined}><div><b>{name}</b>{hint && <small>{hint}</small>}</div>{children}</div>;
 }
 const Toggle = ({ on, label, why }: { on: boolean; label: string; why?: string }) => <button type="button" role="switch" aria-checked={on} aria-disabled="true" aria-label={label} title={why ?? later()} className="toggle" />;
 const OffButton = ({ children }: { children: string }) => <Off className="button" label={children}>{children}</Off>;
 
+/** A picture that is also the button for choosing another. */
+export const PictureInput = ({ label, onPick, children }: { label: string; onPick: (file: File) => void; children: ReactNode }) => (
+  <label className="picture-input" title={label}>{children}<span aria-hidden="true"><Icon n="edit" /></span><input type="file" accept="image/*" aria-label={label} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPick(f); }} /></label>
+);
 function Account() {
-  const { session, signOut, busy } = useApp();
+  const { session, signOut, busy, refresh, attempt } = useApp(), me = session.accounts ? session.me : null, [name, setName] = useState<string | null>(null);
+  const update = (job: () => Promise<unknown>, done: string) => attempt(async () => { await job(); await refresh(); }, done), store = async () => { const n = name?.trim(); if (n && n !== me!.name) await update(() => api.changeMe({ name: n }), T("Name saved.", "名前を保存しました。")); setName(null); };
+  if (me) return (
+    <>
+      <Row name={T("Profile picture", "プロフィール画像")} hint={T("Shown next to what you create.", "作成した記録の横に表示されます。")}>
+        <span className="picture">{me.picture !== null && <button type="button" className="button plain" onClick={() => void update(() => api.setPicture(null), T("Picture removed.", "画像を削除しました。"))}>{T("Remove", "削除")}</button>}
+          <PictureInput label={T("Upload picture", "画像をアップロード")} onPick={(file) => void update(async () => api.setPicture(await squarePicture(file)), T("Picture saved.", "画像を保存しました。"))}><Avatar person={me} size={56} /></PictureInput></span></Row>
+      <Row name={T("User Name", "ユーザー名")}>{name === null ? <button type="button" className="edit-value" onClick={() => setName(me.name)} aria-label={T("Change user name", "ユーザー名を変更")}><span>{me.name}</span><Icon n="edit" /></button>
+        : <form className="inline" onSubmit={(e) => { e.preventDefault(); void store(); }}><input autoFocus aria-label={T("User Name", "ユーザー名")} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setName(null); }} /><button type="button" className="button" onClick={() => setName(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!name.trim()}>{T("Save", "保存")}</button></form>}</Row>
+      <Row name={T("Email", "メールアドレス")} hint={T("Comes from your sign-in with Cloudflare Access.", "Cloudflare Access のサインイン情報です。")}><span>{me.email}</span></Row>
+      <Row name={T("Password", "パスワード")} hint={T("Managed by your sign-in provider.", "サインインに使うサービスで管理されています。")}><span>Cloudflare Access</span></Row>
+      <div className="row last"><span>{busy && T("Finish the recording or upload first.", "録音またはアップロードの完了後にサインアウトできます。")}</span><button type="button" className="button danger" disabled={busy} onClick={signOut}><Icon n="out" />{T("Sign out", "サインアウト")}</button></div>
+    </>
+  );
   return (
     <>
       <Row name={T("Sign-in method", "サインイン方法")} hint={session.access ? T("Your administrator controls who can sign in.", "サインインできる人は管理者が決めます。") : T("Everyone who has the password can read, edit and delete every record.", "パスワードを知っている人は誰でも、すべての記録を閲覧・編集・削除できます。")}><span>{session.access ? "Cloudflare Access" : T("Shared password", "共有パスワード")}</span></Row>
-      <Row name={T("Profile picture", "プロフィール画像")} off><OffButton>{T("Upload", "アップロード")}</OffButton></Row>
-      <Row name={T("User Name", "ユーザー名")} off hint={T("OpenMimi has no personal accounts yet.", "個人アカウントはまだありません。")}><OffButton>{T("Change", "変更")}</OffButton></Row>
-      <Row name={T("Email", "メールアドレス")} off><OffButton>{T("Change email", "変更")}</OffButton></Row>
+      <Row name={T("Profile picture", "プロフィール画像")} off why={needsAccounts()}><OffButton>{T("Upload", "アップロード")}</OffButton></Row>
+      <Row name={T("User Name", "ユーザー名")} off why={needsAccounts()}><OffButton>{T("Change", "変更")}</OffButton></Row>
+      <Row name={T("Email", "メールアドレス")} off why={needsAccounts()}><OffButton>{T("Change email", "変更")}</OffButton></Row>
       <Row name={T("Password", "パスワード")} hint={session.access ? undefined : T("Change it on the server with npx wrangler secret put APP_PASSWORD.", "サーバーで npx wrangler secret put APP_PASSWORD を実行して変更します。")} off><OffButton>{T("Change", "変更")}</OffButton></Row>
       <div className="row last"><span>{busy && T("Finish the recording or upload first.", "録音またはアップロードの完了後にサインアウトできます。")}</span><button type="button" className="button danger" disabled={busy} onClick={signOut}><Icon n="out" />{T("Sign out", "サインアウト")}</button></div>
     </>
@@ -60,14 +78,16 @@ function Workspace() {
 }
 
 function WorkspacePreferences() {
-  const { session } = useApp();
+  const { session, attempt, refresh } = useApp();
   return (
     <>
       <Row name={T("Speech-to-text engine", "音声認識エンジン")} hint={T("Recordings are sent to ElevenLabs to be transcribed.", "録音は文字起こしのため ElevenLabs に送信されます。")}><span>ElevenLabs Scribe v3</span></Row>
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}><Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} /></Row>
       <Row name={T("Generate minutes automatically", "議事録を自動生成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Generate minutes automatically", "議事録を自動生成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
       <Row name={T("Video recording for online meetings", "オンライン会議の録画")} off hint={T("Only audio is recorded.", "録音されるのは音声のみです。")}><Toggle on={false} label={T("Video recording for online meetings", "オンライン会議の録画")} /></Row>
-      <Row name={T("Folder permissions", "フォルダの権限")} off hint={T("Everyone can create, change and delete folders.", "誰でもフォルダを作成・変更・削除できます。")}><Toggle on={false} label={T("Folder permissions", "フォルダの権限")} /></Row>
+      <Row name={T("Folder permissions", "フォルダの権限")} off={!session.accounts} why={needsAccounts()} hint={T("Set for each folder and record. Open its menu and choose Share.", "フォルダや記録ごとに設定します。メニューから「共有」を選んでください。")} />
+      <Row name={T("Who can open new records", "新しい記録にアクセスできるユーザー")} off={!session.accounts} why={needsAccounts()} hint={T("Applies to records made from now on. A private folder always stays private.", "今後作成する記録に適用されます。非公開フォルダの中は常に非公開です。")}>
+        <Select aria-label={T("Who can open new records", "新しい記録にアクセスできるユーザー")} disabled={!session.accounts} value={session.workspace?.newRecords ?? "everyone"} options={[["everyone", T("Everyone in the workspace", "ワークスペースの全員")], ["private", T("Only the creator", "作成者のみ")]]} onChange={(newRecords) => void attempt(async () => { await api.changeWorkspace({ newRecords }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
     </>
   );
 }

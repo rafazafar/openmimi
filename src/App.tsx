@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Session } from "../shared/types";
-import { api, ApiError } from "./api";
+import { type Session, VIEWS, type View } from "../shared/types";
+import { api, ApiError, type Where } from "./api";
 import { Home, Records } from "./Library";
 import { MeetingPage } from "./Meeting";
 import { RecordingPage, UploadDialog } from "./New";
@@ -13,14 +13,15 @@ import { Empty, go, Link, usePath } from "./ui";
 export function App() {
   usePrefs();
   const [session, setSession] = useState<Session | null>(null), [opened, setOpened] = useState(false), [error, setError] = useState("");
-  const refresh = useCallback(() => { api.session().then((s) => { setSession(s); if (s.signedIn) setOpened(true); }, (e) => {
+  const refresh = useCallback(() => api.session().then((s) => { setSession(s); if (s.signedIn) setOpened(true); }, (e) => {
     // Access itself answers here once a sign-in has expired.
     if (e instanceof ApiError && e.status === 401) setSession((s) => s && { ...s, signedIn: false }); else setError(message(e));
-  }); }, []);
+  }), []);
   useEffect(() => {
-    refresh();
-    addEventListener("signed-out", refresh);
-    return () => removeEventListener("signed-out", refresh);
+    void refresh();
+    const again = () => void refresh();
+    addEventListener("signed-out", again);
+    return () => removeEventListener("signed-out", again);
   }, [refresh]);
   if (!session) return <main className="gate">{error ? <><Logo /><p role="alert">{error}</p><button className="button" onClick={() => location.reload()}>{T("Try again", "再試行")}</button></> : null}</main>;
   if (session.missing.length) return (
@@ -29,8 +30,8 @@ export function App() {
   );
   // Once open, the app stays mounted behind the sign-in form, so an expired sign-in cannot strand a recording.
   return <>
-    {opened && <div hidden={!session.signedIn}><Provider session={session} signOut={() => void api.logout().then(() => location.assign(session.access ? "/cdn-cgi/access/logout" : "/"))}><Platform /></Provider></div>}
-    {!session.signedIn && (session.access ? <Expired onDone={refresh} /> : <Login onDone={refresh} />)}
+    {opened && <div hidden={!session.signedIn}><Provider session={session} refresh={refresh} signOut={() => void api.logout().then(() => location.assign(session.access ? "/cdn-cgi/access/logout" : "/"))}><Platform /></Provider></div>}
+    {!session.signedIn && (session.access ? <Expired onDone={() => void refresh()} /> : <Login onDone={() => void refresh()} />)}
   </>;
 }
 
@@ -70,16 +71,16 @@ function Platform() {
   const [, area = "", rest = ""] = path.split("/");
   const lost = area === "recording" && !recorder;
   useEffect(() => { if (lost) go("/", true); }, [lost]);
+  const where: Where | null = area === "records" && !rest ? { folder: null } : area === "records" && (VIEWS as readonly string[]).includes(rest) ? { view: rest as View } : area === "folders" && folders?.some((f) => f.id === rest) ? { folder: rest } : null;
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
   const page =
     path === "/" || lost ? <Shell><Home /></Shell>
     : area === "m" && rest ? <MeetingPage key={rest} id={rest} />
     : area === "settings" ? <Settings page={rest} />
     : area === "recording" ? <Shell><RecordingPage recorder={recorder!} /></Shell>
-    : area === "records" && (!rest || rest === "recent") ? <Shell><Records key={path} folder={rest ? undefined : null} /></Shell>
-    : area === "folders" && folders?.some((f) => f.id === rest) ? <Shell><Records key={path} folder={rest} /></Shell>
+    : where ? <Shell><Records key={path} where={where} /></Shell>
     : area === "folders" && !folders ? <Shell><div className="card" /></Shell>
-    : <Shell><div className="card"><Empty art="folder" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/records">{T("Go to All Records", "すべての記録へ")}</Link>}>{T("The folder may have been deleted.", "フォルダが削除された可能性があります。")}</Empty></div></Shell>;
+    : <Shell><div className="card"><Empty art="folder" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/records">{T("Go to All Records", "すべての記録へ")}</Link>}>{T("It may have been deleted, or you may not have access.", "削除されたか、アクセス権がない可能性があります。")}</Empty></div></Shell>;
   return (
     <div className="platform"
       onDragOver={(e) => { if (files(e)) { e.preventDefault(); setDragging(!busy && !dialog); } }}

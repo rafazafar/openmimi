@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, test, vi } from "vitest";
-import { type Folder, MAX_FOLDER_DEPTH, type Meeting, PART_SIZE, type MeetingListItem, type UploadedPart } from "../shared/types";
+import { type Folder, MAX_FOLDER_DEPTH, type Meeting, PART_SIZE, type MeetingListItem, type Session, type UploadedPart } from "../shared/types";
 import { summarize } from "../worker/providers";
 
 let cookie = "";
@@ -42,6 +42,8 @@ test("nothing is readable without the password", async () => {
     expect((await call("/folders")).status).toBe(401);
     expect((await call("/folders/x", "DELETE")).status).toBe(401);
     expect((await call("/usage")).status).toBe(401);
+    expect((await call("/people")).status).toBe(401);
+    expect((await call("/trash/x", "DELETE")).status).toBe(401);
   }
   cookie = good;
 });
@@ -123,13 +125,24 @@ test("rejects files that are not media, and uploads that do not add up", async (
   const part = await (await call(`/meetings/${id}/parts/1`, "PUT", new Uint8Array(5), { "content-length": "5" })).json();
   expect((await call(`/meetings/${id}/complete`, "POST", { parts: [part] })).status).toBe(400);
   expect((await get(id)).status).toBe("uploading");
+  // Nothing was recorded, so this skips the trash.
+  await call(`/meetings/${id}`, "DELETE");
+  expect(((await (await call("/meetings?view=trash")).json()) as MeetingListItem[]).some((m) => m.id === id)).toBe(false);
 });
 
-test("deleting removes the recording and everything about it", async () => {
-  const { id } = await upload("bye");
+test("a deleted recording waits in the trash, and can be restored or removed with everything about it", async () => {
+  const { id } = await upload("bye"), listed = async (query: string) => ((await (await call(`/meetings${query}`)).json()) as MeetingListItem[]).some((m) => m.id === id);
   await settled(id);
+  expect((await call(`/trash/${id}`, "DELETE")).status).toBe(404);
   expect((await call(`/meetings/${id}`, "DELETE")).status).toBe(204);
   expect((await call(`/meetings/${id}`)).status).toBe(404);
+  expect((await call(`/meetings/${id}/audio`)).status).toBe(404);
+  expect([await listed(""), await listed("?folder=none"), await listed("?q=Sounds"), await listed("?view=trash")]).toEqual([false, false, false, true]);
+  expect((await call(`/trash/${id}/restore`, "POST")).status).toBe(204);
+  expect((await get(id)).segments).toHaveLength(3);
+  await call(`/meetings/${id}`, "DELETE");
+  expect((await call(`/trash/${id}`, "DELETE")).status).toBe(204);
+  expect(await listed("?view=trash")).toBe(false);
   expect((await env.FILES.list({ prefix: id })).objects).toEqual([]);
   expect(await env.DB.prepare("SELECT count(*) n FROM segments WHERE meeting_id = ?").bind(id).first("n")).toBe(0);
 });
@@ -181,6 +194,22 @@ test("folders cannot loop or go too deep", async () => {
 test("a recording is kept when its folder was deleted before the upload", async () => {
   const { id } = await upload("late", { folderId: "deleted-folder" });
   expect(await settled(id)).toMatchObject({ status: "ready", folderId: null });
+});
+
+test("records and folders can be starred", async () => {
+  const f = await newFolder("Starred one"), { id } = await upload("star");
+  await settled(id);
+  for (const path of [`/folders/${f}/star`, `/meetings/${id}/star`]) { await call(path, "PUT"); expect((await call(path, "PUT")).status).toBe(204); }
+  expect((await folders()).find((x) => x.id === f)!.starred).toBe(true);
+  expect(((await (await call("/meetings?view=starred")).json()) as MeetingListItem[]).map((m) => m.id)).toEqual([id]);
+  await call(`/meetings/${id}/star`, "DELETE");
+  expect((await get(id)).starred).toBe(false);
+});
+test("a shared password has no personal accounts, so nothing can be shared or hidden", async () => {
+  const f = await newFolder("Open"), session = (await (await call("/session")).json()) as Session;
+  expect(session).toMatchObject({ accounts: false, me: { id: "everyone", email: null } });
+  expect((await call(`/folders/${f}/sharing`, "PATCH", { everyone: 0 })).status).toBe(403);
+  expect((await call("/me", "PATCH", { name: "Me" })).status).toBe(403);
 });
 
 test("minutes come from OpenAI when no other server is set", async () => {
