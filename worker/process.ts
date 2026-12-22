@@ -55,13 +55,13 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
     try {
       await step.do("summarize", RETRY, async () => {
         const [segments, names] = await Promise.all([getSegments(DB, id), getSpeakers(DB, id)]);
-        if (!segments.length) throw new NonRetryableError("There is no transcript to summarize.");
+        if (!segments.length) throw new NonRetryableError("There is no transcript to generate minutes from.");
         const summary = await summarize(this.env, key, segments, names);
         await DB.prepare("UPDATE meetings SET summary = ? WHERE id = ? AND run_id = ?").bind(JSON.stringify(summary), id, run).run();
       });
     } catch (e) {
       // The transcript is still good, so the meeting is ready and only the summary is missing.
-      await finish("finish with summary error", "ready", `Summary failed. ${reason(e)}`);
+      await finish("finish with summary error", "ready", `Minutes could not be generated. ${reason(e)}`);
       return;
     }
     await finish("finish", "ready", null);

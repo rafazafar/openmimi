@@ -79,7 +79,7 @@ function Platform() {
     : area === "records" && (!rest || rest === "recent") ? <Shell><Records key={path} folder={rest ? undefined : null} /></Shell>
     : area === "folders" && folders?.some((f) => f.id === rest) ? <Shell><Records key={path} folder={rest} /></Shell>
     : area === "folders" && !folders ? <Shell><div className="card" /></Shell>
-    : <Shell><div className="card"><Empty art="folder" title={T("This page does not exist", "ページが見つかりません")} action={<Link className="button" to="/records">{T("Go to All Records", "すべての記録へ")}</Link>}>{T("The folder may have been deleted.", "フォルダが削除された可能性があります。")}</Empty></div></Shell>;
+    : <Shell><div className="card"><Empty art="folder" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/records">{T("Go to All Records", "すべての記録へ")}</Link>}>{T("The folder may have been deleted.", "フォルダが削除された可能性があります。")}</Empty></div></Shell>;
   return (
     <div className="platform"
       onDragOver={(e) => { if (files(e)) { e.preventDefault(); setDragging(!busy && !dialog); } }}

@@ -64,12 +64,12 @@ Change these under `vars` in `wrangler.jsonc`.
 | --- | --- |
 | `ELEVENLABS_BASE_URL` | Use a regional ElevenLabs server, for example `https://api.eu.residency.elevenlabs.io`. |
 
-OpenAI writes the minutes unless you name another server that supports its Responses API. Set these as secrets, so that the address of a private server stays out of the repository. The server must be reachable from the internet over HTTPS.
+OpenAI generates the minutes unless you name another server that supports its Responses API. Set these as secrets, so that the address of a private server stays out of the repository. The server must be reachable from the internet over HTTPS.
 
 | Name | Purpose |
 | --- | --- |
 | `OPENAI_BASE_URL` | The server's address, for example `https://router.example.com/v1`. |
-| `SUMMARY_MODEL` | The model that writes the minutes. It must support structured output. |
+| `SUMMARY_MODEL` | The model that generates the minutes. It must support structured output. |
 
 ## What leaves your account
 

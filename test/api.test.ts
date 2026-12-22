@@ -110,7 +110,7 @@ test("failures say why and can be retried", async () => {
 });
 test("a failed summary keeps the transcript", async () => {
   const m = await settled((await upload("a".repeat(400000))).id);
-  expect(m).toMatchObject({ status: "ready", summary: null, error: "Summary failed. The AI server returned 401: Bad key" });
+  expect(m).toMatchObject({ status: "ready", summary: null, error: "Minutes could not be generated. The AI server returned 401: Bad key" });
   expect(m.segments).toHaveLength(3);
 });
 

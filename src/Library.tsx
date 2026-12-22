@@ -26,7 +26,7 @@ function MoveDialog({ title, from, moving, onMove }: { title: string; from: stri
   const { show, folders } = useApp(), all = folders ?? [], [to, setTo] = useState<string | null | undefined>(from), height = moving ? folderHeight(all, moving) : 0;
   const blocked = (id: string) => moving !== undefined && (folderPath(all, id).some((f) => f.id === moving) || folderPath(all, id).length + height > MAX_FOLDER_DEPTH);
   const row = (id: string | null, name: string, depth: number) => (
-    <label key={id ?? ""} style={{ paddingLeft: 12 + depth * 20 }}><input type="radio" name="to" checked={to === id} disabled={id !== null && blocked(id)} onChange={() => setTo(id)} /><Icon n="folder" /><span>{name}</span>{id === from && <small>{T("Now here", "現在の場所")}</small>}</label>
+    <label key={id ?? ""} style={{ paddingLeft: 12 + depth * 20 }}><input type="radio" name="to" checked={to === id} disabled={id !== null && blocked(id)} onChange={() => setTo(id)} /><Icon n="folder" /><span>{name}</span>{id === from && <small>{T("Current location", "現在の場所")}</small>}</label>
   );
   return (
     <Dialog title={title} onClose={() => show(null)} onSubmit={() => { if (to === undefined) return; show(null); onMove(to); }}
@@ -106,12 +106,12 @@ function Table({ folders, meetings, showPlace }: { folders: Folder[]; meetings: 
           {shown.map((m) => <MeetingRow key={m.id} m={m} on={picked.has(m.id)} onPick={(on) => pick(m.id, on)} dragging={picked.has(m.id) ? chosen.map((x) => x.id) : [m.id]} showPlace={showPlace} />)}
         </tbody>
       </table>
-      {!places.length && !shown.length && <p className="none">{T("Nothing of this type here.", "この種類の記録はありません。")}</p>}
+      {!places.length && !shown.length && <p className="none">{T("No records of this type.", "この種類の記録はありません。")}</p>}
     </>
   );
 }
 export const folderItems = (f: Folder, a: ReturnType<typeof useActions>): MenuItem[] => [
-  { label: T("Rename", "名前を変更"), icon: "edit", run: () => a.renameFolder(f) }, { label: T("New folder inside", "中にフォルダを作成"), icon: "folderPlus", run: () => a.newFolder(f.id) },
+  { label: T("Rename", "名前を変更"), icon: "edit", run: () => a.renameFolder(f) }, { label: T("New subfolder", "サブフォルダを作成"), icon: "folderPlus", run: () => a.newFolder(f.id) },
   { label: T("Move to Folder", "フォルダに移動"), icon: "folderMove", run: () => a.askMoveFolder(f) }, { label: T("Share", "共有"), icon: "share" }, null, { label: T("Delete folder", "フォルダを削除"), icon: "trash", danger: true, run: () => a.deleteFolder(f) }];
 function FolderRow({ f }: { f: Folder }) {
   const a = useActions(), drop = useDrop(f.id);
@@ -145,8 +145,8 @@ function Rescued() {
   return rescued.map((r) => (
     <div className="notice" key={r.id}><Icon n="mic" />
       <p>{T(`The recording you started ${when(r.startedAt)} was never uploaded.`, `${when(r.startedAt)} に開始した録音がアップロードされていません。`)}</p>
-      <button className="button primary" onClick={() => void sendSaved(r)}>{T("Upload it", "アップロード")}</button>
-      <button className="button plain danger" onClick={() => show(<Confirm title={T("Delete this recording?", "この録音を削除しますか？")} action={T("Delete", "削除")} onYes={() => dropSaved(r)}>{T("It cannot be recovered.", "元に戻すことはできません。")}</Confirm>)}>{T("Delete", "削除")}</button>
+      <button className="button primary" onClick={() => void sendSaved(r)}>{T("Upload", "アップロード")}</button>
+      <button className="button plain danger" onClick={() => show(<Confirm title={T("Delete this recording?", "この録音を削除しますか？")} action={T("Delete", "削除")} onYes={() => dropSaved(r)}>{T("This cannot be undone.", "元に戻すことはできません。")}</Confirm>)}>{T("Delete", "削除")}</button>
     </div>
   ));
 }
@@ -182,7 +182,7 @@ export function Home() {
       </div>
       <aside>
         <section className="usage"><h2>{T("Workspace usage", "ワークスペースの利用状況")}</h2>
-          <dl><div><dt>{T("Transcribed", "文字起こし")}</dt><dd>{usage ? length(usage.seconds) : "--"}</dd></div><div><dt>{T("Records", "記録")}</dt><dd>{usage?.meetings ?? "--"}</dd></div><div><dt>{T("Stored", "使用容量")}</dt><dd>{usage ? size(usage.bytes) : "--"}</dd></div></dl>
+          <dl><div><dt>{T("Transcribed", "文字起こし")}</dt><dd>{usage ? length(usage.seconds) : "--"}</dd></div><div><dt>{T("Records", "記録")}</dt><dd>{usage?.meetings ?? "--"}</dd></div><div><dt>{T("Storage used", "使用容量")}</dt><dd>{usage ? size(usage.bytes) : "--"}</dd></div></dl>
         </section>
         <section className="events off" title={later()}><h2>{T("Today’s Events", "今日の予定")}</h2><Icon n="calendar" size={28} /><b>{T("Record calendar meetings", "カレンダーの会議を録音")}</b><p>{T("Connecting a calendar is not available yet.", "カレンダー連携はまだ使えません。")}</p></section>
       </aside>

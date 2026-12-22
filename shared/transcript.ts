@@ -43,7 +43,7 @@ function srtTime(seconds: number): string {
   return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`;
 }
 
-export const EXPORTS = { md: "Markdown with summary", txt: "Plain text", srt: "Subtitles (SRT)" } as const;
+export const EXPORTS = { md: "Markdown with minutes", txt: "Plain text", srt: "Subtitles (SRT)" } as const;
 export type ExportFormat = keyof typeof EXPORTS;
 
 export function exportMeeting(m: Meeting, format: ExportFormat, words: Words = ENGLISH): string {

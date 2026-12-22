@@ -154,7 +154,7 @@ app.post("/meetings/:id/transcribe", async (c) => {
   return c.body(null, 202);
 });
 app.post("/meetings/:id/summarize", async (c) => {
-  if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to use summaries.", 503);
+  if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to generate minutes.", 503);
   await startRun(c.env, c.req.param("id"), "transcript", "'ready'");
   return c.body(null, 202);
 });

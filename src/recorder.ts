@@ -61,7 +61,7 @@ export async function record(source: Source, onError: (message: string) => void)
     if (source.tab) {
       const tab = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { suppressLocalAudioPlayback: false } as MediaTrackConstraints });
       streams.push(tab);
-      if (!tab.getAudioTracks().length) throw new Error(T("That share has no sound. Pick a browser tab and turn on “Also share tab audio”.", "共有した画面に音声がありません。ブラウザのタブを選び、「タブの音声も共有する」をオンにしてください。"));
+      if (!tab.getAudioTracks().length) throw new Error(T("The shared tab has no audio. Pick a browser tab and turn on “Also share tab audio”.", "共有した画面に音声がありません。ブラウザのタブを選び、「タブの音声も共有する」をオンにしてください。"));
     }
     if (source.mic) streams.push(await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
 
@@ -87,7 +87,7 @@ export async function record(source: Source, onError: (message: string) => void)
         .catch(() => { if (!failed) onError(T("This browser is out of storage, so the recording is no longer being saved. Stop now and upload what you have.", "ブラウザの空き容量がなくなり、録音を保存できません。今すぐ停止して、ここまでの録音をアップロードしてください。")); failed = true; });
     };
     for (const s of streams) for (const track of s.getAudioTracks()) track.onended = () => {
-      if (media.state !== "inactive") onError(s === streams[0] && source.tab ? T("Tab sharing stopped, so that sound is no longer recorded.", "タブの共有が停止したため、その音声は録音されていません。") : T("The microphone was disconnected.", "マイクの接続が切れました。"));
+      if (media.state !== "inactive") onError(s === streams[0] && source.tab ? T("Tab sharing stopped, so the tab’s audio is no longer being recorded.", "タブの共有が停止したため、その音声は録音されていません。") : T("The microphone was disconnected.", "マイクの接続が切れました。"));
     };
     media.start(5000);
     const samples = new Float32Array(meter.fftSize), ctx = context;

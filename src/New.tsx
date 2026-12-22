@@ -17,7 +17,7 @@ function Where({ place, onChange }: { place: Place; onChange: (p: Place) => void
   return (
     <div className="pair">
       <label className="field"><span>{T("Spoken language", "話されている言語")}</span><Select value={place.language} options={languageChoices()} onChange={(language) => onChange({ ...place, language })} /></label>
-      <label className="field"><span>{T("Save in", "保存先")}</span><Select value={place.folder ?? ""} options={[["", T("All Records", "すべての記録")], ...inOrder(folders ?? []).map(({ f }) => [f.id, folderPath(folders!, f.id).map((x) => x.name).join(" / ")] as const)]} onChange={(id) => onChange({ ...place, folder: id || null })} /></label>
+      <label className="field"><span>{T("Save to", "保存先")}</span><Select value={place.folder ?? ""} options={[["", T("All Records", "すべての記録")], ...inOrder(folders ?? []).map(({ f }) => [f.id, folderPath(folders!, f.id).map((x) => x.name).join(" / ")] as const)]} onChange={(id) => onChange({ ...place, folder: id || null })} /></label>
     </div>
   );
 }
@@ -35,7 +35,7 @@ export function RecordDialog({ folder = null, sound = "mic" }: { folder?: string
       onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic: from !== "tab", tab: from !== "mic", ...place }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
       actions={<><button type="button" className="button" disabled={starting} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={starting}>{T("Start recording", "録音を開始")}</button></>}>
       <fieldset className="ways" disabled={starting}>
-        <legend>{T("What to record", "録音する音声")}</legend>
+        <legend>{T("Audio source", "録音する音声")}</legend>
         {ways.map(([k, title, hint]) => <label key={k}><input type="radio" name="sound" checked={from === k} onChange={() => setFrom(k)} /><span>{title}<small>{hint}</small></span></label>)}
       </fieldset>
       {from !== "mic" && <p className="hint">{T("Next, choose the tab with the call and turn on “Also share tab audio”. Wear headphones so voices are not recorded twice.", "次の画面で会議のタブを選び、「タブの音声も共有する」をオンにしてください。声が二重に録音されないよう、イヤホンをお使いください。")}</p>}
@@ -102,7 +102,7 @@ export function RecordingPage({ recorder }: { recorder: Recorder }) {
       <div className="row">
         <button className="button" disabled={ending} onClick={() => { if (paused) recorder.resume(); else recorder.pause(); setPaused(!paused); }}><Icon n={paused ? "mic" : "pause"} />{paused ? T("Resume", "再開") : T("Pause", "一時停止")}</button>
         <button className="button primary" disabled={ending} onClick={() => void end(true)}><Icon n="stop" />{T("Finish and transcribe", "終了して文字起こし")}</button>
-        <button className="button plain danger" disabled={ending} onClick={() => show(<Confirm title={T("Discard this recording?", "この録音を破棄しますか？")} action={T("Discard", "破棄")} onYes={() => void end(false)}>{T("It cannot be recovered.", "元に戻すことはできません。")}</Confirm>)}>{T("Discard", "破棄")}</button>
+        <button className="button plain danger" disabled={ending} onClick={() => show(<Confirm title={T("Discard this recording?", "この録音を破棄しますか？")} action={T("Discard", "破棄")} onYes={() => void end(false)}>{T("This cannot be undone.", "元に戻すことはできません。")}</Confirm>)}>{T("Discard", "破棄")}</button>
       </div>
       <p className="hint">{T("The recording is saved in this browser every few seconds, so closing the tab by accident will not lose it. You can open other pages while it runs.", "録音は数秒ごとにこのブラウザに保存されるため、誤ってタブを閉じても失われません。録音中に他のページを開くこともできます。")}</p>
     </section>

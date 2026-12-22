@@ -82,7 +82,7 @@ export async function summarize(env: Env, apiKey: string, segments: Segment[], n
   const reply = (await res.json()) as ResponsesReply;
   const parts = reply.output.flatMap((o) => o.content ?? []);
   const refusal = parts.find((p) => p.type === "refusal")?.refusal;
-  if (refusal) throw new NonRetryableError(`The AI server declined to summarize this meeting: ${refusal}`);
+  if (refusal) throw new NonRetryableError(`The AI server declined to generate minutes for this meeting: ${refusal}`);
   if (reply.status !== "completed") throw new Error(`The AI server stopped early: ${reply.incomplete_details?.reason ?? reply.status}`);
   const summary = JSON.parse(parts.filter((p) => p.type === "output_text").map((p) => p.text).join("")) as Summary;
   // The schema guarantees shape, not that a cited line exists.

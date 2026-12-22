@@ -18,7 +18,7 @@ function Account() {
   const { session, signOut, busy } = useApp();
   return (
     <>
-      <Row name={T("Signed in with", "サインイン方法")} hint={session.access ? T("Your administrator controls who can sign in.", "サインインできる人は管理者が決めます。") : T("Everyone who has the password can read, edit and delete every record.", "パスワードを知っている人は誰でも、すべての記録を閲覧・編集・削除できます。")}><span>{session.access ? "Cloudflare Access" : T("Shared password", "共有パスワード")}</span></Row>
+      <Row name={T("Sign-in method", "サインイン方法")} hint={session.access ? T("Your administrator controls who can sign in.", "サインインできる人は管理者が決めます。") : T("Everyone who has the password can read, edit and delete every record.", "パスワードを知っている人は誰でも、すべての記録を閲覧・編集・削除できます。")}><span>{session.access ? "Cloudflare Access" : T("Shared password", "共有パスワード")}</span></Row>
       <Row name={T("Profile picture", "プロフィール画像")} off><OffButton>{T("Upload", "アップロード")}</OffButton></Row>
       <Row name={T("User Name", "ユーザー名")} off hint={T("OpenMimi has no personal accounts yet.", "個人アカウントはまだありません。")}><OffButton>{T("Change", "変更")}</OffButton></Row>
       <Row name={T("Email", "メールアドレス")} off><OffButton>{T("Change email", "変更")}</OffButton></Row>
@@ -35,12 +35,12 @@ function Preferences() {
       <div className="panel"><label htmlFor={lang}><b>{T("Display language", "表示言語")}</b><small>{T("Change the display language of OpenMimi in this browser.", "このブラウザでの OpenMimi の表示言語を変更します。")}</small></label><Select<Prefs["lang"]> id={lang} value={prefs.lang} options={[["en", "English"], ["ja", "日本語"]]} onChange={(l) => setPref({ lang: l })} /></div>
       <Row name={T("Appearance", "外観")} hint={T("Saved in this browser.", "このブラウザに保存されます。")}><Select<Prefs["theme"]> id={theme} aria-label={T("Appearance", "外観")} value={prefs.theme} options={[["light", T("Light", "ライト")], ["dark", T("Dark", "ダーク")], ["device", T("Same as device", "端末の設定に合わせる")]]} onChange={(t) => setPref({ theme: t })} /></Row>
       <h2>{T("Transcription & minutes settings", "文字起こしと議事録の設定")}</h2>
-      <Row name={T("Transcription language", "文字起こし言語")} hint={T("Chosen first for new recordings and uploads. Saved in this browser.", "新しい録音とアップロードで最初に選ばれます。このブラウザに保存されます。")}><Select<Language> id={spoken} aria-label={T("Transcription language", "文字起こし言語")} value={prefs.spoken} options={languageChoices()} onChange={(l) => setPref({ spoken: l })} /></Row>
+      <Row name={T("Transcription language", "文字起こし言語")} hint={T("Default for new recordings and uploads. Saved in this browser.", "新しい録音とアップロードで最初に選ばれます。このブラウザに保存されます。")}><Select<Language> id={spoken} aria-label={T("Transcription language", "文字起こし言語")} value={prefs.spoken} options={languageChoices()} onChange={(l) => setPref({ spoken: l })} /></Row>
       <Row name={T("Real-time transcription", "リアルタイム文字起こし")} off hint={T("The transcript appears after the recording ends.", "文字起こしは録音の終了後に表示されます。")}><Toggle on={false} label={T("Real-time transcription", "リアルタイム文字起こし")} /></Row>
       <Row name={T("Minutes language", "議事録の言語")} off hint={T("Minutes follow the language of the meeting.", "議事録は会議の言語で作成されます。")}><OffButton>{T("Follow transcript", "文字起こしに合わせる")}</OffButton></Row>
       <h2>{T("Email Settings", "メール設定")}</h2>
       <Row name={T("Email language", "メールの言語")} off><OffButton>{T("Not set", "未設定")}</OffButton></Row>
-      <Row name={T("Time zone", "タイムゾーン")} hint={T("Taken from this device.", "この端末の設定を使います。")}><span>{Intl.DateTimeFormat().resolvedOptions().timeZone}</span></Row>
+      <Row name={T("Time zone", "タイムゾーン")} hint={T("Uses this device’s time zone.", "この端末の設定を使います。")}><span>{Intl.DateTimeFormat().resolvedOptions().timeZone}</span></Row>
     </>
   );
 }
@@ -54,7 +54,7 @@ function Workspace() {
       <Row name={T("Workspace name", "ワークスペース名")} off><OffButton>OpenMimi</OffButton></Row>
       <h2>{T("Usage", "利用状況")}</h2>
       <div className="panel usage-panel">{problem ? <p role="alert" className="problem">{problem}</p> : <dl>
-        <div><dt>{T("Transcribed", "文字起こし")}</dt><dd>{usage ? length(usage.seconds) : "--"}</dd></div><div><dt>{T("Records", "記録")}</dt><dd>{usage?.meetings ?? "--"}</dd></div><div><dt>{T("Recordings stored", "録音の使用容量")}</dt><dd>{usage ? size(usage.bytes) : "--"}</dd></div></dl>}</div>
+        <div><dt>{T("Transcribed", "文字起こし")}</dt><dd>{usage ? length(usage.seconds) : "--"}</dd></div><div><dt>{T("Records", "記録")}</dt><dd>{usage?.meetings ?? "--"}</dd></div><div><dt>{T("Storage used", "録音の使用容量")}</dt><dd>{usage ? size(usage.bytes) : "--"}</dd></div></dl>}</div>
     </>
   );
 }
@@ -65,8 +65,8 @@ function WorkspacePreferences() {
     <>
       <Row name={T("Speech-to-text engine", "音声認識エンジン")} hint={T("Recordings are sent to ElevenLabs to be transcribed.", "録音は文字起こしのため ElevenLabs に送信されます。")}><span>ElevenLabs Scribe v3</span></Row>
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}><Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} /></Row>
-      <Row name={T("Write minutes automatically", "議事録を自動で作成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Write minutes automatically", "議事録を自動で作成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
-      <Row name={T("Video recording for online meetings", "オンライン会議の録画")} off hint={T("Only the sound is recorded.", "録音されるのは音声のみです。")}><Toggle on={false} label={T("Video recording for online meetings", "オンライン会議の録画")} /></Row>
+      <Row name={T("Generate minutes automatically", "議事録を自動生成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Generate minutes automatically", "議事録を自動生成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
+      <Row name={T("Video recording for online meetings", "オンライン会議の録画")} off hint={T("Only audio is recorded.", "録音されるのは音声のみです。")}><Toggle on={false} label={T("Video recording for online meetings", "オンライン会議の録画")} /></Row>
       <Row name={T("Folder permissions", "フォルダの権限")} off hint={T("Everyone can create, change and delete folders.", "誰でもフォルダを作成・変更・削除できます。")}><Toggle on={false} label={T("Folder permissions", "フォルダの権限")} /></Row>
     </>
   );
@@ -98,7 +98,7 @@ export function Settings({ page }: { page: string }) {
         <Off className="nav-item push" label={T("Integrations & Apps", "連携とアプリ")}><Icon n="apps" /><span>{T("Integrations & Apps", "連携とアプリ")}</span></Off>
       </nav>
       <header><IconButton className="hamburger" icon="menu" label={T("Menu", "メニュー")} onClick={() => setOpen(true)} /><h1>{title}</h1><AccountBar /></header>
-      <main>{Body ? <Body key={page} /> : <Empty art="gear" title={T("This page does not exist", "ページが見つかりません")} action={<Link className="button" to="/settings">{T("Open Settings", "設定を開く")}</Link>} />}</main>
+      <main>{Body ? <Body key={page} /> : <Empty art="gear" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/settings">{T("Open Settings", "設定を開く")}</Link>} />}</main>
     </div>
   );
 }

@@ -79,7 +79,7 @@ export function MeetingPage({ id }: { id: string }) {
           {!m ? !problem && <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div> : <>
             <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>ElevenLabs Scribe v3</b></span>{settled && <button type="button" className="link" onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{hasText && !working && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}</div>
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
-            {m.status === "failed" && !hasText && <Empty art="wave" title={T("There is no transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
+            {m.status === "failed" && !hasText && <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
             {hasText && <Transcript m={m} speakers={speakers} current={current} audio={audio} locked={working} lang={lang} onSeek={seek} onEdit={edit} onRename={rename} />}
           </>}
         </section>
@@ -87,12 +87,12 @@ export function MeetingPage({ id }: { id: string }) {
           <div className="minutes-bar"><div className="segmented"><b>{T("Summary", "要約")}</b><Off label={T("Mind map", "マインドマップ")}>{T("MindMap", "マインドマップ")}</Off></div>
             <Off className="template" label={T("Template", "テンプレート")}>{T("Auto", "自動")}<Icon n="down" size={12} /></Off>
             {hasText && <IconButton icon="copy" label={T("Copy transcript and minutes", "文字起こしと議事録をコピー")} onClick={copy} />}
-            {session.summaries && m?.summary && m.status === "ready" && <IconButton icon="redo" label={T("Write minutes again", "議事録を作り直す")} onClick={() => void change(api.summarize(id))} />}</div>
+            {session.summaries && m?.summary && m.status === "ready" && <IconButton icon="redo" label={T("Regenerate minutes", "議事録を再生成")} onClick={() => void change(api.summarize(id))} />}</div>
           <div className="minutes-body">
-            {m?.status === "summarizing" && <p className="hint" role="status"><span className="spin" aria-hidden="true" />{T("Writing the minutes…", "議事録を作成しています…")}</p>}
+            {m?.status === "summarizing" && <p className="hint" role="status"><span className="spin" aria-hidden="true" />{T("Generating minutes…", "議事録を生成しています…")}</p>}
             {m?.summary ? <Minutes summary={m.summary} segments={m.segments} onSeek={seek} />
-              : m && m.status !== "summarizing" && (!session.summaries ? <p className="hint">{T("Add OPENAI_API_KEY on the server to get minutes with decisions and action items.", "サーバーに OPENAI_API_KEY を設定すると、決定事項とアクションアイテムつきの議事録を作成できます。")}</p>
-                : hasText && m.status === "ready" ? <button className="button primary" onClick={() => void change(api.summarize(id))}>{T("Write minutes", "議事録を作成")}</button>
+              : m && m.status !== "summarizing" && (!session.summaries ? <p className="hint">{T("Add OPENAI_API_KEY on the server to generate minutes with decisions and action items.", "サーバーに OPENAI_API_KEY を設定すると、決定事項とアクションアイテムつきの議事録を生成できます。")}</p>
+                : hasText && m.status === "ready" ? <button className="button primary" onClick={() => void change(api.summarize(id))}>{T("Generate minutes", "議事録を生成")}</button>
                 : <p className="hint">{T("The minutes appear here once the transcript is ready.", "文字起こしが完了すると、議事録がここに表示されます。")}</p>)}
           </div>
         </aside>

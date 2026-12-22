@@ -117,7 +117,7 @@ export function QuickFind() {
           {places.map((f) => <li key={f.id}><Link to={`/folders/${f.id}`} onClick={close}><FolderIcon /><span className="name">{f.name}</span></Link></li>)}
           {meetings.map((m) => <li key={m.id}><Link to={`/m/${m.id}`} onClick={close}><FileIcon type={m.contentType} /><span className="name">{m.name}{m.match && <span className="match">{around(m.match, found!.q)}</span>}</span><span className="meta">{when(m.createdAt)}</span></Link></li>)}
         </ul>
-        {query && found?.q === query && !places.length && !meetings.length && <p className="none">{T("Nothing matches that search.", "一致する記録がありません。")}</p>}
+        {query && found?.q === query && !places.length && !meetings.length && <p className="none">{T("No results found.", "一致する記録がありません。")}</p>}
       </div>
     </Dialog>
   );

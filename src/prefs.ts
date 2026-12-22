@@ -27,9 +27,9 @@ export const N = (n: number, one: string, many: string, ja: string) => (prefs.la
 
 const SPOKEN: Record<Language, [string, string]> = { "ja+en": ["Japanese + English", "日本語 + 英語"], ja: ["Japanese", "日本語"], en: ["English", "英語"], auto: ["Detect automatically", "自動で判定"] };
 export const spokenName = (l: Language) => T(...SPOKEN[l]);
-const STATES: Record<Exclude<Status, "ready">, [string, string]> = { uploading: ["Upload not finished", "アップロード未完了"], transcribing: ["Transcribing", "文字起こし中"], summarizing: ["Writing minutes", "議事録を作成中"], failed: ["Failed", "失敗"] };
+const STATES: Record<Exclude<Status, "ready">, [string, string]> = { uploading: ["Upload incomplete", "アップロード未完了"], transcribing: ["Transcribing", "文字起こし中"], summarizing: ["Generating minutes", "議事録を生成中"], failed: ["Failed", "失敗"] };
 export const stateName = (x: Status) => (x === "ready" ? "" : T(...STATES[x]));
-const FORMATS: Record<ExportFormat, [string, string]> = { md: ["Markdown with summary", "Markdown（議事録つき）"], txt: ["Plain text", "テキスト"], srt: ["Subtitles (SRT)", "字幕（SRT）"] };
+const FORMATS: Record<ExportFormat, [string, string]> = { md: ["Markdown with minutes", "Markdown（議事録つき）"], txt: ["Plain text", "テキスト"], srt: ["Subtitles (SRT)", "字幕（SRT）"] };
 export const formatName = (f: ExportFormat) => T(...FORMATS[f]);
 
 export function length(seconds: number | null): string {
@@ -45,8 +45,8 @@ const JA: Record<string, string> = {
   "That password is not right.": "パスワードが正しくありません。", "Too many attempts. Wait a minute and try again.": "試行回数が多すぎます。1分ほど待ってから、もう一度お試しください。",
   "Not found.": "見つかりませんでした。すでに削除された可能性があります。", "That folder no longer exists.": "そのフォルダはすでに削除されています。", "A folder cannot be moved into itself.": "フォルダをその中に移動することはできません。", "Folders can go 8 levels deep.": "フォルダは8階層まで作成できます。",
   "Choose an audio or video file.": "音声または動画のファイルを選んでください。", "The file is empty.": "ファイルが空です。", "Files can be at most 4 GB.": "ファイルは4 GBまでです。", "The upload is incomplete. Delete it and try again.": "アップロードが完了していません。削除してやり直してください。",
-  "This meeting is already being processed.": "この記録はすでに処理中です。", "This meeting does not exist.": "この記録は存在しません。", "Set OPENAI_API_KEY on the server to use summaries.": "議事録を作成するには、サーバーに OPENAI_API_KEY を設定してください。",
-  "The recording is no longer in storage.": "録音が保存先に見つかりません。", "The transcript is no longer in storage.": "文字起こしが保存先に見つかりません。", "No speech was found in this recording.": "この録音から音声を検出できませんでした。", "There is no transcript to summarize.": "議事録の元になる文字起こしがありません。",
+  "This meeting is already being processed.": "この記録はすでに処理中です。", "This meeting does not exist.": "この記録は存在しません。", "Set OPENAI_API_KEY on the server to generate minutes.": "議事録を生成するには、サーバーに OPENAI_API_KEY を設定してください。",
+  "The recording is no longer in storage.": "録音が保存先に見つかりません。", "The transcript is no longer in storage.": "文字起こしが保存先に見つかりません。", "No speech was found in this recording.": "この録音から音声を検出できませんでした。", "There is no transcript to generate minutes from.": "議事録の元になる文字起こしがありません。",
 };
 export const said = (text: string) => T(text, JA[text] ?? text);
 export const message = (e: unknown) => said(e instanceof Error ? e.message : String(e));
