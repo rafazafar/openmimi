@@ -2,12 +2,13 @@ import { type DragEvent, type ReactNode, useEffect, useMemo, useState } from "re
 import { type ExportFormat, exportMeeting, EXPORTS } from "../shared/transcript";
 import { type Folder, folderHeight, folderPath, MAX_FOLDER_DEPTH, type MeetingListItem, type Usage, type View } from "../shared/types";
 import { api, type Where } from "./api";
+import { TodaysEvents } from "./Calendar";
 import { inOrder, useWays } from "./New";
 import { Creator, needsAccounts, ShareDialog } from "./people";
 import { formatName, length, N, size, stateName, T, when, words } from "./prefs";
 import { ProjectInfo } from "./Project";
 import { useApp, useMeetings } from "./store";
-import { Checkbox, Dialog, Empty, FileIcon, go, Icon, IconButton, type IconName, later, Link, Menu, type MenuItem, Off, PlaceIcon, Select, SharedTag, Star, Tabs } from "./ui";
+import { Checkbox, Dialog, Empty, FileIcon, go, Icon, IconButton, type IconName, Link, Menu, type MenuItem, Off, PlaceIcon, Select, SharedTag, Star, Tabs } from "./ui";
 
 /* ---------- dialogs ---------- */
 export function Confirm({ title, action, plain, onYes, children }: { title: string; action: string; /** Nothing is lost by it. */ plain?: boolean; onYes: () => void; children: ReactNode }) {
@@ -281,7 +282,7 @@ export function Home() {
         <section className="usage"><h2>{T("Workspace usage", "ワークスペースの利用状況")}</h2>
           <dl><div><dt>{T("Transcribed", "文字起こし")}</dt><dd>{usage ? length(usage.seconds) : "--"}</dd></div><div><dt>{T("Records", "記録")}</dt><dd>{usage?.meetings ?? "--"}</dd></div><div><dt>{T("Storage used", "使用容量")}</dt><dd>{usage ? size(usage.bytes) : "--"}</dd></div></dl>
         </section>
-        <section className="events off" title={later()}><h2>{T("Today’s Events", "今日の予定")}</h2><Icon n="calendar" size={28} /><b>{T("Record calendar meetings", "カレンダーの会議を録音")}</b><p>{T("Connecting a calendar is not available yet.", "カレンダー連携はまだ使えません。")}</p></section>
+        <TodaysEvents />
       </aside>
     </div>
   );

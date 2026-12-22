@@ -5,7 +5,7 @@ import { message, T } from "./prefs";
 import { discard, handOver, record, type Recorder, type Saved, type Source, unsaved } from "./recorder";
 import { go } from "./ui";
 
-export type Place = { language: Language; folder: string | null };
+export type Place = { language: Language; folder: string | null; event?: Saved["event"] };
 type Transfer = { name: string; fraction: number };
 type Toast = { text: string; problem: boolean; /** Something to do about it, such as undoing it. */ act?: { label: string; run: () => void } };
 type Store = {
@@ -80,11 +80,11 @@ export function Provider({ session, signOut, refresh, children }: { session: Ses
     return () => removeEventListener("beforeunload", warn);
   }, [busy]);
 
-  const send = async (file: File, { language, folder }: Place) => {
+  const send = async (file: File, { language, folder, event }: Place) => {
     const from = location.pathname;
     setTransfer({ name: file.name, fraction: 0 });
     try {
-      const id = await upload(file, file.name, language, folder, (fraction) => setTransfer({ name: file.name, fraction }));
+      const id = await upload(file, file.name, language, folder, (fraction) => setTransfer({ name: file.name, fraction }), undefined, event);
       // Opens the new meeting, unless the person has moved on to something else meanwhile.
       if (location.pathname === from && !from.startsWith("/m/")) go(`/m/${id}`); else say(T(`${file.name} is uploaded and being transcribed.`, `${file.name} をアップロードしました。文字起こし中です。`));
       return true;
@@ -92,7 +92,7 @@ export function Provider({ session, signOut, refresh, children }: { session: Ses
     finally { setTransfer(null); changed(); }
   };
   const sendSaved = async (saved: Saved) => {
-    await handOver(saved, (file) => send(file, { language: saved.language ?? "ja+en", folder: saved.folder ?? null })).catch((e) => say(message(e), true));
+    await handOver(saved, (file) => send(file, { language: saved.language ?? "ja+en", folder: saved.folder ?? null, event: saved.event })).catch((e) => say(message(e), true));
     findRescued();
   };
   const start = async (source: Source) => {

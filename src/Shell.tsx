@@ -63,11 +63,11 @@ export function Sidebar({ folded, onFold }: { folded?: boolean; onFold?: () => v
       <Item to="/" icon="home" on={path === "/"}>{T("Home", "ホーム")}</Item>
       <Projects folded={folded} />
       <Item to="/ask" icon="spark" on={path.startsWith("/ask")}>{T("Ask AI", "AIに質問")}</Item>
-      <Item icon="calendar">{T("Upcoming events", "今後の予定")}</Item>
+      <Item to="/events" icon="calendar" on={path === "/events"}>{T("Upcoming events", "今後の予定")}</Item>
       <hr />
       <Starred folded={folded} />
       <span className="push" />
-      <Item icon="apps">{T("Integrations & Apps", "連携とアプリ")}</Item>
+      <Item to="/integrations" icon="apps" on={path === "/integrations"}>{T("Integrations & Apps", "連携とアプリ")}</Item>
       <Item to="/settings" icon="gear">{T("Settings", "設定")}</Item>
       {onFold && <button type="button" className="nav-item fold" onClick={onFold} title={folded ? T("Expand", "開く") : T("Collapse", "折りたたむ")}><Icon n={folded ? "unfold" : "fold"} /><span>{T("Collapse", "折りたたむ")}</span></button>}
     </nav>
