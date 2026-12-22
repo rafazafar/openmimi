@@ -1,0 +1,4 @@
+{
+  "name": { "message": "OpenMimi" },
+  "description": { "message": "ブラウザのタブで開いている会議をマイクの音声と一緒に録音し、自分の OpenMimi に送って文字起こしします。" }
+}
