@@ -80,7 +80,7 @@ function Platform() {
     : area === "ask" ? <Shell><AskPage id={rest === "project" ? null : rest || null} project={rest === "project" ? more : null} /></Shell>
     : area === "settings" ? <Settings page={rest} />
     : area === "recording" ? <Shell><RecordingPage recorder={recorder!} /></Shell>
-    : where ? <Shell><Records key={path} where={where} about={more === "about" && folders!.some((f) => f.id === rest && f.root)} /></Shell>
+    : where ? <Shell><Records key={path} where={where} about={more === "about" && (folders?.some((f) => f.id === rest && f.root) ?? false)} /></Shell>
     : area === "folders" && !folders ? <Shell><div className="card" /></Shell>
     : <Shell><div className="card"><Empty art="folder" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/records">{T("Go to All Records", "すべての記録へ")}</Link>}>{T("It may have been deleted, or you may not have access.", "削除されたか、アクセス権がない可能性があります。")}</Empty></div></Shell>;
   return (
