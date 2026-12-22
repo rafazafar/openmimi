@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenMimi｜日本語と英語が混ざる会議の文字起こしと議事録作成（オープンソース）</title>
+<meta name="description" content="OpenMimi は、会議の録音から文字起こしと議事録を作るオープンソースのツールです。日本語と英語が混ざる会議に対応。録音と文字起こしは自社の Cloudflare アカウントに保存されます。Notta の代わりに使えます。">
+<link rel="canonical" href="https://openmimi.zafar.dev/ja">
+<link rel="alternate" hreflang="en" href="https://openmimi.zafar.dev/">
+<link rel="alternate" hreflang="ja" href="https://openmimi.zafar.dev/ja">
+<link rel="alternate" hreflang="x-default" href="https://openmimi.zafar.dev/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://openmimi.zafar.dev/ja">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:site_name" content="OpenMimi">
+<meta property="og:title" content="日本語と英語が混ざる会議を、議事録に。">
+<meta property="og:description" content="会議の録音から文字起こしと議事録を作る、オープンソースのツールです。録音は自社の Cloudflare アカウントに保存されます。">
+<meta property="og:image" content="https://openmimi.zafar.dev/img/ja/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "OpenMimi", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "inLanguage": ["ja", "en"], "description": "OpenMimi は、会議の録音から文字起こしと議事録を作るオープンソースのツールです。日本語と英語が混ざる会議に対応。録音と文字起こしは自社の Cloudflare アカウントに保存されます。Notta の代わりに使えます。", "license": "https://github.com/rafazafar/openmimi/blob/main/LICENSE", "url": "https://openmimi.zafar.dev/ja", "sameAs": "https://github.com/rafazafar/openmimi", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<link rel="stylesheet" href="/style.css">
+<script src="/site.js" defer></script>
+</head>
+<body>
+<header class="wrap top">
+  <a class="logo" href="/ja"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" aria-hidden="true"><path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6"/></svg>openmimi</a>
+  <a href="https://github.com/rafazafar/openmimi">GitHub</a><a href="/" hreflang="en" lang="en">English</a>
+</header>
+<main>
+  <section class="hero wrap">
+    <h1>日本語と英語が混ざる会議を、議事録に。</h1>
+    <p class="lead">OpenMimi は、会議の録音から文字起こしと議事録を作るオープンソースのツールです。録音も文字起こしも、自社の Cloudflare アカウントに保存されます。</p>
+    <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">導入手順を見る（英語）</a><a class="plain" href="#proof">議事録の例を試す</a></div>
+    <figure><div class="shot"><img src="/img/ja/meeting.webp" width="2040" height="1290" alt="OpenMimi の会議画面。左に日本語と英語が混ざった文字起こし、右に議事録があり、議事録の各項目に発言時刻へのリンクが付いている。" fetchpriority="high"></div><figcaption>実際の画面です。会議はサンプルです。</figcaption></figure>
+  </section>
+
+  <section class="wrap">
+    <h2>途中で言語が変わっても、話したとおりに書き起こします。</h2>
+    <p class="lead">会議の前に言語を切り替える必要はありません。下は、サンプル会議の文字起こしをそのまま載せたものです。</p>
+    <ol class="talk"><li lang="en"><b>Emma　0:35</b>Sorry, can I jump in here? Did we send a status update to the customers?</li><li><b>田中　0:40</b>はい、エマさん。ステータスページは更新しましたが、個別のEメールはまだ送っていません。</li><li lang="en"><b>Emma　0:48</b>Okay, I think we should send a short apology by tomorrow morning.</li></ol>
+  </section>
+
+  <section class="wrap" id="proof">
+    <h2>議事録の一行ごとに、元の発言を確かめられます。</h2>
+    <p class="lead">決定事項やタスクには、発言時刻へのリンクが付きます。項目を選ぶと、元の発言が表示されます。</p>
+    <div class="proof">
+      <div><h3>議事録</h3>
+        <button class="cite" type="button" data-to="10" aria-pressed="true">佐藤: ステージングでのロードテストをCIパイプラインに組み込み、自動でチェックできるようにする（来週の水曜日まで）<span>1:12</span></button>
+        <button class="cite" type="button" data-to="14" aria-pressed="false">コンバージョンレートを三月末までに15%にすることを目標とした。<span>1:43</span></button>
+        <button class="cite" type="button" data-to="18" aria-pressed="false">ダークモードをバックログに移し、オンボーディング改善に集中することを決めた。<span>2:06</span></button>
+        <button class="cite" type="button" data-to="22" aria-pressed="false">田中: 木曜日の午後二時に面接を設定し、カレンダーのインバイトを送る<span>2:33</span></button></div>
+      <div><h3>文字起こし</h3><ol class="lines" tabindex="0" aria-label="文字起こし" aria-live="polite">
+        <li id="line-8"><b>佐藤<i>1:00</i></b>再発防止として、ステージングで必ずロードテストを実行するルールにしたいです。</li>
+        <li id="line-9"><b>田中<i>1:06</i></b>いいですね。それはCIパイプラインに入れて、自動でチェックできるようにしましょう。</li>
+        <li id="line-10"><b>佐藤<i>1:12</i></b>分かりました。来週の水曜日までに対応します。</li>
+        <li id="line-11"><b>田中<i>1:17</i></b>次にロードマップです。Q1の一番のプライオリティは、モバイルアプリのオンボーディング改善です。ユーザーインタビューの結果を見ると、最初の設定が複雑だというフィードバックが多かったです。</li>
+        <li id="line-12"><b>田中<i>1:32</i></b>特に招待の手順が分かりにくいという意見が目立ちました。</li>
+        <li id="line-13" lang="en"><b>Emma<i>1:37</i></b>The conversion rate dropped from twelve percent to nine percent last month, so this is urgent.</li>
+        <li id="line-14"><b>田中<i>1:43</i></b>そうですね。コンバージョンレートを三月末までに十五パーセントに戻すことを目標にしましょう。</li>
+        <li id="line-15"><b>佐藤<i>1:50</i></b>エンジニアが一人足りないので、スコープを少し減らす必要があると思います。</li>
+        <li id="line-16"><b>田中<i>1:56</i></b>では、ダークモードは後回しにして、オンボーディングに集中しませんか？</li>
+        <li id="line-17" lang="en"><b>Emma<i>2:02</i></b>That works for me. Let's move dark mode to the backlog.</li>
+        <li id="line-18"><b>田中<i>2:06</i></b>では、その方針で決定します。最後に採用についてです。バックエンドエンジニアの候補者が二人いて、来週ファイナルインタビューを行います。</li>
+        <li id="line-19"><b>佐藤<i>2:18</i></b>一人目の方は経験が豊富で、技術面接の評価も高かったです。</li>
+        <li id="line-20"><b>田中<i>2:24</i></b>二人目はスタートアップの経験があって、カルチャーにも合いそうです。</li>
+        <li id="line-21" lang="en"><b>Emma<i>2:29</i></b>I can join the interview on Thursday, but not on Friday.</li>
+        <li id="line-22"><b>田中<i>2:33</i></b>では、木曜日の午後二時にスケジュールを入れます。カレンダーのインバイトを送りますね。本日の会議は以上です。お疲れ様でした。</li>
+      </ol></div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2>会議室でも、オンラインでも、録画済みの動画でも。</h2>
+    <dl class="inputs">
+      <div><dt>マイクで録音</dt><dd>会議室の会話をブラウザで録音します。録音中に文字起こしを読むこともできます。</dd></div>
+      <div><dt>オンライン会議の音声</dt><dd>会議を開いているブラウザのタブの音声とマイクを、まとめて録音します。</dd></div>
+      <div><dt>画面とカメラの録画</dt><dd>画面だけ、カメラだけ、または両方を録画します。両方の録画には Chrome か Edge が必要です。</dd></div>
+      <div><dt>ファイルのアップロード</dt><dd>4 GB までの音声ファイルや動画ファイルに対応しています。</dd></div>
+      <div><dt>YouTube と TikTok</dt><dd>動画のリンクを貼り付けると、文字起こしを始めます。</dd></div>
+      <div><dt>共有リンク</dt><dd>Dropbox や Google ドライブなど、サインインなしで開けるファイルに対応しています。</dd></div>
+    </dl>
+  </section>
+
+  <section class="wrap side">
+    <div><h2>読み返す代わりに、質問する。</h2><p class="lead">一つの会議についても、すべての会議についても質問できます。答えには、根拠になった発言へのリンクが付きます。</p></div>
+    <figure><div class="shot"><img src="/img/ja/ask.webp" width="1012" height="640" loading="lazy" alt="「ダークモードはどうなりましたか？」という質問に、AIが発言時刻へのリンク付きで答えている画面。"></div></figure>
+  </section>
+
+  <section class="wrap">
+    <h2>会議が増えても、整理は自動で。</h2>
+    <p class="lead">「お客様」という言葉が出た会議を専用のフォルダに移し、英語に翻訳する。そうしたルールを一度作れば、次の会議から自動で実行されます。</p>
+    <figure class="rules"><div class="shot"><img src="/img/ja/rules.webp" width="1720" height="587" loading="lazy" alt="自動化ルールの一覧。文字起こしの完了時に、議事録の生成、フォルダへの移動、翻訳を行うルールが有効になっている。"></div></figure>
+  </section>
+
+  <div class="keep"><div class="wrap">
+    <h2>どのデータがどこへ行くか、はっきりしています。</h2>
+    <p class="lead">録音と文字起こしの保存先は、自社の Cloudflare アカウントです。処理のために外部へ送るのは、次のものだけです。</p>
+    <table class="flow"><thead><tr><th>送るもの</th><th>送り先</th><th>送るとき</th></tr></thead><tbody>
+      <tr><td>音声と、用語集の言葉</td><td>ElevenLabs</td><td>文字起こしをするとき（録音中のリアルタイム表示を含む）</td></tr>
+      <tr><td>YouTube や TikTok のリンク</td><td>ElevenLabs（動画も ElevenLabs が取得します）</td><td>リンクを貼り付けたとき</td></tr>
+      <tr><td>文字起こしのテキスト</td><td>OpenAI、または自社で指定した AI サーバー</td><td>議事録、質問、翻訳などの AI 機能を有効にしたとき</td></tr>
+    </tbody></table>
+  </div></div>
+
+  <section class="wrap side phone">
+    <div><h2>外出先でも、同じ会議を。</h2><p class="lead">アプリストアは必要ありません。スマートフォンやパソコンのブラウザから、アプリとして追加できます。</p>
+      <ul class="small"><li>画面は日本語と英語に対応</li><li>18言語への翻訳</li><li>Markdown、テキスト、字幕（SRT）で書き出し</li><li>会議ごとに、非公開か共有かを選択（Cloudflare Access の設定が必要）</li></ul></div>
+    <figure><div class="shot"><img src="/img/ja/phone.webp" width="780" height="1600" loading="lazy" alt="スマートフォンで議事録を開いた画面。"></div></figure>
+  </section>
+
+  <section class="wrap">
+    <h2>導入に必要なもの</h2>
+    <p class="lead">OpenMimi 自体は無料です。利用料は、各サービスに直接支払います。</p>
+    <ol class="steps">
+      <li><h3>Cloudflare アカウント</h3><p>Workers の有料プランが必要です。録音、文字起こし、アプリをここに置きます。</p></li>
+      <li><h3>ElevenLabs の API キー</h3><p>文字起こしに使います。</p></li>
+      <li><h3>OpenAI の API キー（任意）</h3><p>議事録、AI への質問、翻訳に使います。OpenAI の Responses API に対応した別のサーバーも指定できます。</p></li>
+    </ol>
+    <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">導入手順を見る（英語）</a></div>
+  </section>
+
+  <section class="wrap end">
+    <h2>よくある質問</h2>
+    <div class="faq">
+      <details><summary>Notta との違いは何ですか？</summary><p>OpenMimi は自社の環境で動かすオープンソースのツールで、OpenMimi としての料金プランや利用時間の上限はありません。一方、会議に自動で参加するボット、カレンダー連携、外部サービスとの連携にはまだ対応していません。OpenMimi は Notta とは関係のない、独立したプロジェクトです。</p></details>
+      <details><summary>Zoom や Google Meet の会議も録音できますか？</summary><p>ブラウザのタブで開いた会議なら録音できます。ボットが会議に参加する方式ではないため、録音する人のブラウザを開いたままにしておく必要があります。録音する前に、参加者の同意を得てください。</p></details>
+      <details><summary>話者は自動で分かれますか？</summary><p>はい。ただし、声が似ている場合などは間違えることがあります。話者の名前も、各行の話者も、あとから直せます。</p></details>
+      <details><summary>専門用語や社名は正しく書き起こせますか？</summary><p>用語集に登録した言葉は、文字起こしのときに優先して認識されます。間違いが残った場合は、検索と置換でまとめて直せます。</p></details>
+      <details><summary>商用利用はできますか？</summary><p>はい。MIT ライセンスで公開しているため、社内での利用も改変も自由です。</p></details>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap"><p>OpenMimi の「ミミ」は、日本語の「耳」です。</p><p><a href="https://github.com/rafazafar/openmimi">GitHub</a>　<a href="https://github.com/rafazafar/openmimi/blob/main/LICENSE">MIT ライセンス</a>　Notta は各権利者の商標です。</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenMimi: open-source transcription and minutes for Japanese and English meetings</title>
+<meta name="description" content="OpenMimi is an open-source, self-hosted alternative to Notta. It turns meetings that mix Japanese and English into transcripts and minutes, stored in your own Cloudflare account.">
+<link rel="canonical" href="https://openmimi.zafar.dev/">
+<link rel="alternate" hreflang="en" href="https://openmimi.zafar.dev/">
+<link rel="alternate" hreflang="ja" href="https://openmimi.zafar.dev/ja">
+<link rel="alternate" hreflang="x-default" href="https://openmimi.zafar.dev/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://openmimi.zafar.dev/">
+<meta property="og:locale" content="en_US">
+<meta property="og:site_name" content="OpenMimi">
+<meta property="og:title" content="Minutes for meetings that mix Japanese and English">
+<meta property="og:description" content="An open-source tool that turns recordings into transcripts and minutes, stored in your own Cloudflare account.">
+<meta property="og:image" content="https://openmimi.zafar.dev/img/en/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "OpenMimi", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "inLanguage": ["ja", "en"], "description": "OpenMimi is an open-source, self-hosted alternative to Notta. It turns meetings that mix Japanese and English into transcripts and minutes, stored in your own Cloudflare account.", "license": "https://github.com/rafazafar/openmimi/blob/main/LICENSE", "url": "https://openmimi.zafar.dev/", "sameAs": "https://github.com/rafazafar/openmimi", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<link rel="stylesheet" href="/style.css">
+<script src="/site.js" defer></script>
+</head>
+<body>
+<header class="wrap top">
+  <a class="logo" href="/"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" aria-hidden="true"><path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6"/></svg>openmimi</a>
+  <a href="https://github.com/rafazafar/openmimi">GitHub</a><a href="/ja" hreflang="ja" lang="ja">日本語</a>
+</header>
+<main>
+  <section class="hero wrap">
+    <h1>Minutes for meetings that mix Japanese and English.</h1>
+    <p class="lead">OpenMimi is an open-source tool that turns meeting recordings into transcripts and minutes. Recordings and transcripts are stored in your own Cloudflare account.</p>
+    <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">Set it up</a><a class="plain" href="#proof">Try sample minutes</a></div>
+    <figure><div class="shot"><img src="/img/en/meeting.webp" width="2040" height="1290" alt="A meeting in OpenMimi. The transcript on the left mixes Japanese and English. The English minutes on the right link each point to the time it was said." fetchpriority="high"></div><figcaption>The real app, with a sample meeting.</figcaption></figure>
+  </section>
+
+  <section class="wrap">
+    <h2>People switch languages. The transcript keeps up.</h2>
+    <p class="lead">Each person is written down in the language they spoke, with no setting to change mid-meeting. These lines come from the sample meeting’s transcript.</p>
+    <ol class="talk"><li><b>Emma　0:35</b>Sorry, can I jump in here? Did we send a status update to the customers?</li><li lang="ja"><b>Tanaka　0:40</b>はい、エマさん。ステータスページは更新しましたが、個別のEメールはまだ送っていません。</li><li><b>Emma　0:48</b>Okay, I think we should send a short apology by tomorrow morning.</li></ol>
+  </section>
+
+  <section class="wrap" id="proof">
+    <h2>Check any point against what was said.</h2>
+    <p class="lead">Decisions and tasks link to the moment they came from, even when the minutes are in English and the discussion was in Japanese. Choose a point to see its source.</p>
+    <div class="proof">
+      <div><h3>Minutes</h3>
+        <button class="cite" type="button" data-to="10" aria-pressed="true">Sato: Add automated staging load tests to the CI pipeline (by next Wednesday)<span>1:12</span></button>
+        <button class="cite" type="button" data-to="14" aria-pressed="false">The conversion rate target is 15% by the end of March.<span>1:43</span></button>
+        <button class="cite" type="button" data-to="18" aria-pressed="false">With the team short one engineer, dark mode was moved to the backlog so the team could focus on onboarding.<span>2:06</span></button>
+        <button class="cite" type="button" data-to="22" aria-pressed="false">Tanaka: Send the calendar invite for the final interview on Thursday at 2 p.m.<span>2:33</span></button></div>
+      <div><h3>Transcript</h3><ol class="lines" tabindex="0" aria-label="Transcript" aria-live="polite">
+        <li id="line-8" lang="ja"><b>Sato<i>1:00</i></b>再発防止として、ステージングで必ずロードテストを実行するルールにしたいです。</li>
+        <li id="line-9" lang="ja"><b>Tanaka<i>1:06</i></b>いいですね。それはCIパイプラインに入れて、自動でチェックできるようにしましょう。</li>
+        <li id="line-10" lang="ja"><b>Sato<i>1:12</i></b>分かりました。来週の水曜日までに対応します。</li>
+        <li id="line-11" lang="ja"><b>Tanaka<i>1:17</i></b>次にロードマップです。Q1の一番のプライオリティは、モバイルアプリのオンボーディング改善です。ユーザーインタビューの結果を見ると、最初の設定が複雑だというフィードバックが多かったです。</li>
+        <li id="line-12" lang="ja"><b>Tanaka<i>1:32</i></b>特に招待の手順が分かりにくいという意見が目立ちました。</li>
+        <li id="line-13"><b>Emma<i>1:37</i></b>The conversion rate dropped from twelve percent to nine percent last month, so this is urgent.</li>
+        <li id="line-14" lang="ja"><b>Tanaka<i>1:43</i></b>そうですね。コンバージョンレートを三月末までに十五パーセントに戻すことを目標にしましょう。</li>
+        <li id="line-15" lang="ja"><b>Sato<i>1:50</i></b>エンジニアが一人足りないので、スコープを少し減らす必要があると思います。</li>
+        <li id="line-16" lang="ja"><b>Tanaka<i>1:56</i></b>では、ダークモードは後回しにして、オンボーディングに集中しませんか？</li>
+        <li id="line-17"><b>Emma<i>2:02</i></b>That works for me. Let's move dark mode to the backlog.</li>
+        <li id="line-18" lang="ja"><b>Tanaka<i>2:06</i></b>では、その方針で決定します。最後に採用についてです。バックエンドエンジニアの候補者が二人いて、来週ファイナルインタビューを行います。</li>
+        <li id="line-19" lang="ja"><b>Sato<i>2:18</i></b>一人目の方は経験が豊富で、技術面接の評価も高かったです。</li>
+        <li id="line-20" lang="ja"><b>Tanaka<i>2:24</i></b>二人目はスタートアップの経験があって、カルチャーにも合いそうです。</li>
+        <li id="line-21"><b>Emma<i>2:29</i></b>I can join the interview on Thursday, but not on Friday.</li>
+        <li id="line-22" lang="ja"><b>Tanaka<i>2:33</i></b>では、木曜日の午後二時にスケジュールを入れます。カレンダーのインバイトを送りますね。本日の会議は以上です。お疲れ様でした。</li>
+      </ol></div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2>In the room, online, or already recorded.</h2>
+    <dl class="inputs">
+      <div><dt>Microphone</dt><dd>Record a conversation in your browser, and read the transcript as people speak.</dd></div>
+      <div><dt>Online meetings</dt><dd>Record the sound of the browser tab your meeting is in, together with your microphone.</dd></div>
+      <div><dt>Screen and camera</dt><dd>Record your screen, your camera, or both. Recording both needs Chrome or Edge.</dd></div>
+      <div><dt>Files</dt><dd>Upload audio or video files of up to 4 GB.</dd></div>
+      <div><dt>YouTube and TikTok</dt><dd>Paste a link to a video to transcribe it.</dd></div>
+      <div><dt>Shared links</dt><dd>Use files from places like Dropbox and Google Drive, if they open without signing in.</dd></div>
+    </dl>
+  </section>
+
+  <section class="wrap side">
+    <div><h2>Ask, instead of reading it all again.</h2><p class="lead">Ask about one meeting or all of them. Answers link to the parts of the conversation they are based on.</p></div>
+    <figure><div class="shot"><img src="/img/en/ask.webp" width="1012" height="640" loading="lazy" alt="Someone asks “What happened to dark mode?” and the AI answers with links to the times it was discussed."></div></figure>
+  </section>
+
+  <section class="wrap">
+    <h2>Let it do the filing.</h2>
+    <p class="lead">When a meeting mentions “customer”, move it to the right folder and translate it into English. Set up a rule like this once, and it runs on every new meeting.</p>
+    <figure class="rules"><div class="shot"><img src="/img/en/rules.webp" width="1720" height="587" loading="lazy" alt="A list of automation rules that generate minutes, move records to folders and translate them when a transcript is ready."></div></figure>
+  </section>
+
+  <div class="keep"><div class="wrap">
+    <h2>Know where your data goes.</h2>
+    <p class="lead">Recordings and transcripts are stored in your own Cloudflare account. Only the following is sent elsewhere for processing.</p>
+    <table class="flow"><thead><tr><th>What is sent</th><th>Where</th><th>When</th></tr></thead><tbody>
+      <tr><td>Audio and your vocabulary list</td><td>ElevenLabs</td><td>When a recording is transcribed, including live while you record</td></tr>
+      <tr><td>YouTube and TikTok links</td><td>ElevenLabs, which also fetches the video</td><td>When you paste a link</td></tr>
+      <tr><td>Transcript text</td><td>OpenAI, or an AI server you choose</td><td>When you turn on AI features such as minutes, questions and translation</td></tr>
+    </tbody></table>
+  </div></div>
+
+  <section class="wrap side phone">
+    <div><h2>Take your meetings with you.</h2><p class="lead">There is no app store to go through. Add OpenMimi to your phone or computer from the browser.</p>
+      <ul class="small"><li>Interface in English and Japanese</li><li>Translation into 18 languages</li><li>Export as Markdown, plain text or subtitles (SRT)</li><li>Private or shared, for each meeting (needs Cloudflare Access)</li></ul></div>
+    <figure><div class="shot"><img src="/img/en/phone.webp" width="780" height="1600" loading="lazy" alt="Meeting minutes open on a phone."></div></figure>
+  </section>
+
+  <section class="wrap">
+    <h2>What you need</h2>
+    <p class="lead">OpenMimi itself is free. You pay each service directly for what you use.</p>
+    <ol class="steps">
+      <li><h3>A Cloudflare account</h3><p>It needs the Workers Paid plan. The app, recordings and transcripts live here.</p></li>
+      <li><h3>An ElevenLabs API key</h3><p>Used for transcription.</p></li>
+      <li><h3>An OpenAI API key (optional)</h3><p>Used for minutes, questions and translation. You can also use another server that supports the OpenAI Responses API.</p></li>
+    </ol>
+    <div class="actions"><a class="button" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">Read the setup steps</a></div>
+  </section>
+
+  <section class="wrap end">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details><summary>How is it different from Notta?</summary><p>OpenMimi is open source and runs in your own account, so it has no plans or minute limits of its own. It does not yet have a bot that joins meetings, calendar sync, or integrations with other services. OpenMimi is an independent project and is not connected with Notta.</p></details>
+      <details><summary>Can it record Zoom and Google Meet?</summary><p>Yes, if the meeting is open in a browser tab. No bot joins the meeting, so the person recording needs to keep their browser open. Ask everyone for permission before you record.</p></details>
+      <details><summary>Does it tell speakers apart?</summary><p>Yes, but it can make mistakes, for example when voices are similar. You can rename speakers and correct who said each line afterwards.</p></details>
+      <details><summary>Will it get names and technical terms right?</summary><p>Words you add to the vocabulary list are favoured during transcription. You can fix anything it still gets wrong with find and replace.</p></details>
+      <details><summary>Can my company use it?</summary><p>Yes. It has an MIT licence, so you can use it at work and change it as you like.</p></details>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap"><p><i lang="ja" style="font-style:normal">耳</i> (mimi) is Japanese for “ear”.</p><p><a href="https://github.com/rafazafar/openmimi">GitHub</a>　<a href="https://github.com/rafazafar/openmimi/blob/main/LICENSE">MIT licence</a>　Notta is a trademark of its owner.</p></div></footer>
+</body>
+</html>

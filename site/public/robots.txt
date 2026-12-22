@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://openmimi.zafar.dev/sitemap.xml
