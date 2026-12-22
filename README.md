@@ -1,49 +1,94 @@
+<div align="center">
+
+<img src="public/icon.svg" width="72" height="72" alt="">
+
 # OpenMimi
 
-Self-hosted meeting transcription for Japanese and English. An open-source alternative to Notta that runs in your own Cloudflare account.
+**Meeting transcription for teams that speak Japanese and English,<br>often in the same sentence.**
 
-- Record the microphone, a browser tab, your screen or your camera, with or without video. Upload a file up to 4 GB, or paste a link to a file, a YouTube video or a TikTok video.
-- Get a transcript with speakers and times. Optionally, read along while you record.
-- Correct lines, find and replace, merge lines, and translate the transcript into any of 18 languages.
-- Get minutes with decisions and action items, each linked to the moment it was said. Pick a template or write your own, edit the result, or view it as a mind map.
-- Ask AI about one meeting or all of them. Answers link to where it was said.
-- Add bookmarks, highlights, comments and attachments.
-- Teach the speech recognition your names and terms.
-- Keep recordings in folders, star them, and share them with colleagues or keep them private. Deleted recordings go to the trash first.
-- Sort, translate and prepare recordings with rules, when they are transcribed or moved into a folder, and clear out old ones automatically if you want to.
-- Search every title and transcript with ⌘K. Export Markdown, plain text or subtitles.
-- Use it in English or Japanese, in light or dark, and install it on a phone or computer from the browser.
+Open source, and hosted in your own Cloudflare account. An alternative to Notta.
 
-Greyed-out items in the app are planned and do nothing yet. [The roadmap](https://github.com/rafazafar/openmimi/issues/1) lists them.
+[Features](#features) &nbsp;·&nbsp; [Deploy](#deploy-to-cloudflare) &nbsp;·&nbsp; [Privacy](#what-leaves-your-account) &nbsp;·&nbsp; [Roadmap](https://github.com/rafazafar/openmimi/issues/1) &nbsp;·&nbsp; [MIT License](LICENSE)
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/meeting-dark.png">
+  <img src="docs/meeting-light.png" alt="A meeting in OpenMimi. The transcript, in mixed Japanese and English, is on the left. The minutes are on the right, and each decision and action item has a link to the moment it was said.">
+</picture>
+
+<br>
+
+<sub>耳 <i>mimi</i> is Japanese for “ear”. The meeting shown is sample data.</sub>
+
+</div>
+
+<br>
+
+## Features
+
+**Record or import.** Record the microphone, a browser tab, your screen or your camera, with or without video. Upload a file up to 4 GB, or paste a link to a file, a YouTube video or a TikTok video.
+
+**Read the transcript.** Every line has a speaker and a time. You can also read along while you record. Correct lines, find and replace, merge lines, and translate the transcript into any of 18 languages. Teach the speech recognition your names and terms.
+
+**Get the minutes.** Decisions and action items link to the moment they were said. Pick a template or write your own, edit the result, or view it as a mind map.
+
+**Ask AI.** Ask about one meeting or all of them. Answers link to where it was said.
+
+**Mark what matters.** Add bookmarks, highlights, comments and attachments.
+
+**Keep it organized.** Use folders and stars, and search every title and transcript with <kbd>⌘</kbd> <kbd>K</kbd>. Deleted recordings go to the trash first. Rules can sort, translate and prepare recordings, or clear out old ones.
+
+**Share it.** With [Cloudflare Access](#who-can-sign-in), each recording can be private or shared with colleagues. Export Markdown, plain text or subtitles.
+
+**Use it anywhere.** The app is in English and Japanese, has light and dark modes, and installs on a phone or computer from the browser.
+
+> [!NOTE]
+> Greyed-out items in the app are planned and do nothing yet. The [roadmap](https://github.com/rafazafar/openmimi/issues/1) lists them.
 
 ## Deploy to Cloudflare
 
-You need Node 22 or later, a Cloudflare account on the Workers Paid plan, and an [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys). An OpenAI API key, or a key for another server that supports OpenAI's Responses API, is optional. Minutes, Ask AI, insights and translation need it.
+You need:
 
-The free Workers plan allows 10 ms of processing per step, which long transcripts are likely to exceed.
+- Node 22 or later.
+- A Cloudflare account on the Workers Paid plan. The free plan allows 10 ms of processing per step, which long transcripts are likely to exceed.
+- An [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys), for transcription.
+- Optional: an OpenAI API key, or a key for [another server](#settings) that supports OpenAI's Responses API. Minutes, Ask AI, insights and translation need it.
+
+**1. Deploy.** The first deploy creates the database and the storage bucket.
 
 ```bash
+git clone https://github.com/rafazafar/openmimi.git
+cd openmimi
 npm install
 npx wrangler login
 npm run deploy
-npx wrangler secret put APP_PASSWORD          # or use Cloudflare Access, see below
-npx wrangler secret put ELEVENLABS_API_KEY
-npx wrangler secret put OPENAI_API_KEY
 ```
 
-The first deploy creates the database and storage bucket.
+**2. Add your keys.** Each command asks for the value.
+
+```bash
+npx wrangler secret put APP_PASSWORD          # or use Cloudflare Access, see below
+npx wrangler secret put ELEVENLABS_API_KEY
+npx wrangler secret put OPENAI_API_KEY        # optional
+```
+
+**3. Open the address** that `npm run deploy` printed, and sign in.
 
 ## Who can sign in
 
-There are two ways to sign in.
+| | Shared password | Cloudflare Access |
+| --- | --- | --- |
+| **Sign in with** | One password for everyone | Your own email |
+| **Accounts** | None, because nobody can be told apart | One for each person |
+| **Permissions** | Everyone can read, edit and delete everything | Folders and recordings can be private or shared with specific people |
+| **Set up with** | `APP_PASSWORD`, set to something long | The steps below |
 
-**Shared password.** Set `APP_PASSWORD` to something long. Everyone who has it can read, edit and delete everything, because nobody can be told apart.
+### Set up Cloudflare Access
 
-**Cloudflare Access.** People sign in with their own email, and you choose which addresses or domains are allowed. Everyone gets their own account, and folders and recordings can be private or shared with specific people. New recordings are open to everyone in the workspace unless you change that under **Workspace settings > Preferences**. Recordings made before you switched stay open to everyone.
-
-1. In the Cloudflare dashboard, open **Workers & Pages**, select **openmimi**, then **Access**, and protect all traffic with a policy for your people.
-2. In **Zero Trust**, open the application that step created and copy its **Application Audience (AUD) tag**.
-3. Tell OpenMimi about it. The team domain looks like `your-team.cloudflareaccess.com`.
+1. In the Cloudflare dashboard, open **Workers & Pages**, select **openmimi**, then **Access**. Protect all traffic with a policy that lists the addresses or domains you allow.
+2. In **Zero Trust**, open the application that step 1 created and copy its **Application Audience (AUD) tag**.
+3. Give OpenMimi the tag and your team domain, which looks like `your-team.cloudflareaccess.com`.
 
 ```bash
 npx wrangler secret put ACCESS_AUD
@@ -51,6 +96,31 @@ npx wrangler secret put ACCESS_TEAM_DOMAIN
 ```
 
 OpenMimi then ignores `APP_PASSWORD` and checks the signature of every Access sign-in, so it stays locked even if the Access rule is removed.
+
+New recordings are open to everyone in the workspace unless you change that under **Workspace settings > Preferences**. Recordings made before you switched stay open to everyone.
+
+## What leaves your account
+
+Recordings are stored in your R2 bucket, and transcripts in your D1 database. To process them, OpenMimi sends these to other services:
+
+| What | Goes to | When |
+| --- | --- | --- |
+| Audio, and the words in My Vocabulary | ElevenLabs | For every transcription |
+| Live sound from the browser | ElevenLabs | While you record with real-time transcription on |
+| A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
+| Transcript text | OpenAI, or the server in `OPENAI_BASE_URL` | If you set `OPENAI_API_KEY` |
+
+OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.
+
+## Settings
+
+| Name | Set it in | Purpose |
+| --- | --- | --- |
+| `ELEVENLABS_BASE_URL` | `vars` in `wrangler.jsonc` | A regional ElevenLabs server, for example `https://api.eu.residency.elevenlabs.io`. |
+| `OPENAI_BASE_URL` | A secret | Another server that supports OpenAI's Responses API, for example `https://router.example.com/v1`. It must be reachable from the internet over HTTPS. |
+| `SUMMARY_MODEL` | A secret | The model for all AI features. It must support structured output. |
+
+Setting the last two as secrets keeps the address of a private server out of the repository.
 
 ## Run locally
 
@@ -61,25 +131,25 @@ npm run dev                      # http://localhost:8787
 npm test
 ```
 
-## Settings
-
-Change these under `vars` in `wrangler.jsonc`.
-
-| Name | Purpose |
-| --- | --- |
-| `ELEVENLABS_BASE_URL` | Use a regional ElevenLabs server, for example `https://api.eu.residency.elevenlabs.io`. |
-
-OpenAI handles the AI features unless you name another server that supports its Responses API. Set these as secrets, so that the address of a private server stays out of the repository. The server must be reachable from the internet over HTTPS.
-
-| Name | Purpose |
-| --- | --- |
-| `OPENAI_BASE_URL` | The server's address, for example `https://router.example.com/v1`. |
-| `SUMMARY_MODEL` | The model for all AI features. It must support structured output. |
-
-## What leaves your account
-
-Recordings are stored in your R2 bucket and transcripts in your D1 database. The audio is sent to ElevenLabs, along with the words in My Vocabulary. For a YouTube or TikTok link, ElevenLabs gets the link and fetches the video itself. With real-time transcription on, the browser also streams the sound to ElevenLabs while you record. If you set `OPENAI_API_KEY`, the transcript text is sent to OpenAI, or to the server in `OPENAI_BASE_URL`, with a request not to store the response. Each provider's own data policy applies.
-
 ## How it works
 
-`worker/` is the API and the background job, `src/` is the web app, and `shared/` holds the types and transcript code both use. An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs Scribe v3, saves the transcript, and asks the AI server for the minutes. If the minutes fail, the transcript is still kept. Once a day, a scheduled job runs the auto-deletion rules, if there are any.
+```mermaid
+flowchart LR
+  A[Recording] --> B[(R2)]
+  B --> C[ElevenLabs<br>Scribe v3]
+  C --> D[(D1<br>transcript)]
+  D --> E[AI server]
+  E --> F[Minutes]
+```
+
+An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs, saves the transcript, and asks the AI server for the minutes. If the minutes fail, the transcript is still kept. Once a day, a scheduled job runs the auto-deletion rules, if there are any.
+
+| Folder | Contents |
+| --- | --- |
+| `worker/` | The API and the background jobs |
+| `src/` | The web app |
+| `shared/` | Types and transcript code that both use |
+
+## License
+
+[MIT](LICENSE)
