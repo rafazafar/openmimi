@@ -12,10 +12,8 @@
   "workflows": [{ "binding": "PROCESS", "name": "openmimi-process", "class_name": "ProcessMeeting" }],
   "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }],
   "vars": {
-    "ELEVENLABS_BASE_URL": "https://api.elevenlabs.io",
-    "OPENAI_BASE_URL": "https://api.openai.com/v1",
-    "SUMMARY_MODEL": "gpt-6.2-sol"
+    "ELEVENLABS_BASE_URL": "https://api.elevenlabs.io"
   },
-  // Secrets: APP_PASSWORD, ELEVENLABS_API_KEY and, for summaries, OPENAI_API_KEY. See .dev.vars.example.
+  // Secrets: APP_PASSWORD, ELEVENLABS_API_KEY and, for minutes, OPENAI_API_KEY, OPENAI_BASE_URL and SUMMARY_MODEL. See .dev.vars.example.
   "observability": { "enabled": true }
 }

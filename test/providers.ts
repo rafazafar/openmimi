@@ -1,4 +1,6 @@
-/** Stand-ins for ElevenLabs and OpenAI. The uploaded audio's first line chooses the behavior. */
+/** The model each AI server knows. `router.test` is someone's own server. */
+const MODELS: Record<string, string> = { "https://router.test/v1/responses": "house-model", "https://api.openai.com/v1/responses": "gpt-6.2-sol" };
+/** Stand-ins for ElevenLabs and the AI servers. The uploaded audio's first line chooses the behavior. */
 const say = (text: string, speaker: string, at: number) => [...text].map((ch, i) => ({ text: ch, start: at + i * 0.1, end: at + (i + 1) * 0.1, type: "word", speaker_id: speaker }));
 
 export async function providers(request: Request): Promise<Response> {
@@ -16,8 +18,9 @@ export async function providers(request: Request): Promise<Response> {
       words: [...say("リリースは金曜日です。", "speaker_0", 0), { text: " ", start: 1.1, end: 1.1, type: "spacing", speaker_id: "speaker_0" }, ...say("Sounds good.", "speaker_1", 2), ...say(echo, "speaker_0", 5)],
     });
   }
-  if (url.href === "https://api.openai.com/v1/responses") {
-    const body = (await request.json()) as { input: string };
+  if (MODELS[url.href]) {
+    const body = (await request.json()) as { input: string; model: string };
+    if (body.model !== MODELS[url.href]) return Response.json({ error: { message: `No model ${body.model}` } }, { status: 404 });
     if (body.input.includes("/400000")) return Response.json({ error: { message: "Bad key" } }, { status: 401 });
     const summary = { title: "リリース会議", overview: body.input, topics: [], decisions: [{ text: "金曜日にリリース", segment: 0 }], actions: [{ text: "告知", owner: "Emma", due: null, segment: 99 }] };
     return Response.json({ status: "completed", output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify(summary) }] }] });

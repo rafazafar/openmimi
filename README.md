@@ -13,7 +13,7 @@ There is no live transcription: the transcript appears after the meeting ends. G
 
 ## Deploy to Cloudflare
 
-You need Node 22 or later, a Cloudflare account on the Workers Paid plan, and an [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys). An OpenAI API key is optional and only used for minutes.
+You need Node 22 or later, a Cloudflare account on the Workers Paid plan, and an [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys). An OpenAI API key, or a key for another server that supports OpenAI's Responses API, is optional and only used for minutes.
 
 The free Workers plan allows 10 ms of processing per step, which long transcripts are likely to exceed.
 
@@ -63,13 +63,18 @@ Change these under `vars` in `wrangler.jsonc`.
 | Name | Purpose |
 | --- | --- |
 | `ELEVENLABS_BASE_URL` | Use a regional ElevenLabs server, for example `https://api.eu.residency.elevenlabs.io`. |
-| `OPENAI_BASE_URL` | Use another server that supports OpenAI's Responses API. |
-| `SUMMARY_MODEL` | The model that writes the minutes. |
+
+OpenAI writes the minutes unless you name another server that supports its Responses API. Set these as secrets, so that the address of a private server stays out of the repository. The server must be reachable from the internet over HTTPS.
+
+| Name | Purpose |
+| --- | --- |
+| `OPENAI_BASE_URL` | The server's address, for example `https://router.example.com/v1`. |
+| `SUMMARY_MODEL` | The model that writes the minutes. It must support structured output. |
 
 ## What leaves your account
 
-Recordings are stored in your R2 bucket and transcripts in your D1 database. The audio is sent to ElevenLabs. If you set an OpenAI key, the transcript text is sent to OpenAI with response storage turned off. Each provider's own data policy applies.
+Recordings are stored in your R2 bucket and transcripts in your D1 database. The audio is sent to ElevenLabs. If you set `OPENAI_API_KEY`, the transcript text is sent to OpenAI, or to the server in `OPENAI_BASE_URL`, with a request not to store the response. Each provider's own data policy applies.
 
 ## How it works
 
-`worker/` is the API and the background job, `src/` is the web app, and `shared/` holds the types and transcript code both use. An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs Scribe v3, saves the transcript, and asks OpenAI for the minutes. If the minutes fail, the transcript is still kept.
+`worker/` is the API and the background job, `src/` is the web app, and `shared/` holds the types and transcript code both use. An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs Scribe v3, saves the transcript, and asks the AI server for the minutes. If the minutes fail, the transcript is still kept.

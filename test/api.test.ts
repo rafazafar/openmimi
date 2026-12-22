@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, test, vi } from "vitest";
 import { type Folder, MAX_FOLDER_DEPTH, type Meeting, PART_SIZE, type MeetingListItem, type UploadedPart } from "../shared/types";
+import { summarize } from "../worker/providers";
 
 let cookie = "";
 const call = (path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) =>
@@ -109,7 +110,7 @@ test("failures say why and can be retried", async () => {
 });
 test("a failed summary keeps the transcript", async () => {
   const m = await settled((await upload("a".repeat(400000))).id);
-  expect(m).toMatchObject({ status: "ready", summary: null, error: "Summary failed. OpenAI returned 401: Bad key" });
+  expect(m).toMatchObject({ status: "ready", summary: null, error: "Summary failed. The AI server returned 401: Bad key" });
   expect(m.segments).toHaveLength(3);
 });
 
@@ -180,4 +181,9 @@ test("folders cannot loop or go too deep", async () => {
 test("a recording is kept when its folder was deleted before the upload", async () => {
   const { id } = await upload("late", { folderId: "deleted-folder" });
   expect(await settled(id)).toMatchObject({ status: "ready", folderId: null });
+});
+
+test("minutes come from OpenAI when no other server is set", async () => {
+  const lines = [{ idx: 0, speaker: "speaker_0", start: 0, end: 1, text: "金曜日です。" }];
+  await expect(summarize({ ...env, OPENAI_BASE_URL: "", SUMMARY_MODEL: "" }, "oa-test", lines, {})).resolves.toMatchObject({ title: "リリース会議" });
 });

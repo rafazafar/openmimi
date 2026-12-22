@@ -11,7 +11,7 @@ export default defineConfig(async () => ({
       outboundService: providers,
       bindings: {
         // A developer's .dev.vars may point elsewhere.
-        ELEVENLABS_BASE_URL: "https://api.elevenlabs.io", OPENAI_BASE_URL: "https://api.openai.com/v1",
+        ELEVENLABS_BASE_URL: "https://api.elevenlabs.io", OPENAI_BASE_URL: "https://router.test/v1/", SUMMARY_MODEL: "house-model",
         APP_PASSWORD: "correct horse", ELEVENLABS_API_KEY: "el-test", OPENAI_API_KEY: "oa-test", MIGRATIONS: await readD1Migrations("./migrations") },
     },
   })],

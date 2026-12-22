@@ -65,7 +65,7 @@ function WorkspacePreferences() {
     <>
       <Row name={T("Speech-to-text engine", "音声認識エンジン")} hint={T("Recordings are sent to ElevenLabs to be transcribed.", "録音は文字起こしのため ElevenLabs に送信されます。")}><span>ElevenLabs Scribe v3</span></Row>
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}><Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} /></Row>
-      <Row name={T("Write minutes automatically", "議事録を自動で作成")} hint={session.summaries ? T("On, because the server has an OpenAI key. Transcripts are sent to OpenAI.", "サーバーに OpenAI のキーがあるためオンです。文字起こしは OpenAI に送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Write minutes automatically", "議事録を自動で作成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
+      <Row name={T("Write minutes automatically", "議事録を自動で作成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Write minutes automatically", "議事録を自動で作成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
       <Row name={T("Video recording for online meetings", "オンライン会議の録画")} off hint={T("Only the sound is recorded.", "録音されるのは音声のみです。")}><Toggle on={false} label={T("Video recording for online meetings", "オンライン会議の録画")} /></Row>
       <Row name={T("Folder permissions", "フォルダの権限")} off hint={T("Everyone can create, change and delete folders.", "誰でもフォルダを作成・変更・削除できます。")}><Toggle on={false} label={T("Folder permissions", "フォルダの権限")} /></Row>
     </>
