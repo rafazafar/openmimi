@@ -75,15 +75,22 @@ function Home({ summaries, onSignOut }: { summaries: boolean; onSignOut: () => v
   const go = useCallback((next: string | null) => { history.pushState(null, "", next ? `/m/${next}` : "/"); setId(next); }, []);
   useEffect(() => { const back = () => setId(idFromPath()); addEventListener("popstate", back); return () => removeEventListener("popstate", back); }, []);
 
-  const asked = useRef(0);
+  const asked = useRef(0), deleted = useRef(new Set<string>());
   const reload = useCallback(async () => {
     const mine = ++asked.current;
-    try { const list = await api.list(query); if (mine === asked.current) setMeetings(list); }
+    try { const list = await api.list(query); if (mine === asked.current) setMeetings(list.filter((m) => !deleted.current.has(m.id))); }
     catch (e) { if (mine === asked.current) setProblem(message(e)); }
   }, [query]);
   useEffect(() => { const t = setTimeout(() => void reload(), query ? 200 : 0); return () => clearTimeout(t); }, [reload, query]);
   const working = meetings?.some((m) => isWorking(m.status)) ?? false;
   useEffect(() => { if (!working) return; const t = setInterval(() => void reload(), 3000); return () => clearInterval(t); }, [working, reload]);
+
+  /** Takes the meeting off the screen at once, and brings it back if the server could not delete it. */
+  const remove = async (gone: string, name: string) => {
+    deleted.current.add(gone); setMeetings((list) => list && list.filter((m) => m.id !== gone)); go(null);
+    try { await api.remove(gone); }
+    catch (e) { deleted.current.delete(gone); setProblem(`“${name}” was not deleted. ${message(e)}`); void reload(); }
+  };
 
   const findRescued = useCallback(() => { unsaved().then(setRescued, () => undefined); }, []);
   useEffect(findRescued, [findRescued]);
@@ -151,7 +158,7 @@ function Home({ summaries, onSignOut }: { summaries: boolean; onSignOut: () => v
         ))}
         {transfer && <div className="notice" role="status"><p>Uploading {transfer.name}. Keep this tab open.</p><progress value={transfer.fraction} aria-label="Upload progress" /></div>}
         {recorder && !id ? <Recording recorder={recorder} onFinish={finish} />
-          : id ? <MeetingPage key={id} id={id} summaries={summaries} onBack={() => go(null)} onChanged={reload} onDeleted={() => { go(null); void reload(); }} />
+          : id ? <MeetingPage key={id} id={id} name={meetings?.find((m) => m.id === id)?.name} summaries={summaries} onBack={() => go(null)} onChanged={reload} onDelete={(name) => void remove(id, name)} />
           : <Start language={language} onLanguage={setLanguage} disabled={busy} onRecord={start} onFile={(f) => void send(f)} />}
       </main>
       {dragging && <div className="drop">Drop to transcribe</div>}

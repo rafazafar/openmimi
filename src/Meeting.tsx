@@ -5,9 +5,9 @@ import { api } from "./api";
 import { message } from "./App";
 import { LanguagePicker } from "./Start";
 
-type Props = { id: string; summaries: boolean; onBack: () => void; onChanged: () => void; onDeleted: () => void };
+type Props = { id: string; name: string | undefined; summaries: boolean; onBack: () => void; onChanged: () => void; onDelete: (name: string) => void };
 
-export function MeetingPage({ id, summaries, onBack, onChanged, onDeleted }: Props) {
+export function MeetingPage({ id, name, summaries, onBack, onChanged, onDelete }: Props) {
   const [m, setM] = useState<Meeting | null>(null), [problem, setProblem] = useState("");
   const audio = useRef<HTMLAudioElement>(null), [time, setTime] = useState(0);
 
@@ -31,9 +31,15 @@ export function MeetingPage({ id, summaries, onBack, onChanged, onDeleted }: Pro
   const edit = useCallback((idx: number, c: { text: string; speaker: string }) => change(api.editSegment(id, idx, c)), [change, id]);
   const rename = useCallback((speaker: string, name: string) => change(api.nameSpeaker(id, speaker, name)), [change, id]);
 
-  if (!m) return <section className="meeting"><button className="quiet back" onClick={onBack}>All meetings</button>{problem && <p role="alert" className="problem">{problem}</p>}</section>;
+  if (!m) return (
+    <section className="meeting">
+      <button className="quiet back" onClick={onBack}>All meetings</button>
+      {name && <header><h1>{name}</h1></header>}
+      {problem ? <div className="notice problem" role="alert"><p>{problem}</p><button onClick={() => { setProblem(""); void load(); }}>Try again</button></div> : <p className="hint" role="status">Loading…</p>}
+    </section>
+  );
   const current = m.segments.findLastIndex((s) => s.start <= time + 0.05), hasText = m.segments.length > 0;
-  const remove = async () => { if (confirm(`Delete “${m.name}”, its recording and transcript? This cannot be undone.`)) { try { await api.remove(id); onDeleted(); } catch (e) { setProblem(message(e)); } } };
+  const remove = () => { if (confirm(`Delete “${m.name}”, its recording and transcript? This cannot be undone.`)) onDelete(m.name); };
 
   return (
     <section className="meeting">
@@ -44,7 +50,7 @@ export function MeetingPage({ id, summaries, onBack, onChanged, onDeleted }: Pro
         <div className="row">
           {hasText && <Export m={m} />}
           {m.status !== "uploading" && !working && <Again language={m.language} onRun={(l) => change(api.transcribe(id, l))} hasText={hasText} />}
-          <button className="quiet" onClick={() => void remove()}>Delete</button>
+          <button className="quiet" onClick={remove}>Delete</button>
         </div>
       </header>
       {problem && <p role="alert" className="notice problem">{problem}</p>}

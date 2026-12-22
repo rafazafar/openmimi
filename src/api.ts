@@ -3,20 +3,28 @@ import { type Language, type Meeting, type MeetingListItem, PART_SIZE, type Sess
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
+const unreachable = () => new ApiError("Could not reach the server. Check your connection.", 0);
 async function call(path: string, method = "GET", body?: unknown): Promise<Response> {
   const raw = body instanceof Blob;
   const res = await fetch(`/api${path}`, {
     method, body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     // Also tells Cloudflare Access to answer an expired sign-in with 401 instead of a redirect fetch cannot follow.
     headers: { "x-requested-with": "XMLHttpRequest", ...(body === undefined || raw ? {} : { "content-type": "application/json" }) },
-  }).catch(() => { throw new ApiError("Could not reach the server. Check your connection.", 0); });
+    signal: method === "GET" ? AbortSignal.timeout(10_000) : undefined,
+    // The page moves on before a delete is confirmed, so let it finish even if the tab is closed.
+    keepalive: method === "DELETE",
+  }).catch(() => { throw unreachable(); });
   if (res.ok) return res;
   if (res.status === 401 && path !== "/login" && path !== "/session") window.dispatchEvent(new Event("signed-out"));
   const reply = (await res.json().catch(() => null)) as { error?: string } | null;
   if (res.status === 401 && !reply?.error) throw new ApiError("Your sign-in has expired.", 401);
   throw new ApiError(reply?.error ?? `The server replied with an error (${res.status}).`, res.status);
 }
-const read = async <T>(path: string) => (await call(path)).json() as Promise<T>;
+/** Reading is safe to repeat, so a stalled connection gets a second try before anyone sees an error. */
+async function read<T>(path: string): Promise<T> {
+  const once = async () => { const res = await call(path); return (await res.json().catch(() => { throw unreachable(); })) as T; };
+  return once().catch((e) => { if (e instanceof ApiError && e.status === 0) return once(); throw e; });
+}
 
 export const api = {
   session: () => read<Session>("/session"),
