@@ -7,5 +7,5 @@ export const isWord = (w: string) => w.length > 0 && w.length <= MAX_WORD && !/[
 /** Reads one word from each line, or the first column of a CSV file. */
 export const parseWords = (text: string) => [...new Set(text.replace(/^\ufeff/, "").split(/\r?\n/).map((l) => (/^\s*"((?:[^"]|"")*)"/.exec(l)?.[1]?.replaceAll('""', '"') ?? l.split(/[,\t]/)[0]!).trim().replace(/\s+/g, " ")).filter(Boolean))];
 
-export type TranslationState = { language: string; status: "working" | "ready" | "failed"; error: string | null; /** Lines not translated yet. */ missing: number };
+export type TranslationState = { language: string; status: "working" | "ready" | "failed"; error: string | null; /** Lines not translated yet. */ missing: number; /** When it was last started. */ at: number };
 export type Translation = TranslationState & { lines: Record<number, string> };

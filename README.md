@@ -10,7 +10,7 @@ Self-hosted meeting transcription for Japanese and English. An open-source alter
 - Add bookmarks, highlights, comments and attachments.
 - Teach the speech recognition your names and terms.
 - Keep recordings in folders, star them, and share them with colleagues or keep them private. Deleted recordings go to the trash first.
-- Sort new recordings with rules, and clear out old ones automatically if you want to.
+- Sort, translate and prepare recordings with rules, when they are transcribed or moved into a folder, and clear out old ones automatically if you want to.
 - Search every title and transcript with ⌘K. Export Markdown, plain text or subtitles.
 - Use it in English or Japanese, in light or dark, and install it on a phone or computer from the browser.
 

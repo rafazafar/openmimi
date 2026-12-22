@@ -3,7 +3,9 @@ import { ENGLISH, type ExportFormat, type Words } from "../shared/transcript";
 import { isLanguage, type Language, type Status } from "../shared/types";
 
 /** Choices that belong to this browser. The server does not know who is using it. */
-export type Prefs = { lang: "en" | "ja"; theme: "light" | "dark" | "device"; spoken: Language; /** Shows the original above each translated line. */ bilingual: boolean };
+export type Prefs = { lang: "en" | "ja"; theme: "light" | "dark" | "device"; spoken: Language; /** Shows the original above each translated line. */ bilingual: boolean; /** What an hour of work costs, for the usage page. 0: not set. */ rate: number; currency: Currency };
+export const CURRENCIES = ["USD", "JPY", "EUR", "GBP"] as const;
+export type Currency = (typeof CURRENCIES)[number];
 const KEY = "openmimi-prefs", heard = new Set<() => void>();
 const stored = (): Partial<Prefs> => { try { return (JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {}) as Partial<Prefs>; } catch { return {}; } };
 const s = stored();
@@ -11,6 +13,7 @@ let prefs: Prefs = {
   lang: s.lang === "ja" || s.lang === "en" ? s.lang : navigator.language.startsWith("ja") ? "ja" : "en",
   theme: s.theme === "dark" || s.theme === "device" ? s.theme : "light",
   spoken: isLanguage(s.spoken) ? s.spoken : "ja+en", bilingual: s.bilingual !== false,
+  rate: typeof s.rate === "number" && s.rate > 0 ? s.rate : 0, currency: CURRENCIES.find((c) => c === s.currency) ?? "USD",
 };
 const paint = () => { document.documentElement.lang = prefs.lang; document.documentElement.dataset.theme = prefs.theme; };
 paint();

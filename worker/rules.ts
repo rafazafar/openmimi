@@ -2,13 +2,14 @@ import { Hono } from "hono";
 import { isWritten } from "../shared/languages";
 import { acts, type Flow, matches, MAX_RULE_WORDS, MAX_RULES, type Rule, type Sweep, SWEEP_DAYS } from "../shared/rules";
 import { isLanguage, type Language } from "../shared/types";
-import { folderLevel, reach } from "./access";
+import { folderLevel, oneMeeting, reach } from "./access";
 import { ownerOf, type User } from "./auth";
 import { getSegments } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
 import { claim, deleteForever, needFolder } from "./library";
 import { pickTemplate } from "./minutes";
-import { startTranslation } from "./words";
+import { startRun } from "./steps";
+import { getTranslations, startTranslation } from "./words";
 
 type Row = { id: string; name: string; enabled: number; body: string; createdAt: number };
 const COLS = "id, name, enabled, body, created_at AS createdAt";
@@ -25,8 +26,12 @@ async function readBody(db: D1Database, user: User, v: unknown): Promise<Flow | 
     return { kind: "sweep", what: b.what, days: b.days as number, folder };
   }
   const written = (x: unknown) => { if (x === null) return null; if (!isWritten(x)) throw unknown(); return x; };
-  if (b.kind !== "flow" || !Array.isArray(b.words) || b.words.length > MAX_RULE_WORDS || !["any", "audio", "video"].includes(b.media as string) || !(b.spoken === null || isLanguage(b.spoken))) throw unknown();
-  const flow: Flow = { kind: "flow", words: b.words.map((w) => text(w, "Word", 100)), media: b.media as Flow["media"], spoken: b.spoken, folder, template: await pickTemplate(db, user, b.template), minutesLanguage: written(b.minutesLanguage), translate: written(b.translate) };
+  const inside = b.inside === null ? null : text(b.inside, "Folder", 80);
+  if (inside) needFolder(await reach(db, user), inside, 2);
+  // Moving on from there could send a record around in circles between two rules.
+  if (inside && folder) throw unknown();
+  if (b.kind !== "flow" || typeof b.minutes !== "boolean" || !Array.isArray(b.words) || b.words.length > MAX_RULE_WORDS || !["any", "audio", "video"].includes(b.media as string) || !(b.spoken === null || isLanguage(b.spoken))) throw unknown();
+  const flow: Flow = { kind: "flow", inside, words: b.words.map((w) => text(w, "Word", 100)), media: b.media as Flow["media"], spoken: b.spoken, folder, minutes: b.minutes, template: b.minutes ? await pickTemplate(db, user, b.template) : null, minutesLanguage: b.minutes ? written(b.minutesLanguage) : null, translate: written(b.translate) };
   if (!acts(flow)) throw bad("Choose at least one thing the rule should do.");
   return flow;
 }
@@ -35,7 +40,8 @@ export const rules = new Hono<App>();
 rules.get("/rules", async (c) => c.json((await c.env.DB.prepare(`SELECT ${COLS} FROM rules WHERE ${mine(1)} ORDER BY created_at DESC`).bind(ownerOf(c.var.user)).all<Row>()).results.map(tidy)));
 rules.post("/rules", async (c) => {
   const b = await json(c), { DB } = c.env, owner = ownerOf(c.var.user), id = crypto.randomUUID(), name = text(b.name, "Name", 80), body = await readBody(DB, c.var.user, b.body);
-  const { meta } = await DB.prepare("INSERT INTO rules SELECT ?1, ?3, 1, ?4, ?2, ?5 WHERE (SELECT count(*) FROM rules WHERE owner_id IS ?2) < ?6").bind(id, owner, name, JSON.stringify(body), Date.now(), MAX_RULES).run();
+  if (b.enabled !== undefined && typeof b.enabled !== "boolean") throw bad("Unknown setting.");
+  const { meta } = await DB.prepare("INSERT INTO rules SELECT ?1, ?3, ?7, ?4, ?2, ?5 WHERE (SELECT count(*) FROM rules WHERE owner_id IS ?2) < ?6").bind(id, owner, name, JSON.stringify(body), Date.now(), MAX_RULES, Number(b.enabled !== false)).run();
   if (!meta.changes) throw bad(`There can be at most ${MAX_RULES} rules.`);
   return c.json({ id }, 201);
 });
@@ -56,20 +62,53 @@ rules.post("/rules/count", async (c) => {
   return c.json({ count: await c.env.DB.prepare(`SELECT count(*) AS n FROM meetings m WHERE ${where}`).bind(...values).first<number>("n") });
 });
 
-/* ---------- new records ---------- */
-/** Runs the rules on a new record, once. Where two rules disagree, the older one wins. */
+/* ---------- new records, and records that arrive in a folder ---------- */
+type Hit = Flow & { owner: string | null };
+type Facts = { filename: string; contentType: string; language: Language; owner: string | null; folder: string | null };
+const first = <K extends "folder" | "template" | "minutesLanguage">(hits: Hit[], k: K) => hits.find((f) => f[k])?.[k] ?? null;
+const spokenText = async (db: D1Database, id: string) => (await getSegments(db, id)).map((s) => s.text).join("\n");
+/** The rules watching this folder. Each works only where the person who made it may still edit both the folder and the record. */
+async function watching(db: D1Database, id: string, folder: string): Promise<Hit[]> {
+  const { results } = await db.prepare("SELECT body, owner_id AS owner FROM rules WHERE enabled AND body->>'kind' = 'flow' AND body->>'inside' = ? ORDER BY created_at").bind(folder).all<{ body: string; owner: string | null }>(), out: Hit[] = [];
+  for (const x of results) { const r = await reach(db, { id: x.owner ?? "" }); if (folderLevel(r, folder) === 2 && (await oneMeeting(db, r, id))?.level === 2) out.push({ ...(JSON.parse(x.body) as Flow), owner: x.owner }); }
+  return out;
+}
+/** Each language once, paid for by whoever asked for it first. */
+async function translateFor(env: Env, id: string, spoken: Language, hits: Hit[], done: string[] = []) {
+  const seen = new Set<string>([spoken, ...done]);
+  if (env.OPENAI_API_KEY) for (const f of hits) if (f.translate && !seen.has(f.translate)) { seen.add(f.translate); await startTranslation(env, id, f.translate, f.owner); }
+}
+
+/** Runs the rules on a new record, once. Where two rules disagree, the person's own come first, and then the older one. */
 export async function applyRules(env: Env, id: string, run: string) {
-  const { DB } = env, m = await DB.prepare("SELECT filename, content_type AS contentType, language, owner_id AS owner, folder_id AS folder FROM meetings WHERE id = ? AND run_id = ? AND automated = 0").bind(id, run)
-    .first<{ filename: string; contentType: string; language: Language; owner: string | null; folder: string | null }>();
+  const { DB } = env, m = await DB.prepare("SELECT filename, content_type AS contentType, language, owner_id AS owner, folder_id AS folder FROM meetings WHERE id = ? AND run_id = ? AND automated = 0").bind(id, run).first<Facts>();
   if (!m) return;
-  const { results } = await DB.prepare("SELECT body FROM rules WHERE enabled AND owner_id IS ? AND body->>'kind' = 'flow' ORDER BY created_at").bind(m.owner).all<{ body: string }>();
-  const said = results.length ? (await getSegments(DB, id)).map((s) => s.text).join("\n") : "", hits = results.map((r) => JSON.parse(r.body) as Flow).filter((f) => matches(f, { ...m, text: said }));
-  const first = <K extends "folder" | "template" | "minutesLanguage">(k: K) => hits.find((f) => f[k])?.[k] ?? null;
+  const { results } = await DB.prepare("SELECT body FROM rules WHERE enabled AND owner_id IS ? AND body->>'kind' = 'flow' AND body->>'inside' IS NULL ORDER BY created_at").bind(m.owner).all<{ body: string }>();
+  const said = await spokenText(DB, id), fits = (f: Flow) => matches(f, { ...m, text: said }), hits = results.map((r): Hit => ({ ...(JSON.parse(r.body) as Flow), owner: m.owner })).filter(fits);
   // The folder may have been closed to them since. Whoever picked a folder while recording meant it.
-  const wish = m.folder ? null : first("folder"), folder = wish && folderLevel(await reach(DB, { id: m.owner ?? "" }), wish) === 2 ? wish : null;
-  if (env.OPENAI_API_KEY) for (const language of new Set(hits.flatMap((f) => (f.translate && f.translate !== m.language ? [f.translate] : [])))) await startTranslation(env, id, language, m.owner);
-  await DB.prepare("UPDATE meetings SET folder_id = COALESCE(folder_id, (SELECT id FROM folders WHERE id = ?)), template = COALESCE(template, ?), minutes_language = COALESCE(?, minutes_language), automated = 1 WHERE id = ? AND run_id = ?")
-    .bind(folder, first("template"), first("minutesLanguage"), id, run).run();
+  const wish = m.folder ? null : first(hits, "folder"), folder = wish && folderLevel(await reach(DB, { id: m.owner ?? "" }), wish) === 2 ? wish : null;
+  // Filed first, because who may work on it depends on where it is.
+  if (folder) await DB.prepare("UPDATE meetings SET folder_id = COALESCE(folder_id, (SELECT id FROM folders WHERE id = ?)) WHERE id = ? AND run_id = ?").bind(folder, id, run).run();
+  const place = m.folder ?? folder;
+  if (place) hits.push(...(await watching(DB, id, place)).filter(fits));
+  await translateFor(env, id, m.language, hits);
+  await DB.prepare("UPDATE meetings SET template = COALESCE(template, ?), minutes_language = COALESCE(?, minutes_language), automated = 1 WHERE id = ? AND run_id = ?").bind(first(hits, "template"), first(hits, "minutesLanguage"), id, run).run();
+}
+
+/** Runs the rules of the folder a finished record was just moved into. */
+export async function applyFolderRules(env: Env, id: string) {
+  const { DB } = env, m = await DB.prepare("SELECT filename, content_type AS contentType, language, owner_id AS owner, folder_id AS folder, status, template, minutes_language AS minutesLanguage, summary IS NOT NULL AS written, summary_edited AS edited FROM meetings WHERE id = ? AND deleted_at IS NULL AND status IN ('ready', 'summarizing') AND folder_id IS NOT NULL").bind(id)
+    .first<Facts & { status: string; template: string | null; minutesLanguage: string | null; written: number; edited: number }>();
+  const watch = m ? await watching(DB, id, m.folder!) : [];
+  if (!m || !watch.length) return;
+  const said = await spokenText(DB, id), hits = said ? watch.filter((f) => matches(f, { ...m, text: said })) : [];
+  await translateFor(env, id, m.language, hits, (await getTranslations(DB, id)).map((t) => t.language));
+  // Minutes somebody corrected are never written over, and the same minutes are not paid for twice.
+  if (!env.OPENAI_API_KEY || m.status !== "ready" || m.edited || !hits.some((f) => f.minutes)) return;
+  const template = first(hits, "template") ?? m.template, language = first(hits, "minutesLanguage") ?? m.minutesLanguage;
+  if (m.written && template === m.template && language === m.minutesLanguage) return;
+  await DB.prepare("UPDATE meetings SET template = ?, minutes_language = ? WHERE id = ? AND status = 'ready'").bind(template, language, id).run();
+  await startRun(env, id, "transcript", "'ready'");
 }
 
 /* ---------- old records ---------- */

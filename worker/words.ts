@@ -32,8 +32,8 @@ vocabulary.put("/vocabulary/:id", async (c) => {
 vocabulary.delete("/vocabulary/:id", async (c) => { changedOne(await c.env.DB.prepare("DELETE FROM vocabulary WHERE id = ?").bind(c.req.param("id")).run()); return c.body(null, 204); });
 
 /* ---------- translation ---------- */
-const STATE = "SELECT t.language, t.status, t.error, (SELECT count(*) FROM segments s WHERE s.meeting_id = t.meeting_id AND NOT EXISTS (SELECT 1 FROM translated d WHERE d.meeting_id = s.meeting_id AND d.language = t.language AND d.idx = s.idx)) AS missing FROM translations t WHERE t.meeting_id = ?";
-export const getTranslations = async (db: D1Database, id: string) => (await db.prepare(`${STATE} ORDER BY t.created_at`).bind(id).all<TranslationState>()).results;
+const STATE = "SELECT t.language, t.status, t.error, t.created_at AS at, (SELECT count(*) FROM segments s WHERE s.meeting_id = t.meeting_id AND NOT EXISTS (SELECT 1 FROM translated d WHERE d.meeting_id = s.meeting_id AND d.language = t.language AND d.idx = s.idx)) AS missing FROM translations t WHERE t.meeting_id = ?";
+export const getTranslations = async (db: D1Database, id: string) => (await db.prepare(`${STATE} ORDER BY t.language`).bind(id).all<TranslationState>()).results;
 /** Forgets the translation of lines that changed. null: of all lines, for good. */
 export const dropTranslated = (db: D1Database, id: string, idx: number[] | null) =>
   idx ? db.prepare("DELETE FROM translated WHERE meeting_id = ? AND idx IN (SELECT value FROM json_each(?))").bind(id, JSON.stringify(idx)) : db.prepare("DELETE FROM translations WHERE meeting_id = ?").bind(id);
@@ -54,18 +54,19 @@ translate.get("/meetings/:id/translations/:language", async (c) => {
   const { results } = await DB.prepare("SELECT idx, text FROM translated WHERE meeting_id = ? AND language = ?").bind(id, language).all<{ idx: number; text: string }>();
   return c.json<Translation>({ ...state, lines: Object.fromEntries(results.map((l) => [l.idx, l.text])) });
 });
-/** Translates what is not translated yet. */
+/** Translates what is not translated yet or, with `again`, everything. */
 translate.post("/meetings/:id/translations/:language", async (c) => {
   if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
   const { id } = c.req.param(), language = asked(c.req.param("language"));
   if (!(await c.env.DB.prepare("SELECT 1 FROM segments WHERE meeting_id = ?").bind(id).first())) throw bad("There is no transcript yet.", 409);
-  await startTranslation(c.env, id, language, ownerOf(c.var.user));
+  await startTranslation(c.env, id, language, ownerOf(c.var.user), c.req.query("again") === "1");
   return c.body(null, 202);
 });
 /** Does nothing when this translation is already being made. */
-export async function startTranslation({ DB, TRANSLATE }: Env, id: string, language: string, user: string | null) {
+export async function startTranslation({ DB, TRANSLATE }: Env, id: string, language: string, user: string | null, again = false) {
   const run = crypto.randomUUID();
-  const { meta } = await DB.prepare("INSERT INTO translations VALUES (?, ?, 'working', NULL, ?, ?) ON CONFLICT DO UPDATE SET status = 'working', error = NULL, run_id = excluded.run_id WHERE status <> 'working'").bind(id, language, run, Date.now()).run();
+  const { meta } = await DB.prepare("INSERT INTO translations VALUES (?, ?, 'working', NULL, ?, ?) ON CONFLICT DO UPDATE SET status = 'working', error = NULL, run_id = excluded.run_id, created_at = excluded.created_at WHERE status <> 'working'").bind(id, language, run, Date.now()).run();
+  if (meta.changes && again) await DB.prepare("DELETE FROM translated WHERE meeting_id = ? AND language = ?").bind(id, language).run();
   if (meta.changes) try { await TRANSLATE.create({ id: run, params: { meetingId: id, language, user } }); }
   catch (e) { await DB.prepare("UPDATE translations SET status = 'failed', error = 'Processing could not start. Try again.' WHERE meeting_id = ? AND language = ? AND run_id = ?").bind(id, language, run).run(); throw e; }
 }

@@ -60,7 +60,7 @@ export function useEscape(open: boolean, close: () => void) {
 
 /* ---------- menus ---------- */
 export type MenuItem = { label: string; icon?: IconName; /** Fills the icon with a colour. */ tint?: Color; run?: () => void; danger?: boolean; on?: boolean; hint?: string; /** Why it cannot be used right now, for features that do exist. */ why?: string } | { head: string } | { node: ReactNode } | null | false;
-/** An item without `run` is a feature that does not exist yet. The panel is drawn at the page root, so no scroll area can clip it. */
+/** An item without `run` is a feature that does not exist yet. The panel is drawn at the page root, or in the open dialog because nothing else shows above it, so no scroll area can clip it. */
 export function Menu({ items, label, align = "end", children }: { items: MenuItem[]; label: string; align?: "start" | "end"; children: ReactElement<ButtonProps> }) {
   const [open, setOpen] = useState(false), anchor = useRef<HTMLSpanElement>(null), panel = useRef<HTMLDivElement>(null);
   const close = (focus: boolean) => { setOpen(false); if (focus) anchor.current?.querySelector("button")?.focus(); };
@@ -94,21 +94,21 @@ export function Menu({ items, label, align = "end", children }: { items: MenuIte
               onClick={() => { if (!x.run) return; close(true); x.run(); }}>
               {x.icon && (x.tint ? <span className={`flag c-${x.tint}`}><Icon n={x.icon} solid /></span> : <Icon n={x.icon} />)}<span>{x.label}{x.hint && <small>{x.hint}</small>}</span>{x.on && <Icon n="check" />}
             </button>))}
-        </div>, document.body)}
+        </div>, anchor.current?.closest("dialog") ?? document.body)}
     </span>
   );
 }
 
 /* ---------- dialogs ---------- */
-export function Dialog({ title, wide, children, actions, onClose, onSubmit }: { title: string; wide?: boolean; children: ReactNode; actions?: ReactNode; onClose: () => void; onSubmit?: () => void }) {
+export function Dialog({ title, head, wide, side, children, actions, onClose, onSubmit }: { title: string; /** Shown instead of the plain title. */ head?: ReactNode; wide?: boolean; /** A tall panel at the right edge, for longer forms. */ side?: boolean; children: ReactNode; actions?: ReactNode; onClose: () => void; onSubmit?: () => void }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
   // Closing before React takes the dialog away lets the browser return the focus to where it was.
   useLayoutEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); d.querySelector<HTMLElement>("input:not([type=radio], [type=file], [type=checkbox])")?.focus(); return () => d.close(); }, []);
   return (
-    <dialog ref={ref} className={wide ? "wide" : ""} aria-labelledby={id} onCancel={(e) => { if (e.target !== e.currentTarget) return; /* a file picker was cancelled */ e.preventDefault(); onClose(); }} onPointerDown={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className={side ? "side" : wide ? "wide" : ""} aria-labelledby={head ? undefined : id} aria-label={head ? title : undefined} onCancel={(e) => { if (e.target !== e.currentTarget) return; /* a file picker was cancelled */ e.preventDefault(); onClose(); }} onPointerDown={(e) => { if (e.target === ref.current) onClose(); }}>
       <form onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }}>
-        <header><h2 id={id}>{title}</h2><IconButton icon="x" label={T("Close", "閉じる")} onClick={onClose} /></header>
-        {children}
+        <header>{head ?? <h2 id={id}>{title}</h2>}<IconButton icon="x" label={T("Close", "閉じる")} onClick={onClose} /></header>
+        {side ? <div className="side-body">{children}</div> : children}
         {actions && <footer>{actions}</footer>}
       </form>
     </dialog>

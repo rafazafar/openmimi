@@ -49,7 +49,7 @@ export const api = {
   fromLink: async (url: string, language: Language, folderId: string | null) => ((await (await call("/links", "POST", { url, language, folderId })).json()) as { id: string }).id,
   setLogo: (picture: Blob | null) => (picture ? call("/workspace/logo", "PUT", picture) : call("/workspace/logo", "DELETE")),
   rules: () => read<Rule[]>("/rules"),
-  makeRule: (name: string, body: Flow | Sweep) => call("/rules", "POST", { name, body }),
+  makeRule: (name: string, body: Flow | Sweep, enabled = true) => call("/rules", "POST", { name, body, enabled }),
   changeRule: (id: string, change: { name?: string; enabled?: boolean; body?: Flow | Sweep }) => call(`/rules/${id}`, "PATCH", change),
   removeRule: (id: string) => call(`/rules/${id}`, "DELETE"),
   /** How many records a deletion rule would take today. */
@@ -101,7 +101,8 @@ export const api = {
   attach: (id: string, file: File) => call(`/meetings/${id}/attachments?name=${encodeURIComponent(file.name)}`, "POST", file),
   detach: (id: string, item: string) => call(`/meetings/${id}/attachments/${item}`, "DELETE"),
   translation: (id: string, language: string) => read<Translation>(`/meetings/${id}/translations/${language}`),
-  translate: (id: string, language: string) => call(`/meetings/${id}/translations/${language}`, "POST"),
+  /** Fills the gaps or, with `again`, starts over. */
+  translate: (id: string, language: string, again = false) => call(`/meetings/${id}/translations/${language}${again ? "?again=1" : ""}`, "POST"),
   removeTranslation: (id: string, language: string) => call(`/meetings/${id}/translations/${language}`, "DELETE"),
   words: () => read<VocabularyWord[]>("/vocabulary"),
   /** Tells how many of them were new. */

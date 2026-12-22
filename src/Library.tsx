@@ -54,7 +54,9 @@ function MoveDialog({ title, from, moving, onMove }: { title: string; from: stri
 }
 
 /* ---------- actions ---------- */
-export const save = (name: string, format: ExportFormat, text: string) => {
+/** A table that spreadsheet programs open. The mark at the start tells Excel that it is not in an old encoding. */
+export const saveTable = (name: string, rows: (string | number)[][]) => save(name, "csv", `\ufeff${rows.map((r) => r.map((x) => (/[",\r\n]/.test(String(x)) ? `"${String(x).replaceAll('"', '""')}"` : x)).join(",")).join("\r\n")}\r\n`);
+export const save = (name: string, format: ExportFormat | "csv", text: string) => {
   const a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
   a.href = url; a.download = `${name.replace(/[/\\:*?"<>|]/g, "-")}.${format}`; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

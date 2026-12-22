@@ -10,7 +10,7 @@ import { idOf, person, serveKeys } from "./people";
 
 beforeAll(() => { serveKeys(); }); afterAll(() => { vi.unstubAllGlobals(); });
 const a = person("ann@example.com"), b = person("ben@example.com"), DAY = 86_400_000;
-const flow: Flow = { kind: "flow", words: [], media: "any", spoken: null, folder: null, template: null, minutesLanguage: null, translate: null };
+const flow: Flow = { kind: "flow", inside: null, words: [], media: "any", spoken: null, folder: null, minutes: false, template: null, minutesLanguage: null, translate: null };
 const old: Sweep = { kind: "sweep", what: "records", days: 30, folder: null };
 const read = async <T>(r: Promise<Response> | Response) => (await r).json() as Promise<T>;
 const made = async (r: Promise<Response>) => { const x = await r; expect(x.status).toBe(201); return ((await x.json()) as { id: string }).id; };
@@ -36,8 +36,8 @@ test("a rule holds when all of its conditions do", () => {
 test("new records are sorted by their owner's rules, once", async () => {
   const folder = await made(a("/folders", "POST", { name: "Sales" })), other = await made(a("/folders", "POST", { name: "Other" }));
   await made(a("/rules", "POST", { name: "Sales", body: { ...flow, words: ["quarterly"], folder, translate: "ja" } }));
-  await made(b("/rules", "POST", { name: "Mine only", body: { ...flow, minutesLanguage: "fr" } }));
-  const off = await made(a("/rules", "POST", { name: "Off", body: { ...flow, minutesLanguage: "de" } }));
+  await made(b("/rules", "POST", { name: "Mine only", body: { ...flow, minutes: true, minutesLanguage: "fr" } }));
+  const off = await made(a("/rules", "POST", { name: "Off", body: { ...flow, minutes: true, minutesLanguage: "de" } }));
   expect((await a(`/rules/${off}`, "PATCH", { enabled: false })).status).toBe(204);
   const upload = async (filename: string, folderId: string | null = null) => {
     const id = await made(a("/meetings", "POST", { filename, contentType: "audio/mpeg", size: 3, language: "en", folderId }));
@@ -55,6 +55,40 @@ test("new records are sorted by their owner's rules, once", async () => {
   await a(`/meetings/${hit.id}/transcribe`, "POST", { language: "en" });
   await vi.waitFor(async () => expect((await read<Meeting>(a(`/meetings/${hit.id}`))).status).toBe("ready"), { timeout: 8000, interval: 50 });
   expect((await read<Meeting>(a(`/meetings/${hit.id}`))).folderId).toBeNull();
+});
+
+test("a folder's rules run on what arrives in it, for people who may edit it", async () => {
+  const folder = await made(a("/folders", "POST", { name: "Interviews" })), next = await made(a("/folders", "POST", { name: "Next" }));
+  await made(a("/rules", "POST", { name: "Interviews", body: { ...flow, inside: folder, minutes: true, template: "interview", translate: "fr" } }));
+  await made(a("/rules", "POST", { name: "Saved only", enabled: false, body: { ...flow, inside: folder, translate: "de" } }));
+  expect((await a("/rules", "POST", { name: "Round and round", body: { ...flow, inside: folder, folder: next } })).ok).toBe(false);
+  const settled = (id: string) => vi.waitFor(async () => { const m = await read<Meeting>(b(`/meetings/${id}`)); expect(m.status).toBe("ready"); expect(m.translations.every((t) => t.status === "ready")).toBe(true); return m; }, { timeout: 8000, interval: 50 });
+  const upload = async (folderId: string | null) => {
+    const id = await made(b("/meetings", "POST", { filename: "talk.mp3", contentType: "audio/mpeg", size: 3, language: "en", folderId })), part = await read(b(`/meetings/${id}/parts/1`, "PUT", new Uint8Array([1, 2, 3])));
+    await b(`/meetings/${id}/complete`, "POST", { parts: [part] }); return settled(id);
+  };
+  // Straight into the folder, by somebody else.
+  const direct = await upload(folder);
+  expect(direct.template).toBe("interview"); expect(direct.translations.map((t) => t.language)).toEqual(["fr"]);
+  // Moved in later: minutes nobody touched are generated again, once.
+  const later = await upload(null);
+  expect(later).toMatchObject({ template: null, translations: [] });
+  await b(`/meetings/${later.id}`, "PATCH", { folderId: folder });
+  const moved = await settled(later.id);
+  expect(moved.template).toBe("interview"); expect(moved.rev).toBe(later.rev + 1); expect(moved.translations.map((t) => t.language)).toEqual(["fr"]);
+  await b(`/meetings/${later.id}`, "PATCH", { folderId: null }); await b(`/meetings/${later.id}`, "PATCH", { folderId: folder });
+  expect((await settled(later.id)).rev).toBe(moved.rev);
+  // Corrected minutes stay as they are.
+  const kept = await upload(null);
+  expect((await b(`/meetings/${kept.id}/summary`, "PUT", { summary: kept.summary, rev: kept.rev })).ok).toBe(true);
+  await b(`/meetings/${kept.id}`, "PATCH", { folderId: folder });
+  expect(await settled(kept.id)).toMatchObject({ template: null, rev: kept.rev + 1, edited: true });
+  // Ann may work in Ben's folder, but a private record of his in there is none of her rules' business.
+  const his = await made(b("/folders", "POST", { name: "Ben's" })), secret = await upload(null);
+  await made(a("/rules", "POST", { name: "In Ben's", body: { ...flow, inside: his, translate: "fr" } }));
+  expect((await b(`/meetings/${secret.id}/sharing`, "PATCH", { everyone: 0 })).ok).toBe(true);
+  await b(`/meetings/${secret.id}`, "PATCH", { folderId: his });
+  expect((await settled(secret.id)).translations).toEqual([]);
 });
 
 test("rules are checked, and belong to the person who made them", async () => {

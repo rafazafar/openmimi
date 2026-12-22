@@ -1,10 +1,11 @@
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import type { AiKind, Analytics as Data, Period } from "../shared/analytics";
 import { api } from "./api";
-import { needsAccounts } from "./people";
-import { length, message, T, usePrefs } from "./prefs";
+import { saveTable } from "./Library";
+import { Avatar, needsAccounts } from "./people";
+import { CURRENCIES, type Currency, length, message, setPref, T, usePrefs, when } from "./prefs";
 import { useApp } from "./store";
-import { Select } from "./ui";
+import { Dialog, Icon, Select, Tabs } from "./ui";
 
 const DAY = 86_400_000;
 type Column = { key: number; label: string; full: string; records: number; seconds: number };
@@ -41,25 +42,61 @@ function Columns({ title, data, of, format, steps }: { title: string; data: Colu
   );
 }
 
+/** What writing up one recorded hour takes, in hours: by hand, and by checking a finished transcript. Both are averages Notta publishes. */
+const BY_HAND = 4, CHECKING = 0.5;
+function Versus({ title, hand, here, format }: { title: string; hand: number; here: number; format: (n: number) => string }) {
+  return (
+    <figure className="versus"><figcaption>{title}</figcaption>
+      <div className="pillars"><div><span>{format(hand)}</span><i style={{ height: "100%" }} /></div><div className="ours"><span className="saved">{T("Saved", "削減")} <b>{format(hand - here)}</b><Icon n="arrow" size={14} /></span><span>{format(here)}</span><i style={{ height: `${(here / hand) * 100}%` }} /></div></div>
+      <div className="names"><span>{T("By hand", "手作業")}</span><span>OpenMimi</span></div>
+    </figure>
+  );
+}
+function RateDialog() {
+  const { show } = useApp(), p = usePrefs(), [currency, setCurrency] = useState<Currency>(p.rate ? p.currency : p.lang === "ja" ? "JPY" : "USD"), [text, setText] = useState(p.rate ? String(p.rate) : ""), rate = Number(text), ok = Number.isFinite(rate) && rate > 0 && rate < 1e7;
+  return (
+    <Dialog title={T("Labor cost setting", "人件費の設定")} onClose={() => show(null)} onSubmit={() => { if (!ok) return; setPref({ rate, currency }); show(null); }}
+      actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!ok}>{T("Confirm", "確定")}</button></>}>
+      <p className="hint">{T("Set your hourly labor cost to see what you save. It is kept in this browser only.", "1時間あたりの人件費を設定すると、削減額が表示されます。この設定はこのブラウザにのみ保存されます。")}</p>
+      <label className="field"><span>{T("Currency", "通貨")}</span><Select<Currency> value={currency} options={CURRENCIES.map((c) => [c, c] as const)} onChange={setCurrency} /></label>
+      <label className="field"><span>{T("Hourly rate", "時給")}</span><input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></label>
+    </Dialog>
+  );
+}
+
 const KINDS = (): Record<AiKind, string> => ({ minutes: T("Minutes", "議事録"), ask: T("Ask AI", "AIに質問"), translate: T("Translation", "翻訳"), insights: T("Insights", "分析") });
 export function Analytics() {
-  const { version, session } = useApp(), { lang } = usePrefs(), [period, setPeriod] = useState<Period>(30), [who, setWho] = useState<"all" | "me">("all"), [got, setGot] = useState<{ period: Period; data: Data } | null>(null), [problem, setProblem] = useState(""), [table, setTable] = useState(false);
+  const { version, session, show } = useApp(), { lang, rate, currency } = usePrefs(), [period, setPeriod] = useState<Period>(30), [who, setWho] = useState<"all" | "me">("all"), [got, setGot] = useState<{ period: Period; data: Data } | null>(null), [problem, setProblem] = useState(""), [table, setTable] = useState(false);
   useEffect(() => { let stale = false; api.analytics(period, who === "me").then((data) => { if (!stale) { setGot({ period, data }); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version, period, who]);
   const data = useMemo(() => (got ? columns(got.data, got.period, lang) : []), [got, lang]), sum = (k: "records" | "seconds") => data.reduce((n, c) => n + c[k], 0), records = sum("records"), seconds = sum("seconds"), names = KINDS(), count = (n: number) => n.toLocaleString(lang === "ja" ? "ja-JP" : "en-US");
   const ai = (Object.keys(names) as AiKind[]).map((k) => ({ kind: k, requests: 0, tokens: 0, ...got?.data.ai.find((x) => x.kind === k) })), most = Math.max(1, ...ai.map((x) => x.tokens));
   const tile = (name: string, value: string) => <div><dt>{name}</dt><dd>{got ? value : "--"}</dd></div>;
+  const hours = seconds / 3600, money = (n: number) => n.toLocaleString(lang === "ja" ? "ja-JP" : "en-US", { style: "currency", currency, maximumFractionDigits: currency === "JPY" || n >= 100 ? 0 : 2 }), work = (n: number) => length(Math.round(n * 3600 / 60) * 60 || Math.round(n * 3600)), me = got?.data.me, each = who === "all" && session.accounts && got?.data.people ? records / got.data.people : null;
+  const download = () => saveTable(T("Usage data", "利用データ"), [[T("Period", "期間"), T("Transcribed (minutes)", "文字起こし（分）"), T("Records", "記録")], ...data.map((c) => [c.full, Math.round(c.seconds / 6) / 10, c.records])]);
   return (
     <div className="analytics">
+      <Tabs value="usage" onChange={() => undefined} label={T("Analytics", "分析")} options={[["usage", T("Usage data", "利用データ")], ["log", T("Log management", "ログ管理"), true]]} />
       <div className="library-bar">
         <Select aria-label={T("Period", "期間")} value={String(period)} options={[["7", T("Last 7 days", "過去7日間")], ["30", T("Last 30 days", "過去30日間")], ["90", T("Last 90 days", "過去90日間")], ["365", T("Last 12 months", "過去12か月")]]} onChange={(p) => setPeriod(Number(p) as Period)} />
         <span title={session.accounts ? undefined : needsAccounts()}><Select<"all" | "me"> aria-label={T("Whose activity", "対象")} disabled={!session.accounts} value={who} options={[["all", T("Whole workspace", "ワークスペース全体")], ["me", T("Only me", "自分のみ")]]} onChange={setWho} /></span>
-        <button type="button" className="button push" aria-pressed={table} onClick={() => setTable(!table)}>{table ? T("Show charts", "グラフで表示") : T("Show as table", "表で表示")}</button>
+        <button type="button" className="button push" onClick={() => show(<RateDialog />)}>{T("Labor cost setting", "人件費の設定")}{rate > 0 && <span className="currency">{currency}</span>}</button>
       </div>
       {problem && <p role="alert" className="problem">{problem}</p>}
-      <dl className="tiles">{tile(T("Transcribed", "文字起こし"), length(seconds))}{tile(T("Records", "記録"), count(records))}{tile(T("Average length", "平均時間"), records ? length(Math.round(seconds / records)) : "--")}{tile(T("AI requests", "AIへのリクエスト"), count(ai.reduce((n, x) => n + x.requests, 0)))}</dl>
+      <div className="overview">
+        <section><h2>{T("Stats", "統計")}</h2>
+          <dl className="tiles">{tile(T("Time transcribed", "文字起こし時間"), length(seconds))}{tile(T("Records created", "作成した記録"), count(records))}{tile(T("Average length per record", "1件あたりの平均時間"), records ? length(Math.round(seconds / records)) : "--")}{tile(T("Average records per member", "メンバー1人あたりの記録"), each === null ? "--" : count(Math.round(each * 10) / 10))}</dl></section>
+        <section><header><h2>{T("Insights", "分析")}</h2><span className="how" tabIndex={0} title={T("An estimate. Writing up one recorded hour takes about 4 hours by hand, or about 30 minutes when you only check a finished transcript. These are averages published by Notta.", "推定値です。1時間の録音の書き起こしには、手作業で約4時間、完成した文字起こしの確認だけなら約30分かかるものとして計算しています。Notta が公表している平均値です。")}>{T("How is this calculated?", "計算方法")}</span></header>
+          <div className="insight-pair">{!got ? null : !seconds ? <p className="none">{T("Shown once something is transcribed.", "文字起こしが完了すると表示されます。")}</p> : <><Versus title={T("Working time", "作業時間")} hand={hours * BY_HAND} here={hours * CHECKING} format={work} />
+            {rate > 0 ? <Versus title={T("Labor cost", "人件費")} hand={hours * BY_HAND * rate} here={hours * CHECKING * rate} format={money} /> : <div className="ask-rate"><p>{T("Set your hourly labor cost to see what you save.", "人件費を設定すると、削減額が表示されます。")}</p><button type="button" className="button" onClick={() => show(<RateDialog />)}>{T("Set labor cost", "人件費を設定")}</button></div>}</>}</div></section>
+      </div>
+      <header className="section-head"><h2>{T("Over time", "推移")}</h2><div><button type="button" className="button" aria-pressed={table} onClick={() => setTable(!table)}>{table ? T("Show charts", "グラフで表示") : T("Show as table", "表で表示")}</button><button type="button" className="button primary" disabled={!got} onClick={download}><Icon n="download" />{T("Export to CSV", "CSVに書き出す")}</button></div></header>
       {got && (table ? <table><thead><tr><th>{T("Period", "期間")}</th><th className="num">{T("Transcribed", "文字起こし")}</th><th className="num">{T("Records", "記録")}</th></tr></thead><tbody>{data.map((c) => <tr key={c.key}><td>{c.full}</td><td className="num">{length(c.seconds)}</td><td className="num">{count(c.records)}</td></tr>)}</tbody></table>
         : records ? <div className="charts"><Columns title={T("Time transcribed", "文字起こし時間")} data={data} of="seconds" format={length} steps={TIMES} /><Columns title={T("New records", "新しい記録")} data={data} of="records" format={count} steps={COUNTS} /></div>
         : <p className="none">{T("No records in this period.", "この期間の記録はありません。")}</p>)}
+      <h2>{T("Member usage data", "メンバーの利用データ")}</h2>
+      {session.accounts ? <><table className="members"><thead><tr><th>{T("Name & email", "名前とメールアドレス")}</th><th className="num">{T("Time transcribed", "文字起こし時間")}</th><th className="num">{T("Records", "記録")}</th><th className="num">{T("Average length", "平均時間")}</th><th className="date">{T("Join date", "参加日")}</th></tr></thead>
+        <tbody>{me && session.me && <tr><td><span className="member"><Avatar person={session.me} size={28} /><span><b>{session.me.name}</b><small>{session.me.email}</small></span></span></td><td className="num">{length(me.seconds)}</td><td className="num">{count(me.records)}</td><td className="num">{me.records ? length(Math.round(me.seconds / me.records)) : "--"}</td><td className="date">{when(me.joined).slice(0, 10)}</td></tr>}</tbody></table>
+        <p className="hint">{T("You see only your own figures. Seeing other members’ figures needs an administrator role, which is not available yet.", "表示されるのは自分のデータのみです。ほかのメンバーのデータの表示には管理者の役割が必要ですが、まだ使えません。")}</p></> : <p className="hint">{needsAccounts()}</p>}
       <h2>{T("AI usage", "AIの利用状況")}</h2>
       <table className="ai-use"><thead><tr><th>{T("Feature", "機能")}</th><th className="num">{T("Requests", "リクエスト")}</th><th className="num">{T("Tokens", "トークン")}</th><th aria-hidden="true" /></tr></thead>
         <tbody>{ai.map((x) => <tr key={x.kind}><td>{names[x.kind]}</td><td className="num">{got ? count(x.requests) : "--"}</td><td className="num">{got ? count(x.tokens) : "--"}</td><td aria-hidden="true"><span className="share"><i style={{ width: `${(x.tokens / most) * 100}%` }} /></span></td></tr>)}</tbody></table>

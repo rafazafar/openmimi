@@ -291,11 +291,15 @@ test("a transcript can be translated, and corrected lines are translated again",
   await settled(id);
   const translated = () => vi.waitFor(async () => { const t = (await (await call(path)).json()) as Translation; expect(t.status).not.toBe("working"); return t; }, { timeout: 8000, interval: 50 });
   expect((await call(path, "POST")).status).toBe(202);
-  expect(await translated()).toEqual({ language: "fr", status: "ready", error: null, missing: 0, lines: { 0: "French: リリースは金曜日です。", 1: "French: Sounds good.", 2: "French: ja/en/9" } });
+  expect(await translated()).toEqual({ language: "fr", status: "ready", error: null, missing: 0, at: expect.any(Number), lines: { 0: "French: リリースは金曜日です。", 1: "French: Sounds good.", 2: "French: ja/en/9" } });
   await call(`/meetings/${id}/segments/1`, "PATCH", { text: "Sounds bad." });
-  expect((await get(id)).translations).toEqual([{ language: "fr", status: "ready", error: null, missing: 1 }]);
+  expect((await get(id)).translations).toEqual([{ language: "fr", status: "ready", error: null, missing: 1, at: expect.any(Number) }]);
   await call(path, "POST");
   expect((await translated()).lines[1]).toBe("French: Sounds bad.");
+  // Again: every line is sent once more, not only the missing ones.
+  await env.DB.prepare("UPDATE translated SET text = 'Old' WHERE meeting_id = ?").bind(id).run();
+  await call(path, "POST"); expect((await translated()).lines[0]).toBe("Old");
+  await call(`${path}?again=1`, "POST"); expect((await translated()).lines[0]).toBe("French: リリースは金曜日です。");
   await call(`/meetings/${id}/segments/2`, "PATCH", { text: "UNTRANSLATABLE" });
   await call(path, "POST");
   expect(await translated()).toMatchObject({ status: "failed", error: "The AI server returned 400: Too hard", missing: 1 });

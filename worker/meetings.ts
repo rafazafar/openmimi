@@ -12,8 +12,9 @@ import { checkOpening, deleteForever, needFolder, parent } from "./library";
 import { linkTitle, typeByName } from "./links";
 import { notice, pickTemplate } from "./minutes";
 import { notes, settleHighlights } from "./notes";
-import type { ProcessParams } from "./process";
 import { liveAddress } from "./providers";
+import { applyFolderRules } from "./rules";
+import { startRun } from "./steps";
 import { dropTranslated, translate } from "./words";
 import { getWorkspace } from "./workspace";
 
@@ -100,17 +101,6 @@ meetings.post("/meetings/:id/complete", async (c) => {
   return c.body(null, 202);
 });
 
-/** Claims the meeting for a new run, then starts it. The claim fails if another run is working on it. */
-async function startRun(env: Env, id: string, from: ProcessParams["from"], allowed: string, language: Language | null = null) {
-  const run = crypto.randomUUID(), status = from === "audio" ? "transcribing" : "summarizing";
-  const claim = await env.DB.prepare(`UPDATE meetings SET status = ?, error = NULL, run_id = ?, language = COALESCE(?, language) WHERE id = ? AND status IN (${allowed})`).bind(status, run, language, id).run();
-  if (claim.meta.changes === 0) throw bad("This meeting is already being processed.", 409);
-  try { await env.PROCESS.create({ id: run, params: { meetingId: id, from } }); }
-  catch (e) {
-    await env.DB.prepare("UPDATE meetings SET status = iif(EXISTS (SELECT 1 FROM segments WHERE meeting_id = meetings.id), 'ready', 'failed'), error = 'Processing could not start. Try again.' WHERE id = ? AND run_id = ?").bind(id, run).run();
-    throw e;
-  }
-}
 meetings.post("/meetings/:id/transcribe", async (c) => {
   const { language } = await json(c), id = c.req.param("id");
   if (!isLanguage(language)) throw bad("Unknown language.");
@@ -145,8 +135,11 @@ meetings.get("/meetings/:id", async (c) => {
 meetings.patch("/meetings/:id", async (c) => {
   const b = await json(c), title = b.title === undefined ? null : text(b.title, "Title", 200), to = parent(b.folderId);
   if (to) needFolder(c.var.reach, to, 2);
-  if (to !== undefined) checkOpening(c.var.reach, (await c.env.DB.prepare("SELECT owner_id AS ownerId, everyone, folder_id AS \"from\" FROM meetings WHERE id = ?").bind(c.req.param("id")).first<{ ownerId: string | null; everyone: number; from: string | null }>())!, to);
+  const was = to === undefined ? null : (await c.env.DB.prepare("SELECT owner_id AS ownerId, everyone, folder_id AS \"from\" FROM meetings WHERE id = ?").bind(c.req.param("id")).first<{ ownerId: string | null; everyone: number; from: string | null }>())!;
+  if (was) checkOpening(c.var.reach, was, to!);
   changedOne(await c.env.DB.prepare("UPDATE meetings SET title = COALESCE(?1, title), folder_id = iif(?2, ?3, folder_id) WHERE id = ?4").bind(title, Number(to !== undefined), to ?? null, c.req.param("id")).run());
+  // The record has moved either way, so a rule that fails is only logged.
+  if (to && was!.from !== to) await applyFolderRules(c.env, c.req.param("id")).catch((e) => console.error("Automations failed", c.req.param("id"), e));
   return c.body(null, 204);
 });
 meetings.post("/meetings/:id/insights", async (c) => {
