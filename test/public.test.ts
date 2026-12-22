@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import type { LinkChange, PublicLink, SharedRecord } from "../shared/types";
+import type { LinkChange, Meeting, MeetingListItem, PublicLink, SharedRecord } from "../shared/types";
 import app from "../worker/index";
 import { access, idOf, person, serveKeys, type Someone } from "./people";
 
@@ -104,4 +104,16 @@ test("only the owner can make a record public", async () => {
   for (const method of ["GET", "PUT", "DELETE"]) expect((await bob(`/meetings/${mine}/public`, method, method === "PUT" ? {} : undefined)).status).toBe(403);
   expect((await put(bob, hidden)).status).toBe(404);
   expect((await put(bob, old)).status).toBe(200);
+});
+test("records are marked as shared while their link works, for everyone who can see them", async () => {
+  const id = await record(ann), other = await record(ann);
+  const marked = async () => { const list = (await (await bob("/meetings")).json()) as MeetingListItem[], of = (x: string) => list.find((m) => m.id === x)!.isPublic; return [of(id), of(other), ((await (await bob(`/meetings/${id}`)).json()) as Meeting).isPublic]; };
+  expect(await marked()).toEqual([false, false, false]);
+  await share(ann, id, { days: 7 });
+  expect(await marked()).toEqual([true, false, true]);
+  await env.DB.prepare("UPDATE public_links SET expires_at = ? WHERE meeting_id = ?").bind(Date.now() - 2000, id).run();
+  expect(await marked()).toEqual([false, false, false]);
+  await share(ann, id, { days: null });
+  await ann("/workspace", "PATCH", { publicLinks: false });
+  expect(await marked()).toEqual([false, false, false]);
 });

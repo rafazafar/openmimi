@@ -19,7 +19,7 @@ import { Sidebar } from "./Shell";
 import { seenName, useApp } from "./store";
 import { type Jump, type Seeking, Transcript } from "./Transcript";
 import { useTranslation, withTranslation } from "./Translate";
-import { Dialog, Empty, FileIcon, Icon, IconButton, type IconName, Link, Menu, type MenuItem, Off, Select, Star, Tabs, useEscape } from "./ui";
+import { Dialog, Empty, FileIcon, Icon, IconButton, type IconName, Link, Menu, type MenuItem, Off, Select, SharedTag, Star, Tabs, useEscape } from "./ui";
 
 /** What is open next to the transcript. The minutes move in with the transcript when something else takes their place. */
 type Panel = "ask" | "marks" | "comments" | "insights";
@@ -86,7 +86,7 @@ export function MeetingPage({ id }: { id: string }) {
         <div className="about">
           <p className="crumbs"><Icon n="folder" size={14} /><Link to="/records">{T("All Records", "すべての記録")}</Link>{path.map((f) => <span key={f.id}><Icon n="right" size={12} /><Link to={`/folders/${f.id}`}>{f.name}</Link></span>)}</p>
           <div className="title">{m && edits ? <Title name={m.name} onSave={(t) => change(api.rename(id, t))} /> : <h1>{name}</h1>}
-            {m && <p className="meta"><FileIcon type={m.contentType} /><span>{when(m.createdAt)}</span>{m.duration !== null && <span>{length(m.duration)}</span>}<span>{spokenName(m.language)}</span></p>}</div>
+            {m && <p className="meta"><FileIcon type={m.contentType} /><span>{when(m.createdAt)}</span>{m.duration !== null && <span>{length(m.duration)}</span>}<span>{spokenName(m.language)}</span></p>}{m?.isPublic && <SharedTag />}</div>
         </div>
         {m && <div className="toolbar" role="toolbar" aria-label={T("Record actions", "記録の操作")}>
           <IconButton icon="panel" label={beside ? T("Show minutes in a tab", "議事録をタブで表示") : T("Show minutes on the side", "議事録を横に表示")} aria-pressed={beside} className="wide-only" onClick={() => setSide(beside ? null : "minutes")} />

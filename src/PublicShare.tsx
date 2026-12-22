@@ -18,9 +18,9 @@ const PLACES: { name: string; color: string; to: (url: string) => string; d: str
 
 /** Shares one record with anyone who has the link. */
 export function PublicShare({ id, video, tabs, at }: { id: string; video: boolean; tabs: ReactNode; at?: Element | null }) {
-  const { session, say, show } = useApp(), allowed = session.workspace?.publicLinks ?? false, [link, setLink] = useState<PublicLink | null | undefined>(undefined), [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), [secret, setSecret] = useState<string | null>(null), [qr, setQr] = useState(false);
+  const { session, say, show, changed } = useApp(), allowed = session.workspace?.publicLinks ?? false, [link, setLink] = useState<PublicLink | null | undefined>(undefined), [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), [secret, setSecret] = useState<string | null>(null), [qr, setQr] = useState(false);
   useEffect(() => { let stale = false; api.publicLink(id).then((l) => { if (!stale) setLink(l); }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [id]);
-  const run = async (job: () => Promise<PublicLink | null>) => { setBusy(true); setProblem(""); try { setLink(await job()); return true; } catch (e) { setProblem(message(e)); return false; } finally { setBusy(false); } };
+  const run = async (job: () => Promise<PublicLink | null>) => { setBusy(true); setProblem(""); try { setLink(await job()); changed(); return true; } catch (e) { setProblem(message(e)); return false; } finally { setBusy(false); } };
   const set = (change: LinkChange) => run(() => api.setPublicLink(id, change)), on = Boolean(link) && allowed, over = link?.expiresAt != null && link.expiresAt < Date.now(), url = link ? location.origin + link.path : "";
   const code = useMemo(() => (qr && url ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderSVG(url, { border: 2 }))}` : ""), [qr, url]);
   const savePassword = async () => { const p = secret?.trim(); if (p && await set({ password: p })) { setSecret(null); say(T("Password saved.", "パスワードを保存しました。")); } };

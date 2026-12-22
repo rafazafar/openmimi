@@ -45,10 +45,11 @@ const FROM = `meetings m LEFT JOIN (SELECT value->>0 AS id, value->>1 AS given, 
   LEFT JOIN grants g ON g.meeting_id = m.id AND g.user_id = ?1 LEFT JOIN stars s ON s.meeting_id = m.id AND s.user_id = ?1`;
 const LEVEL = "max(iif(m.owner_id IS ?1, 2, 0), COALESCE(g.level, 0), COALESCE(p.given, 0), min(m.everyone, iif(m.folder_id IS NULL, 2, COALESCE(p.everyone, 0))))";
 const COLS = `m.id, ${NAME} AS name, m.status, m.duration, m.created_at AS createdAt, m.folder_id AS folderId, m.content_type AS contentType, m.language, m.deleted_at AS deletedAt,
-  m.owner_id AS ownerId, m.everyone, ${LEVEL} AS level, s.user_id IS NOT NULL AS starred, g.level IS NOT NULL AND m.owner_id IS NOT ?1 AS given`;
+  m.owner_id AS ownerId, m.everyone, ${LEVEL} AS level, s.user_id IS NOT NULL AS starred, g.level IS NOT NULL AND m.owner_id IS NOT ?1 AS given,
+  EXISTS (SELECT 1 FROM public_links l JOIN workspace w ON w.key = 'publicLinks' AND w.value = 'true' WHERE l.meeting_id = m.id AND (l.expires_at IS NULL OR l.expires_at > unixepoch() * 1000)) AS isPublic`;
 
-type Raw<T> = Omit<T, "starred" | "given"> & { starred: number; given: number };
-const tidy = (r: Reach) => <T extends { starred: number; given: number; folderId: string | null }>(m: T) => ({ ...m, starred: Boolean(m.starred), given: Boolean(m.given), folderId: m.folderId && folderLevel(r, m.folderId) > 0 ? m.folderId : null });
+type Raw<T> = Omit<T, "starred" | "given" | "isPublic"> & { starred: number; given: number; isPublic: number };
+const tidy = (r: Reach) => <T extends { starred: number; given: number; isPublic: number; folderId: string | null }>(m: T) => ({ ...m, starred: Boolean(m.starred), given: Boolean(m.given), isPublic: Boolean(m.isPublic), folderId: m.folderId && folderLevel(r, m.folderId) > 0 ? m.folderId : null });
 
 const VIEW: Record<View, string> = {
   recent: "m.deleted_at IS NULL", starred: "m.deleted_at IS NULL AND s.user_id IS NOT NULL", mine: "m.deleted_at IS NULL AND m.owner_id = ?1",

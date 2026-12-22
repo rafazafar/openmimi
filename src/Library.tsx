@@ -6,7 +6,7 @@ import { inOrder, useWays } from "./New";
 import { Creator, needsAccounts, ShareDialog } from "./people";
 import { formatName, length, N, size, stateName, T, when, words } from "./prefs";
 import { useApp, useMeetings } from "./store";
-import { Checkbox, Dialog, Empty, FileIcon, FolderIcon, go, Icon, IconButton, type IconName, later, Link, Menu, type MenuItem, Off, Select, Star } from "./ui";
+import { Checkbox, Dialog, Empty, FileIcon, FolderIcon, go, Icon, IconButton, type IconName, later, Link, Menu, type MenuItem, Off, Select, SharedTag, Star } from "./ui";
 
 /* ---------- dialogs ---------- */
 export function Confirm({ title, action, plain, onYes, children }: { title: string; action: string; /** Nothing is lost by it. */ plain?: boolean; onYes: () => void; children: ReactNode }) {
@@ -158,7 +158,7 @@ function MeetingRow({ m, on, onPick, dragging, showPlace }: { m: MeetingListItem
   return (
     <tr draggable={edit} onDragStart={drag({ meetings: dragging.map((x) => x.id), from: dragging.map((x) => x.folderId) })} aria-selected={on} className={on ? "on" : ""}>
       <td className="tick"><Checkbox label={T(`Select ${m.name}`, `${m.name} を選択`)} on={on} onChange={onPick} /></td>
-      <td className="name"><div><FileIcon type={m.contentType} /><Link to={`/m/${m.id}`}>{m.name}</Link>{m.everyone === 0 && <Private />}{state && <span className={`pill ${m.status}`}>{state}</span>}{place && <span className="pill place">{place.name}</span>}
+      <td className="name"><div><FileIcon type={m.contentType} /><Link to={`/m/${m.id}`}>{m.name}</Link>{m.everyone === 0 && <Private />}{m.isPublic && !state && <SharedTag />}{state && <span className={`pill ${m.status}`}>{state}</span>}{place && <span className="pill place">{place.name}</span>}
         <span className="tools"><Star on={m.starred} onChange={(x) => a.star("meetings", m.id, x)} /><Menu label={m.name} items={[
           edit && { label: T("Rename", "名前を変更"), icon: "edit", run: () => a.rename(m) }, edit && { label: T("Move to Folder", "フォルダに移動"), icon: "folderMove", run: () => a.askMove([m]) }, shareItem(a, "meetings", m),
           ...(m.status === "ready" || m.status === "summarizing" ? [null, ...exportItems((f) => void a.download(m, f))] : []),

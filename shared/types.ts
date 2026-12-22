@@ -40,6 +40,8 @@ export type View = (typeof VIEWS)[number];
 export type MeetingListItem = Access & {
   id: string; name: string; status: Status; duration: number | null; createdAt: number;
   folderId: string | null; contentType: string; language: Language;
+  /** A public link opens it right now. */
+  isPublic: boolean;
   /** When it was moved to the trash. */
   deletedAt: number | null;
   /** Where the search text was found, when searching. */

@@ -42,6 +42,8 @@ export const IconButton = ({ icon, label, size = 18, ...p }: { icon: IconName; l
 export const Off = ({ className = "", children, label, why }: { className?: string; children: ReactNode; label?: string; why?: string }) =>
   <button type="button" className={`off ${className}`} aria-disabled="true" aria-label={label && `${label}. ${why ?? later()}`} title={label ? `${label}: ${why ?? later()}` : why ?? later()} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>{children}</button>;
 export const OffIcon = ({ icon, label, className = "" }: { icon: IconName; label: string; className?: string }) => <Off className={`icon-button ${className}`} label={label}><Icon n={icon} size={18} /></Off>;
+/** Marks a record that anyone with its link can open. */
+export const SharedTag = () => <span className="pill shared-tag" title={T("Anyone with the public link can view this.", "公開リンクを知っている人は誰でも閲覧できます。")}>{T("Shared", "共有中")}</span>;
 /** A star that is either on or off. */
 export const Star = ({ on, onChange, className = "" }: { on: boolean; onChange: (on: boolean) => void; className?: string }) => <button type="button" className={`icon-button star ${on ? "on" : ""} ${className}`} aria-pressed={on} aria-label={T("Star", "スター")} title={on ? T("Remove star", "スターを外す") : T("Star", "スターを付ける")} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onChange(!on); }}><Icon n="star" size={18} solid={on} /></button>;
 export function Select<V extends string>({ value, options, onChange, ...p }: { value: V; options: readonly (readonly [V, string])[]; onChange: (v: V) => void; id?: string; "aria-label"?: string; disabled?: boolean }) {
