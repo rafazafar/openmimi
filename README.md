@@ -8,7 +8,9 @@
 
 Open source, and hosted in your own Cloudflare account. An alternative to Notta.
 
-[Features](#features) &nbsp;·&nbsp; [Deploy](#deploy-to-cloudflare) &nbsp;·&nbsp; [Privacy](#what-leaves-your-account) &nbsp;·&nbsp; [Roadmap](https://github.com/rafazafar/openmimi/issues/1) &nbsp;·&nbsp; [MIT License](LICENSE)
+[Website](https://openmimi.zafar.dev) &nbsp;·&nbsp; [Features](#features) &nbsp;·&nbsp; [Deploy](#deploy-to-cloudflare) &nbsp;·&nbsp; [Privacy](#what-leaves-your-account) &nbsp;·&nbsp; [Roadmap](https://github.com/rafazafar/openmimi/issues/1) &nbsp;·&nbsp; [MIT License](LICENSE)
+
+<a href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a>
 
 <br>
 
@@ -50,10 +52,25 @@ Open source, and hosted in your own Cloudflare account. An alternative to Notta.
 
 You need:
 
-- Node 22 or later.
 - A Cloudflare account on the Workers Paid plan. The free plan allows 10 ms of processing per step, which long transcripts are likely to exceed.
 - An [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys), for transcription.
 - Optional: an OpenAI API key, or a key for [another server](#settings) that supports OpenAI's Responses API. Minutes, Ask AI, insights and translation need it.
+
+### With the button
+
+<a href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a>
+
+1. Select the button. Cloudflare copies this repository to your GitHub or GitLab account.
+2. Enter a password for signing in and your ElevenLabs API key. Keep the suggested names, then deploy.
+3. Open the address Cloudflare shows you, and sign in.
+
+To turn on the AI features, open **Workers & Pages** in the Cloudflare dashboard, select your Worker, then **Settings > Variables and Secrets**. Add `OPENAI_API_KEY` as a secret.
+
+Changes you push to your copy deploy automatically.
+
+### From your computer
+
+You also need Node 22 or later.
 
 **1. Deploy.** The first deploy creates the database and the storage bucket.
 

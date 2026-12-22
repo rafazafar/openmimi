@@ -1,0 +1,8 @@
+// Settings a server may leave out. Wrangler can't generate these, because .dev.vars.example keeps them commented out.
+interface __BaseEnv_Env {
+  OPENAI_API_KEY?: string;
+  OPENAI_BASE_URL?: string;
+  SUMMARY_MODEL?: string;
+  ACCESS_TEAM_DOMAIN?: string;
+  ACCESS_AUD?: string;
+}

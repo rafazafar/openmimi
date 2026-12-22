@@ -1,12 +1,13 @@
 # Copy to .dev.vars for local development. In production set these with `npx wrangler secret put NAME`.
+# The Deploy to Cloudflare button asks for every line that is not commented out, and none can be skipped. Keep optional ones commented.
 APP_PASSWORD=
 ELEVENLABS_API_KEY=
 # Optional. Without it, meetings are transcribed but get no minutes, and the other AI features stay off.
-OPENAI_API_KEY=
+# OPENAI_API_KEY=
 # Optional. Another server that supports OpenAI's Responses API, and the model it should use. Without them, OpenAI is used.
-OPENAI_BASE_URL=
-SUMMARY_MODEL=
+# OPENAI_BASE_URL=
+# SUMMARY_MODEL=
 
 # Optional. Sign in through Cloudflare Access instead of a shared password. See "Who can sign in" in README.md.
-ACCESS_TEAM_DOMAIN=
-ACCESS_AUD=
+# ACCESS_TEAM_DOMAIN=
+# ACCESS_AUD=

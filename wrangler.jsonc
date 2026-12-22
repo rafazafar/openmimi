@@ -7,8 +7,9 @@
   "build": { "command": "npm run build", "watch_dir": ["src", "shared"] },
   "assets": { "directory": "dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
   // No IDs here on purpose: the first deploy creates the database and bucket in your account.
-  "d1_databases": [{ "binding": "DB", "migrations_dir": "migrations" }],
-  "r2_buckets": [{ "binding": "FILES" }],
+  // The Deploy to Cloudflare button offers these names as defaults.
+  "d1_databases": [{ "binding": "DB", "database_name": "openmimi-db", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "openmimi-files" }],
   "workflows": [
     { "binding": "PROCESS", "name": "openmimi-process", "class_name": "ProcessMeeting" },
     { "binding": "TRANSLATE", "name": "openmimi-translate", "class_name": "TranslateMeeting" }
