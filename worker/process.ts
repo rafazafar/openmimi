@@ -3,23 +3,25 @@ import { NonRetryableError } from "cloudflare:workflows";
 import { toSegments } from "../shared/transcript";
 import { readLink } from "../shared/links";
 import type { Language } from "../shared/types";
+import { reach } from "./access";
 import { mailReady } from "./mail";
 import { hasAi } from "./ai";
 import { audioKey, getSegments, getSpeakers, rawKey } from "./db";
 import { copyLink } from "./links";
 import { summarize, templateSections } from "./minutes";
 import { settleHighlights } from "./notes";
+import { backgroundFor, wordsFor } from "./projects";
 import { transcribe, type Transcription } from "./providers";
 import { applyRules } from "./rules";
 import { reason, RETRY } from "./steps";
-import { dropTranslated, getWords } from "./words";
+import { dropTranslated } from "./words";
 
-export type ProcessParams = { meetingId: string; from: "audio" | "transcript" };
+export type ProcessParams = { meetingId: string; from: "audio" | "transcript"; /** Missing on runs from before projects. */ by?: string };
 
 /** Every write checks run_id, so a run that was replaced or whose meeting was deleted changes nothing. */
 export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
   async run(event: Readonly<WorkflowEvent<ProcessParams>>, step: WorkflowStep) {
-    const { meetingId: id, from } = event.payload, run = event.instanceId, { DB, FILES } = this.env;
+    const { meetingId: id, from, by = "" } = event.payload, run = event.instanceId, { DB, FILES } = this.env;
     const finish = async (name: string, status: "ready" | "failed", error: string | null) => {
       await step.do(name, async () => {
         await DB.prepare("UPDATE meetings SET status = ?, error = ? WHERE id = ? AND run_id = ?").bind(status, error, id, run).run();
@@ -40,9 +42,10 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
           // A retry after a crash must not pay for the same transcription twice.
           if (await FILES.head(rawKey(id, run))) return;
           const m = await DB.prepare("SELECT filename, language, source_url AS url, size FROM meetings WHERE id = ? AND run_id = ?").bind(id, run).first<{ filename: string; language: Language; url: string | null; size: number }>();
-          if (m?.url && !m.size) return void (await FILES.put(rawKey(id, run), await transcribe(this.env, m.url, m.filename, m.language, await getWords(DB))));
+          const words = await wordsFor(DB, await reach(DB, { id: by }), id);
+          if (m?.url && !m.size) return void (await FILES.put(rawKey(id, run), await transcribe(this.env, m.url, m.filename, m.language, words)));
           if (!m || !(await FILES.head(audioKey(id)))) throw new NonRetryableError("The recording is no longer in storage.");
-          await FILES.put(rawKey(id, run), await transcribe(this.env, async () => (await FILES.get(audioKey(id)))!, m.filename, m.language, await getWords(DB)));
+          await FILES.put(rawKey(id, run), await transcribe(this.env, async () => (await FILES.get(audioKey(id)))!, m.filename, m.language, words));
         });
         await step.do("save transcript", RETRY, async () => {
           const raw = await FILES.get(rawKey(id, run));
@@ -76,7 +79,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
       await step.do("summarize", RETRY, async () => {
         const [segments, names, m] = await Promise.all([getSegments(DB, id), getSpeakers(DB, id), DB.prepare("SELECT template, minutes_language AS language, owner_id AS owner FROM meetings WHERE id = ?").bind(id).first<{ template: string | null; language: string | null; owner: string | null }>()]);
         if (!segments.length) throw new NonRetryableError("There is no transcript to generate minutes from.");
-        const summary = await summarize(this.env, { kind: "minutes", user: m?.owner ?? null }, segments, names, { template: await templateSections(DB, m?.template ?? null), language: m?.language ?? null });
+        const summary = await summarize(this.env, { kind: "minutes", user: m?.owner ?? null }, segments, names, { template: await templateSections(DB, m?.template ?? null), language: m?.language ?? null, background: await backgroundFor(DB, await reach(DB, { id: by }), id) });
         await DB.prepare("UPDATE meetings SET summary = ?, summary_rev = summary_rev + 1, summary_edited = 0 WHERE id = ? AND run_id = ?").bind(JSON.stringify(summary), id, run).run();
       });
     } catch (e) {

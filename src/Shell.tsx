@@ -1,13 +1,13 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { clock } from "../shared/transcript";
-import type { MeetingListItem } from "../shared/types";
+import { folderPath, type MeetingListItem } from "../shared/types";
 import { api } from "./api";
 import { useInstall } from "./install";
 import { Avatar } from "./people";
 import { message, setPref, spokenName, T, usePrefs, when } from "./prefs";
 import type { Recorder } from "./recorder";
 import { useApp, useMeetings } from "./store";
-import { Dialog, FileIcon, FolderIcon, go, Icon, IconButton, type IconName, Link, Menu, Off, useEscape, usePath } from "./ui";
+import { Dialog, FileIcon, go, Icon, IconButton, type IconName, Link, Menu, Off, PlaceIcon, useEscape, usePath } from "./ui";
 
 export const Logo = () => <span className="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" aria-hidden="true"><path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6" /></svg>openmimi</span>;
 
@@ -27,18 +27,29 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-function Item({ to, icon, children, on }: { to?: string; icon: IconName; children: string; on?: boolean }) {
+function Item({ to, icon, children, on, within }: { to?: string; icon: IconName; children: string; on?: boolean; /** What is open is listed under this. */ within?: boolean }) {
   const inside = <><Icon n={icon} /><span>{children}</span></>;
-  return to ? <Link to={to} className="nav-item" aria-current={on ? "page" : undefined} title={children}>{inside}</Link> : <Off className="nav-item" label={children}>{inside}</Off>;
+  return to ? <Link to={to} className={`nav-item ${within ? "within" : ""}`} aria-current={on ? "page" : undefined} title={children}>{inside}</Link> : <Off className="nav-item" label={children}>{inside}</Off>;
+}
+/** The way to all projects, with the starred ones under it. */
+function Projects({ folded }: { folded?: boolean }) {
+  const { folders } = useApp(), path = usePath(), open = path.startsWith("/folders/") ? folderPath(folders ?? [], path.split("/")[2] ?? null)[0]?.id : undefined;
+  const starred = folded ? [] : (folders ?? []).filter((f) => f.root && f.starred), within = starred.some((f) => f.id === open);
+  return (
+    <div className="nav-list projects">
+      <Item to="/records" icon="project" on={/^\/(records|folders)/.test(path) && path !== "/records/starred" && !within} within={within}>{T("Projects", "プロジェクト")}</Item>
+      {starred.map((f) => <Link key={f.id} to={`/folders/${f.id}`} className="nav-item sub" aria-current={f.id === open ? "page" : undefined} title={f.name}><PlaceIcon project /><span>{f.name}</span></Link>)}
+    </div>
+  );
 }
 const CLOSED = "openmimi-starred-closed";
-/** Starred folders and records, listed under a heading that folds. */
+/** Starred folders and records, listed under a heading that folds. Starred projects are under Projects. */
 function Starred({ folded }: { folded?: boolean }) {
   const { list } = useMeetings({ view: "starred" }), { folders } = useApp(), path = usePath(), [closed, setClosed] = useState(() => { try { return localStorage.getItem(CLOSED) === "1"; } catch { return false; } });
-  const all = [...(folders ?? []).filter((f) => f.starred).map((f) => ({ id: f.id, name: f.name, to: `/folders/${f.id}`, icon: <FolderIcon /> })), ...(list ?? []).map((m) => ({ id: m.id, name: m.name, to: `/m/${m.id}`, icon: <FileIcon type={m.contentType} /> }))].slice(0, 20);
+  const all = [...(folders ?? []).filter((f) => f.starred && !f.root).map((f) => ({ id: f.id, name: f.name, to: `/folders/${f.id}`, icon: <PlaceIcon project={false} /> })), ...(list ?? []).map((m) => ({ id: m.id, name: m.name, to: `/m/${m.id}`, icon: <FileIcon type={m.contentType} /> }))].slice(0, 20);
   const fold = () => { setClosed(!closed); try { localStorage.setItem(CLOSED, closed ? "0" : "1"); } catch { /* lasts until reload */ } };
   return (
-    <div className="starred">
+    <div className="nav-list">
       <div className="nav-row"><Item to="/records/starred" icon="star" on={path === "/records/starred"}>{T("Starred", "スター付き")}</Item>
         {!folded && all.length > 0 && <IconButton icon={closed ? "down" : "up"} size={14} label={closed ? T("Show starred", "スター付きを表示") : T("Hide starred", "スター付きを隠す")} aria-expanded={!closed} onClick={fold} />}</div>
       {!folded && !closed && all.map((x) => <Link key={x.id} to={x.to} className="nav-item sub" aria-current={path === x.to ? "page" : undefined} title={x.name}>{x.icon}<span>{x.name}</span></Link>)}
@@ -50,7 +61,7 @@ export function Sidebar({ folded, onFold }: { folded?: boolean; onFold?: () => v
   return (
     <nav className="sidebar" aria-label={T("Main", "メイン")}>
       <Item to="/" icon="home" on={path === "/"}>{T("Home", "ホーム")}</Item>
-      <Item to="/records" icon="folder" on={/^\/(records|folders)/.test(path) && path !== "/records/starred"}>{T("All Records", "すべての記録")}</Item>
+      <Projects folded={folded} />
       <Item to="/ask" icon="spark" on={path.startsWith("/ask")}>{T("Ask AI", "AIに質問")}</Item>
       <Item icon="calendar">{T("Upcoming events", "今後の予定")}</Item>
       <hr />
@@ -138,7 +149,7 @@ export function QuickFind() {
         {problem && <p role="alert" className="problem">{problem}</p>}
         {!query && meetings.length > 0 && <p className="list-head">{T("Recent", "最近")}</p>}
         <ul ref={list} aria-busy={found?.q !== query}>
-          {places.map((f) => <li key={f.id}><Link to={`/folders/${f.id}`} onClick={close}><FolderIcon /><span className="name">{f.name}</span></Link></li>)}
+          {places.map((f) => <li key={f.id}><Link to={`/folders/${f.id}`} onClick={close}><PlaceIcon project={f.root} /><span className="name">{f.name}</span></Link></li>)}
           {meetings.map((m) => <li key={m.id}><Link to={`/m/${m.id}`} onClick={close}><FileIcon type={m.contentType} /><span className="name">{m.name}{m.match && <span className="match">{around(m.match, found!.q)}</span>}</span><span className="meta">{when(m.createdAt)}</span></Link></li>)}
         </ul>
         {query && found?.q === query && !places.length && !meetings.length && <p className="none">{T("No results found.", "一致する記録がありません。")}</p>}

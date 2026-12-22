@@ -3,6 +3,7 @@ import type { AskEvent, Chat, ChatItem } from "../shared/ask";
 import type { Copied, Event, Group } from "../shared/events";
 import type { Summary } from "../shared/minutes";
 import type { BookmarkKind, Color } from "../shared/notes";
+import type { Project } from "../shared/projects";
 import type { Resources } from "../shared/resources";
 import type { Flow, Rule, Sweep } from "../shared/rules";
 import type { CustomTemplate } from "../shared/templates";
@@ -38,7 +39,7 @@ async function read<T>(path: string): Promise<T> {
   return once().catch((e) => { if (e instanceof ApiError && e.status === 0) return once(); throw e; });
 }
 
-/** A list of records: one of the views, or one folder, where null is the top level. */
+/** A list of records: one of the views, or one folder, where null is outside any project. */
 export type Where = { view: View } | { folder: string | null };
 type Kind = "folders" | "meetings";
 type NewTemplate = Pick<CustomTemplate, "name" | "sections" | "shared">;
@@ -88,6 +89,8 @@ export const api = {
   folders: () => read<Folder[]>("/folders"),
   makeFolder: async (name: string, parentId: string | null, hidden: boolean) => (await (await call("/folders", "POST", { name, parentId, private: hidden })).json()) as { id: string },
   changeFolder: (id: string, change: { name?: string; parentId?: string | null }) => call(`/folders/${id}`, "PATCH", change),
+  project: (id: string) => read<Project>(`/projects/${id}`),
+  describe: async (id: string, p: Project) => ((await (await call(`/projects/${id}`, "PUT", p)).json()) as { rev: number }).rev,
   removeFolder: (id: string) => call(`/folders/${id}`, "DELETE"),
   move: (id: string, folderId: string | null) => call(`/meetings/${id}`, "PATCH", { folderId }),
   get: (id: string) => read<Meeting>(`/meetings/${id}`),
@@ -131,7 +134,7 @@ export const api = {
   chat: (id: string) => read<Chat>(`/chats/${id}`),
   removeChat: (id: string) => call(`/chats/${id}`, "DELETE"),
   /** Asks the AI, and reports the answer piece by piece. */
-  ask: async (q: { question: string; chat?: string; meeting?: string; today: string }, onEvent: (e: AskEvent) => void, signal: AbortSignal) => {
+  ask: async (q: { question: string; chat?: string; meeting?: string; folder?: string; today: string }, onEvent: (e: AskEvent) => void, signal: AbortSignal) => {
     const reader = (await call("/ask", "POST", q, signal)).body!.pipeThrough(new TextDecoderStream()).getReader();
     let waiting = "", ended = false;
     for (;;) {

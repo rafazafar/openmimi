@@ -84,7 +84,7 @@ function Notifications() {
     <>
       <p className="hint">{T(`Sent to ${session.me?.email}.`, `${session.me?.email} に送信されます。`)}</p>
       {row("mailReady", T("Recording finished", "記録の完了"), T("When your new recording is transcribed, or could not be.", "新しい記録の文字起こしが完了したとき、または失敗したとき。"))}
-      {row("mailShared", T("Shared with you", "共有"), T("When someone gives you access to a record or folder.", "記録やフォルダへのアクセス権が付与されたとき。"))}
+      {row("mailShared", T("Shared with you", "共有"), T("When someone gives you access to a record, project or folder.", "記録、プロジェクト、フォルダへのアクセス権が付与されたとき。"))}
       {row("mailComments", T("Comments", "コメント"), T("New comments on your records, and replies in threads you are part of.", "自分の記録への新しいコメントと、参加しているスレッドへの返信。"))}
     </>
   );
@@ -116,7 +116,7 @@ function WorkspacePreferences() {
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}><Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} /></Row>
       <Row name={T("Generate minutes automatically", "議事録を自動生成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Generate minutes automatically", "議事録を自動生成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
       <Row name={T("Video recording for online meetings", "オンライン会議の録画")} hint={T("Films the shared tab as well as its sound. It can be switched for each recording. Takes about 700 MB an hour.", "共有したタブの映像も保存します。録音ごとに変更できます。1時間あたり約700 MBです。")}><Toggle on={session.workspace?.recordVideo ?? false} label={T("Video recording for online meetings", "オンライン会議の録画")} why={adminsOnly()} onChange={session.admin ? (recordVideo) => void attempt(async () => { await api.changeWorkspace({ recordVideo }); await refresh(); }) : undefined} /></Row>
-      <Row name={T("Folder permissions", "フォルダの権限")} off={!session.accounts} why={needsAccounts()} hint={T("Set for each folder and record. Open its menu and choose Share.", "フォルダや記録ごとに設定します。メニューから「共有」を選んでください。")} />
+      <Row name={T("Project and folder permissions", "プロジェクトとフォルダの権限")} off={!session.accounts} why={needsAccounts()} hint={T("Set for each project, folder and record. Open its menu and choose Members or Share.", "プロジェクト、フォルダ、記録ごとに設定します。メニューから「メンバー」または「共有」を選んでください。")} />
     </>
   );
 }

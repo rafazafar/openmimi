@@ -15,6 +15,7 @@ import { checkOpening, deleteForever, needFolder, parent } from "./library";
 import { hasAi } from "./ai";
 import { endingOf, linkTitle, typeByName } from "./links";
 import { notice, pickTemplate } from "./minutes";
+import { backgroundFor } from "./projects";
 import { notes, settleHighlights } from "./notes";
 import { liveAddress, speechEngine } from "./providers";
 import { applyFolderRules } from "./rules";
@@ -69,7 +70,7 @@ meetings.post("/links", async (c) => {
   if (!link) throw bad("This is not a link that can be opened. Paste the full address, starting with https://.");
   if (link.kind !== "file" && speechEngine(c.env) !== "elevenlabs") throw bad("YouTube and TikTok links need an ElevenLabs API key on the server. Download the video and upload the file instead.", 503);
   await insert(c, { id, filename: (await linkTitle(link)) ?? linkName(link), language: b.language, contentType: link.kind === "file" ? typeByName(new URL(link.url).pathname) ?? "video/link" : "video/link", size: 0, folderId: b.folderId, uploadId: "", url: link.url });
-  await startRun(c.env, id, "audio", "'uploading'");
+  await startRun(c.env, c.var.user.id, id, "audio", "'uploading'");
   return c.json({ id }, 201);
 });
 type New = { id: string; filename: string; language: Language; contentType: string; size: number; folderId: unknown; uploadId: string; url: string | null };
@@ -106,7 +107,7 @@ meetings.post("/meetings/:id/complete", async (c) => {
   // The browser repeats this call when a reply gets lost, and by then the work may have started.
   if (await c.env.DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND status <> 'uploading'").bind(id).first()) return c.body(null, 202);
   await joinParts(c.env, id, parts);
-  await startRun(c.env, id, "audio", "'uploading'");
+  await startRun(c.env, c.var.user.id, id, "audio", "'uploading'");
   return c.body(null, 202);
 });
 
@@ -152,7 +153,7 @@ function readTranscript(b: Record<string, unknown>) {
 meetings.post("/meetings/:id/transcribe", async (c) => {
   const { language } = await json(c), id = c.req.param("id");
   if (!isLanguage(language)) throw bad("Unknown language.");
-  await startRun(c.env, id, "audio", "'ready','failed'", language);
+  await startRun(c.env, c.var.user.id, id, "audio", "'ready','failed'", language);
   return c.body(null, 202);
 });
 meetings.post("/meetings/:id/summarize", async (c) => {
@@ -161,7 +162,7 @@ meetings.post("/meetings/:id/summarize", async (c) => {
   // Left out, both stay as they were for this record.
   if (b.template !== undefined) await DB.prepare("UPDATE meetings SET template = ? WHERE id = ? AND status = 'ready'").bind(await pickTemplate(DB, c.var.user, b.template), id).run();
   if (b.language !== undefined) { if (b.language !== null && !isWritten(b.language)) throw bad("Unknown language."); await DB.prepare("UPDATE meetings SET minutes_language = ? WHERE id = ? AND status = 'ready'").bind(b.language, id).run(); }
-  await startRun(c.env, id, "transcript", "'ready'");
+  await startRun(c.env, c.var.user.id, id, "transcript", "'ready'");
   return c.body(null, 202);
 });
 
@@ -196,7 +197,7 @@ meetings.post("/meetings/:id/insights", async (c) => {
   if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
   const m = (await getMeeting(c.env.DB, c.var.reach, c.req.param("id")))!;
   if (!m.segments.length) throw bad("There is no transcript yet.", 409);
-  const insights = await notice(c.env, { kind: "insights", user: ownerOf(c.var.user) }, m).catch((e: Error) => { throw bad(e.message, 502); });
+  const insights = await notice(c.env, { kind: "insights", user: ownerOf(c.var.user) }, m, await backgroundFor(c.env.DB, c.var.reach, m.id)).catch((e: Error) => { throw bad(e.message, 502); });
   await c.env.DB.prepare("UPDATE meetings SET insights = ? WHERE id = ?").bind(JSON.stringify(insights), m.id).run();
   return c.json(insights);
 });

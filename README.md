@@ -41,7 +41,7 @@ Record a meeting, get the transcript and minutes, find anything later, and share
 
 **Mark what matters.** Add bookmarks, highlights, comments and attachments.
 
-**Keep it organized.** Use folders and stars, and search every title and transcript with <kbd>⌘</kbd> <kbd>K</kbd>. Deleted recordings go to the trash first. Rules can sort, translate and prepare recordings, or clear out old ones.
+**Keep it organized.** Give each client or piece of work its own project, with its folders and members, and search every title and transcript with <kbd>⌘</kbd> <kbd>K</kbd>. Deleted recordings go to the trash first. Rules can sort, translate and prepare recordings, or clear out old ones.
 
 **Use it anywhere.** The app is in English and Japanese, has light and dark modes, and installs on a phone or computer from the browser.
 
@@ -100,7 +100,7 @@ npx wrangler secret put OPENAI_API_KEY        # optional
 | --- | --- | --- |
 | **Sign in with** | One password for everyone | Your own email |
 | **Accounts** | None, because nobody can be told apart | One for each person |
-| **Permissions** | Everyone can read, edit and delete everything | Folders and recordings can be private or shared with specific people |
+| **Permissions** | Everyone can read, edit and delete everything | Projects have members. Folders and recordings can be shared with more people |
 | **Set up with** | `APP_PASSWORD`, set to something long | The steps below |
 
 ### Set up Cloudflare Access
@@ -141,7 +141,7 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 | Audio, and the words in My Vocabulary | ElevenLabs | For every transcription, if you set `ELEVENLABS_API_KEY` |
 | Live sound from the browser | ElevenLabs | While you record with real-time transcription on |
 | A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
-| Names of records and folders, comments, and the address of the person notified | Resend | If you set up emails |
+| Names of records, projects and folders, comments, and the address of the person notified | Resend | If you set up emails |
 | Transcript text | OpenAI, or the server in `OPENAI_BASE_URL` | If you set `OPENAI_API_KEY` |
 
 Without those keys, audio and transcript text are processed by Workers AI in your Cloudflare account. OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.

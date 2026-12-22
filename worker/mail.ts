@@ -38,10 +38,11 @@ export async function mailReady(env: Env, id: string, run: string) {
 
 export async function mailShared(env: Env, by: { name: string }, to: string, kind: "folder" | "meeting", id: string) {
   if (!usesMail(env)) return;
+  const project = kind === "folder" && (await env.DB.prepare("SELECT 1 FROM folders WHERE id = ? AND parent_id IS NULL").bind(id).first()) !== null;
   const name = short((await env.DB.prepare(kind === "folder" ? "SELECT name FROM folders WHERE id = ?" : "SELECT COALESCE(title, summary->>'title', filename) AS name FROM meetings WHERE id = ?").bind(id).first<string>("name")) ?? "", 150), path = `${kind === "folder" ? "/folders/" : "/m/"}${id}`;
   await send(env, to, "mailShared", `shared/${id}/${Math.floor(Date.now() / 86_400_000)}`, {
-    en: { subject: `${by.name} shared “${name}” with you`, lines: [`${by.name} gave you access to the ${kind === "folder" ? "folder" : "record"} “${name}”.`], button: kind === "folder" ? "Open folder" : "Open record", path },
-    ja: { subject: `${by.name}さんが「${name}」を共有しました`, lines: [`${by.name}さんが${kind === "folder" ? "フォルダ" : "記録"}「${name}」へのアクセス権を付与しました。`], button: kind === "folder" ? "フォルダを開く" : "記録を開く", path },
+    en: { subject: `${by.name} shared “${name}” with you`, lines: [`${by.name} gave you access to the ${project ? "project" : kind === "folder" ? "folder" : "record"} “${name}”.`], button: project ? "Open project" : kind === "folder" ? "Open folder" : "Open record", path },
+    ja: { subject: `${by.name}さんが「${name}」を共有しました`, lines: [`${by.name}さんが${project ? "プロジェクト" : kind === "folder" ? "フォルダ" : "記録"}「${name}」へのアクセス権を付与しました。`], button: project ? "プロジェクトを開く" : kind === "folder" ? "フォルダを開く" : "記録を開く", path },
   });
 }
 

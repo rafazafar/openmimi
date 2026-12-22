@@ -37,7 +37,7 @@ export function ShareDialog(p: Shared) {
   return tab === "public" ? <PublicShare id={p.id} video={p.contentType?.startsWith("video/") ?? false} tabs={tabs!} at={p.at} /> : <PeopleShare {...p} tabs={tabs} />;
 }
 function PeopleShare({ kind, id, name, tabs, at }: Shared & { tabs?: React.ReactNode }) {
-  const { show, people, person, session, changed, say } = useApp(), [now, setNow] = useState<Sharing | null>(null), [problem, setProblem] = useState(""), [find, setFind] = useState(""), [busy, setBusy] = useState(false);
+  const { show, people, person, session, changed, say, folders } = useApp(), project = kind === "folders" && folders?.some((f) => f.id === id && f.root), [now, setNow] = useState<Sharing | null>(null), [problem, setProblem] = useState(""), [find, setFind] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => { let stale = false; api.sharing(kind, id).then((s) => { if (!stale) setNow(s); }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [kind, id]);
   const me = session.me!.id, levels = [["2", T("Can edit", "編集可")], ["1", T("Can view", "閲覧可")]] as const;
   const change = async (job: Promise<unknown>) => { setBusy(true); setProblem(""); try { await job; setNow(await api.sharing(kind, id)); } catch (e) { setProblem(message(e)); } finally { setBusy(false); changed(); } };
@@ -47,22 +47,23 @@ function PeopleShare({ kind, id, name, tabs, at }: Shared & { tabs?: React.React
   const mayClose = now !== null && (now.ownerId === null || now.ownerId === me), owner = person(now?.ownerId ?? null), limited = now !== null && now.ceiling < now.everyone;
   const row = (p: Person | undefined, right: React.ReactNode) => p && <li key={p.id}><Avatar person={p} size={32} /><span><b>{p.name}{p.id === me && T(" (you)", "（自分）")}</b><small>{p.email}</small></span>{right}</li>;
   return (
-    <Dialog title={T(`Share “${name}”`, `「${name}」を共有`)} head={tabs} at={at} onClose={() => show(null)} onSubmit={() => { if (words && others[0]) { void give(others[0].id, 1); setFind(""); } }}
+    <Dialog title={project ? T(`Members of “${name}”`, `「${name}」のメンバー`) : T(`Share “${name}”`, `「${name}」を共有`)} head={tabs} at={at} onClose={() => show(null)} onSubmit={() => { if (words && others[0]) { void give(others[0].id, 1); setFind(""); } }}
       actions={<><button type="button" className="button" onClick={() => void navigator.clipboard.writeText(`${location.origin}/${kind === "folders" ? "folders" : "m"}/${id}`).then(() => say(T("Link copied.", "リンクをコピーしました。")))}><Icon n="link" />{T("Copy link", "リンクをコピー")}</button><button type="button" className="button primary" onClick={() => show(null)}>{T("Done", "完了")}</button></>}>
       <div className="share">
         <label className="search"><Icon n="search" /><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={T("Add people by name or email", "名前またはメールアドレスで追加")} aria-label={T("Add people", "ユーザーを追加")} /></label>
         {words && <ul className="found">{others.slice(0, 6).map((p) => <li key={p.id}><button type="button" disabled={busy} onClick={() => { void give(p.id, 1); setFind(""); }}><Avatar person={p} size={28} /><span><b>{p.name}</b><small>{p.email}</small></span><Icon n="plus" /></button></li>)}
           {!others.length && <li className="hint">{T("Nobody else matches. People appear here after they sign in for the first time.", "該当するユーザーはいません。一度サインインしたユーザーがここに表示されます。")}</li>}</ul>}
         {problem && <p role="alert" className="problem">{problem}</p>}
-        <h3>{T("People with access", "アクセスできるユーザー")}</h3>
+        <h3>{project ? T("Members", "メンバー") : T("People with access", "アクセスできるユーザー")}</h3>
+        {project && <p className="hint">{T("Members can open everything in the project, including what is added later. Someone you remove can still open their own recordings and records shared with them by name.", "メンバーは、今後追加されるものも含めてプロジェクト内のすべてにアクセスできます。メンバーから外しても、本人の記録と個別に共有された記録には引き続きアクセスできます。")}</p>}
         <ul aria-busy={!now || busy}>
           {row(owner, <small>{T("Owner", "オーナー")}</small>)}
-          {now?.people.map((p) => row(person(p.id), p.inherited ? <small title={T("Set on a folder above", "上のフォルダで設定されています")}>{p.level === 2 ? levels[0][1] : levels[1][1]} · {T("from folder", "フォルダから継承")}</small>
+          {now?.people.map((p) => row(person(p.id), p.inherited ? <small title={T("Set on the project or a folder above", "プロジェクトまたは上のフォルダで設定されています")}>{p.level === 2 ? levels[0][1] : levels[1][1]} · {T("inherited", "継承")}</small>
             : <><Select aria-label={T("Access", "権限")} value={String(p.level) as "1" | "2"} options={levels} onChange={(l) => void give(p.id, Number(l) as Level)} disabled={busy} /><IconButton icon="x" size={14} label={T("Remove", "削除")} disabled={busy} onClick={() => void give(p.id, 0)} /></>))}
           {now && !owner && !now.people.length && <li className="hint">{T("Nobody has been added by name.", "個別に追加されたユーザーはいません。")}</li>}
         </ul>
         <h3>{T("General access", "全体のアクセス権")}</h3>
-        <ul><li><span className={`general ${now?.everyone ? "" : "closed"}`}><Icon n={now?.everyone ? "globe" : "lock"} /></span><span><b>{T("Everyone in the workspace", "ワークスペースの全員")}</b><small>{limited ? T("A folder above allows less, so that applies.", "上のフォルダの設定が優先されます。") : now?.everyone === 0 ? T("Only people with access can open it.", "アクセスできるユーザーだけが開けます。") : T("Anyone who can sign in can open it.", "サインインできる人は誰でも開けます。")}</small></span>
+        <ul><li><span className={`general ${now?.everyone ? "" : "closed"}`}><Icon n={now?.everyone ? "globe" : "lock"} /></span><span><b>{T("Everyone in the workspace", "ワークスペースの全員")}</b><small>{limited ? T("The project or a folder above allows less, so that applies.", "プロジェクトまたは上のフォルダの設定が優先されます。") : now?.everyone === 0 ? T("Only people with access can open it.", "アクセスできるユーザーだけが開けます。") : T("Anyone who can sign in can open it.", "サインインできる人は誰でも開けます。")}</small></span>
           {now && <Select aria-label={T("Everyone in the workspace", "ワークスペースの全員")} value={String(now.everyone) as "0" | "1" | "2"} options={[...levels, ["0", T("No access", "アクセス不可")]]} disabled={!mayClose || busy} onChange={(l) => void change(api.shareAll(kind, id, Number(l) as Level))} />}</li></ul>
         {now && !mayClose && <p className="hint">{T("Only the owner can change general access.", "全体のアクセス権を変更できるのはオーナーだけです。")}</p>}
       </div>

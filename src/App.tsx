@@ -69,7 +69,7 @@ function Login({ onDone }: { onDone: () => void }) {
 
 function Platform() {
   const path = usePath(), { busy, show, dialog, folders, recorder, session } = useApp(), [dragging, setDragging] = useState(false);
-  const [, area = "", rest = ""] = path.split("/");
+  const [, area = "", rest = "", more = ""] = path.split("/");
   const lost = area === "recording" && !recorder;
   useEffect(() => { if (lost) go("/", true); }, [lost]);
   const where: Where | null = area === "records" && !rest ? { folder: null } : area === "records" && (VIEWS as readonly string[]).includes(rest) ? { view: rest as View } : area === "folders" && folders?.some((f) => f.id === rest) ? { folder: rest } : null;
@@ -77,12 +77,12 @@ function Platform() {
   const page =
     path === "/" || lost ? <Shell><Home /></Shell>
     : area === "m" && rest ? <MeetingPage key={rest} id={rest} />
-    : area === "ask" ? <Shell><AskPage id={rest || null} /></Shell>
+    : area === "ask" ? <Shell><AskPage id={rest === "project" ? null : rest || null} project={rest === "project" ? more : null} /></Shell>
     : area === "settings" ? <Settings page={rest} />
     : area === "recording" ? <Shell><RecordingPage recorder={recorder!} /></Shell>
-    : where ? <Shell><Records key={path} where={where} /></Shell>
+    : where ? <Shell><Records key={path} where={where} about={more === "about" && (folders?.some((f) => f.id === rest && f.root) ?? false)} /></Shell>
     : area === "folders" && !folders ? <Shell><div className="card" /></Shell>
-    : <Shell><div className="card"><Empty art="folder" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/records">{T("Go to All Records", "すべての記録へ")}</Link>}>{T("It may have been deleted, or you may not have access.", "削除されたか、アクセス権がない可能性があります。")}</Empty></div></Shell>;
+    : <Shell><div className="card"><Empty art="folder" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/records">{T("Go to Projects", "プロジェクトへ")}</Link>}>{T("It may have been deleted, or you may not have access.", "削除されたか、アクセス権がない可能性があります。")}</Empty></div></Shell>;
   return (
     <div className="platform"
       onDragOver={(e) => { if (files(e)) { e.preventDefault(); setDragging(!busy && !dialog); } }}

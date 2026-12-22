@@ -6,7 +6,7 @@ import { api } from "./api";
 import { message, size, spokenName, T, usePrefs } from "./prefs";
 import { canCombine, canShareSound, type Recorder } from "./recorder";
 import { type Place, useApp } from "./store";
-import { Confirm } from "./Library";
+import { Confirm, noProject } from "./Library";
 import { Dialog, go, Icon, type MenuItem, Select } from "./ui";
 
 export const languageChoices = () => (Object.keys(LANGUAGES) as Language[]).map((l) => [l, spokenName(l)] as const);
@@ -19,7 +19,7 @@ function Where({ place, onChange }: { place: Place; onChange: (p: Place) => void
   return (
     <div className="pair">
       <label className="field"><span>{T("Spoken language", "話されている言語")}</span><Select value={place.language} options={languageChoices()} onChange={(language) => onChange({ ...place, language })} /></label>
-      <label className="field"><span>{T("Save to", "保存先")}</span><Select value={place.folder ?? ""} options={[["", T("All Records", "すべての記録")], ...inOrder(folders ?? []).map(({ f }) => [f.id, folderPath(folders!, f.id).map((x) => x.name).join(" / ")] as const)]} onChange={(id) => onChange({ ...place, folder: id || null })} /></label>
+      <label className="field"><span>{T("Save to", "保存先")}</span><Select value={place.folder ?? ""} options={[["", noProject()], ...inOrder(folders ?? []).map(({ f }) => [f.id, folderPath(folders!, f.id).map((x) => x.name).join(" / ")] as const)]} onChange={(id) => onChange({ ...place, folder: id || null })} /></label>
     </div>
   );
 }

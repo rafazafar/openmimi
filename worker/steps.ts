@@ -7,11 +7,12 @@ export const RETRY = { retries: { limit: 3, delay: "15 seconds", backoff: "expon
 export const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^(\w*Error: )+/, "").slice(0, 600);
 
 /** Claims the meeting for a new run, then starts it. The claim fails if another run is working on it. */
-export async function startRun(env: Env, id: string, from: ProcessParams["from"], allowed: string, language: Language | null = null) {
+/** `by` is the person it is for. It uses only what that person may see of the project. */
+export async function startRun(env: Env, by: string, id: string, from: ProcessParams["from"], allowed: string, language: Language | null = null) {
   const run = crypto.randomUUID(), status = from === "audio" ? "transcribing" : "summarizing";
   const claim = await env.DB.prepare(`UPDATE meetings SET status = ?, error = NULL, run_id = ?, language = COALESCE(?, language) WHERE id = ? AND status IN (${allowed})`).bind(status, run, language, id).run();
   if (claim.meta.changes === 0) throw bad("This meeting is already being processed.", 409);
-  try { await env.PROCESS.create({ id: run, params: { meetingId: id, from } }); }
+  try { await env.PROCESS.create({ id: run, params: { meetingId: id, from, by } }); }
   catch (e) {
     await env.DB.prepare("UPDATE meetings SET status = iif(EXISTS (SELECT 1 FROM segments WHERE meeting_id = meetings.id), 'ready', 'failed'), error = 'Processing could not start. Try again.' WHERE id = ? AND run_id = ?").bind(id, run).run();
     throw e;
