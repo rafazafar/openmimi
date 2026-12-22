@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenMimi Chrome 拡張機能のプライバシーポリシー</title>
+<meta name="description" content="OpenMimi の Chrome 拡張機能が録音するもの、送信先、行わないことについて。">
+<link rel="canonical" href="https://openmimi.zafar.dev/privacy-ja">
+<link rel="alternate" hreflang="en" href="https://openmimi.zafar.dev/privacy">
+<link rel="alternate" hreflang="ja" href="https://openmimi.zafar.dev/privacy-ja">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="logo" href="/ja"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" aria-hidden="true"><path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6"/></svg>openmimi</a>
+  <a href="https://github.com/rafazafar/openmimi">GitHub</a><a href="/privacy" hreflang="en" lang="en">English</a>
+</header>
+<main class="wrap policy">
+  <h1>Chrome 拡張機能のプライバシーポリシー</h1>
+  <p class="note">最終更新日：2026年12月23日</p>
+  <p>OpenMimi の拡張機能は、ブラウザのタブを録音し、あなたやあなたの組織が運用する OpenMimi に送信します。OpenMimi の開発者がデータを受け取ることはありません。アクセス解析も広告もなく、開発者のサーバーも経由しません。</p>
+  <h2>取り扱うデータ</h2>
+  <ul>
+    <li><b>1つのタブの音声</b>　選んだタブだけを、「録音を開始」を押してから終了するか、タブを閉じるまで録音します。</li>
+    <li><b>マイクの音声</b>　録音中で、マイクをオンにしている場合だけ録音します。</li>
+    <li><b>タブのタイトル</b>　録音の名前になります。開始前に変更できます。</li>
+    <li><b>動画のアドレス</b>　YouTube や TikTok のページで「この動画を文字起こし」を選んだ場合だけ送信します。</li>
+    <li><b>設定</b>　OpenMimi のアドレスと、前回選んだ言語です。</li>
+  </ul>
+  <p>映像は録画しません。閲覧しているページの内容を読み取ったり、閲覧履歴を保存したりすることもありません。</p>
+  <h2>データの送信先</h2>
+  <p>録音中の音声は、お使いのブラウザに保存されます。終了すると、入力したアドレスに、暗号化された接続で送信されます。送信が完了すると、ブラウザ内の録音は削除されます。送信できなかった場合は、アップロードするか破棄するまでブラウザに残ります。</p>
+  <p>録音中にリアルタイム文字起こしをオンにすると、音声はブラウザから ElevenLabs にも直接送信され、話した内容が文字で返されます。録音を終了または一時停止すると、送信も止まります。リアルタイム文字起こしは選択するまでオフで、お使いの OpenMimi が ElevenLabs を利用している場合にだけ表示されます。その他の場所には送信されません。</p>
+  <p>同じブラウザでの OpenMimi へのサインインをそのまま利用します。パスワードを読み取ったり保存したりすることはありません。</p>
+  <p>その後の処理は、お使いの OpenMimi の設定によって異なります。たとえば、音声を文字起こしサービスに送信する場合があります。<a href="https://github.com/rafazafar/openmimi#what-leaves-your-account">OpenMimi が他のサービスに送信するデータ</a>を確認するか、運用している方にお問い合わせください。</p>
+  <h2>アクセス許可が必要な理由</h2>
+  <ul>
+    <li><b>現在のタブとその音声</b>　拡張機能をクリックしたときに、会議を録音するため。</li>
+    <li><b>OpenMimi のアドレス</b>　録音を送信するため。設定時に、このアドレスについてだけ Chrome が確認します。</li>
+    <li><b>マイク</b>　自分の声も録音するため。</li>
+    <li><b>ブラウザ内の保存領域</b>　長い録音が途中で失われないようにするため。</li>
+  </ul>
+  <h2>データの利用について</h2>
+  <p>データを販売したり、広告に使ったり、会議の録音と送信以外の目的で使ったりすることはありません。Google API から受け取った情報の利用は、限定的使用の要件を含む <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq">Chrome ウェブストアのユーザーデータポリシー</a>に従います。</p>
+  <h2>データの削除</h2>
+  <p>Chrome から拡張機能を削除すると、設定と、ブラウザに残っている録音も削除されます。送信済みの録音は OpenMimi にあり、そこで削除できます。</p>
+  <h2>お問い合わせ</h2>
+  <p><a href="https://github.com/rafazafar/openmimi/issues">GitHub</a> でお問い合わせください。投稿は公開されるため、個人情報は書き込まないでください。拡張機能はオープンソースのため、<a href="https://github.com/rafazafar/openmimi/tree/main/extension">実際の動作をコードで確認する</a>こともできます。</p>
+</main>
+<footer><div class="wrap"><p>OpenMimi の「ミミ」は、日本語の「耳」です。</p><p><a href="https://github.com/rafazafar/openmimi">GitHub</a>　<a href="https://github.com/rafazafar/openmimi/blob/main/LICENSE">MIT ライセンス</a>　<a href="/privacy-ja">拡張機能のプライバシー</a>　Notta は各権利者の商標です。</p></div></footer>
+</body>
+</html>

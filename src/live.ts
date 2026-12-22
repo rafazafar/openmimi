@@ -1,34 +1,22 @@
 import type { Language } from "../shared/types";
 import { api } from "./api";
+import { WORKLET } from "./pcm";
 import { message, T } from "./prefs";
 
 /** The words of a recording while it is being made. The finished recording is still transcribed in full afterwards. */
 export type Live = { lines: { at: number; text: string }[]; /** What is being said right now. May still change. */ partial: string; state: "connecting" | "on" | "paused" | "failed"; problem: string };
 export type Listener = { read(): Live; subscribe(f: () => void): () => void; pause(): void; resume(): void; stop(): void };
 
-// Runs next to the sound, away from the page: mixes to one channel, slows down to 16,000 samples a second and hands over a quarter of a second at a time.
-const WORKLET = `registerProcessor("openmimi-pcm", class extends AudioWorkletProcessor {
-  constructor() { super(); this.step = sampleRate / 16000; this.sum = 0; this.count = 0; this.next = this.step; this.seen = 0; this.out = new Int16Array(4000); this.at = 0; }
-  process(inputs) {
-    const channels = inputs[0], n = channels[0]?.length ?? 128;
-    for (let i = 0; i < n; i++) {
-      let v = 0; for (const c of channels) v += c[i] / channels.length;
-      this.sum += v; this.count++; this.seen++;
-      if (this.seen >= this.next) {
-        this.out[this.at++] = Math.max(-1, Math.min(1, this.sum / this.count)) * 32767; this.sum = 0; this.count = 0; this.next += this.step;
-        if (this.at === this.out.length) { this.port.postMessage(this.out.buffer, [this.out.buffer]); this.out = new Int16Array(4000); this.at = 0; }
-      }
-    }
-    return true;
-  }
-});`;
+/** Where the code of the worklet is. Empty: made here. Pages of an extension may only run code from files. */
+let file = "";
+export const setWorklet = (url: string) => { file = url; };
 const base64 = (b: ArrayBuffer) => { let s = ""; for (const x of new Uint8Array(b)) s += String.fromCharCode(x); return btoa(s); };
 /** A minute of sound, kept while the connection is being made again. */
 const WAITING = 240;
 
 export async function listen(context: AudioContext, sound: AudioNode, language: Language, seconds: () => number): Promise<Listener> {
-  const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
-  try { await context.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+  const url = file || URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+  try { await context.audioWorklet.addModule(url); } finally { if (!file) URL.revokeObjectURL(url); }
   const node = new AudioWorkletNode(context, "openmimi-pcm", { numberOfOutputs: 0 });
   let now: Live = { lines: [], partial: "", state: "connecting", problem: "" }, socket: WebSocket | null = null, queue: string[] = [], tries = 0, timer = 0, wanted = true, over = false, reported = "", began: number | null = null;
   const heard = new Set<() => void>(), set = (x: Partial<Live>) => { now = { ...now, ...x }; heard.forEach((f) => f()); };

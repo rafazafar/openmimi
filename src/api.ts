@@ -13,11 +13,14 @@ import { type Folder, type Language, type Level, type LinkChange, type Meeting, 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
+/** Where the server is. Empty for the web app, which the server itself delivers. The browser extension sets it. */
+let server = "";
+export const setServer = (origin: string) => { server = origin; };
 const unreachable = () => new ApiError("Could not reach the server. Check your connection.", 0);
 async function call(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<Response> {
   const raw = body instanceof Blob;
-  const res = await fetch(`/api${path}`, {
-    method, body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+  const res = await fetch(`${server}/api${path}`, {
+    method, credentials: server ? "include" : "same-origin", body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     // Also tells Cloudflare Access to answer an expired sign-in with 401 instead of a redirect fetch cannot follow.
     headers: { "x-requested-with": "XMLHttpRequest", ...(body === undefined || raw ? {} : { "content-type": "application/json" }) },
     signal: signal ?? (method === "GET" ? AbortSignal.timeout(10_000) : undefined),
@@ -163,8 +166,9 @@ async function persist<T>(job: () => Promise<T>): Promise<T> {
 }
 
 /** Uploads in 8 MB parts, three at a time, so a dropped connection costs one part and not the whole file. */
-export async function upload(file: Blob, filename: string, language: Language, folderId: string | null, onProgress: (fraction: number) => void): Promise<string> {
+export async function upload(file: Blob, filename: string, language: Language, folderId: string | null, onProgress: (fraction: number) => void, onMade?: (id: string) => void): Promise<string> {
   const { id } = (await (await call("/meetings", "POST", { filename, contentType: file.type, size: file.size, language, folderId })).json()) as { id: string };
+  onMade?.(id);
   try {
     const count = Math.ceil(file.size / PART_SIZE), parts: UploadedPart[] = [];
     let next = 0;

@@ -135,6 +135,23 @@ With `ADMIN_EMAIL` set, admins also get two more pages under **Workspace setting
 
 OpenMimi can email people when a recording is finished, when something is shared with them, and about comments. It needs Cloudflare Access and a [Resend](https://resend.com) account with a verified domain. Set `RESEND_API_KEY`, `EMAIL_FROM` (such as `OpenMimi <notify@example.com>`) and `APP_URL` (the address people open). Everyone chooses their own emails under **Settings > Notification**.
 
+## Chrome extension
+
+The extension records a meeting in a browser tab together with your microphone, and sends it to your OpenMimi. You start it from the toolbar, and it keeps recording while you use other tabs. If your OpenMimi uses ElevenLabs, you can also read a live transcript next to the meeting, or send a YouTube or TikTok page to be transcribed without playing it.
+
+It is not in the Chrome Web Store yet. To install it yourself, you need Node 22 or later:
+
+```bash
+npm install
+npm run build:extension
+```
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Select **Load unpacked**, and choose the `extension/dist` folder.
+3. Enter the address of your OpenMimi on the page that opens, then sign in and allow the microphone.
+
+It hears browser tabs only, not the desktop apps of Zoom or Teams. It needs Chrome 123 or later. See its [privacy policy](https://openmimi.zafar.dev/privacy).
+
 ## What leaves your account
 
 Recordings are stored in your R2 bucket, and transcripts in your D1 database. To process them, OpenMimi sends these to other services:
@@ -170,6 +187,8 @@ npm test
 
 Workers AI has no local version, so `npm run dev` needs both API keys to transcribe and write minutes. To use Workers AI instead, run `npm run dev:cloudflare`. It signs in to your Cloudflare account and uses its allowance. If you have several accounts, set `CLOUDFLARE_ACCOUNT_ID` first.
 
+To test the extension, install Chrome for Testing with `npx playwright-core install chromium`, then run `npm run build:extension && npm run test:extension`.
+
 ## How it works
 
 An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs Scribe v3 or Workers AI, saves the transcript, and asks the AI server for the minutes. If the minutes fail, the transcript is still kept. Once a day, a scheduled job runs the auto-deletion rules, if there are any.
@@ -178,6 +197,7 @@ An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to Ele
 | --- | --- |
 | `worker/` | The API and the background jobs |
 | `src/` | The web app |
+| `extension/` | The Chrome extension, which reuses the recorder and upload code in `src/` |
 | `shared/` | Types and transcript code that both use |
 
 ## License

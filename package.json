@@ -12,6 +12,9 @@
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev --local",
     "dev:cloudflare": "wrangler d1 migrations apply DB --local && wrangler dev",
     "build": "vite build",
+    "build:extension": "vite build --config extension/vite.config.ts",
+    "test:extension": "node extension/test/run.mjs",
+    "package:extension": "npm run build:extension && cd extension/dist && rm -f ../openmimi-extension.zip && zip -qrX ../openmimi-extension.zip .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "types": "wrangler types worker/env.d.ts --env-file .dev.vars.example --strict-vars false",
@@ -41,13 +44,16 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.2"
+    "wrangler": "^4.176.2",
+    "ws": "^8.23.4"
   }
 }

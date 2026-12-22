@@ -1,0 +1,4 @@
+{
+  "name": { "message": "OpenMimi" },
+  "description": { "message": "Record a meeting in a browser tab, with your microphone, and send it to your own OpenMimi to be transcribed." }
+}
