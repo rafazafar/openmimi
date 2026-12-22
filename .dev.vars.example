@@ -1,9 +1,9 @@
 # Copy to .dev.vars for local development. In production set these with `npx wrangler secret put NAME`.
 APP_PASSWORD=
 ELEVENLABS_API_KEY=
-# Optional. Without it, meetings are transcribed but get no minutes.
+# Optional. Without it, meetings are transcribed but get no minutes, and the other AI features stay off.
 OPENAI_API_KEY=
-# Optional. Another server that supports OpenAI's Responses API, and the model it should use. Without them, OpenAI generates the minutes.
+# Optional. Another server that supports OpenAI's Responses API, and the model it should use. Without them, OpenAI is used.
 OPENAI_BASE_URL=
 SUMMARY_MODEL=
 

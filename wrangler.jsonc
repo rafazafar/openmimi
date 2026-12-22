@@ -19,6 +19,6 @@
   "vars": {
     "ELEVENLABS_BASE_URL": "https://api.elevenlabs.io"
   },
-  // Secrets: APP_PASSWORD, ELEVENLABS_API_KEY and, for minutes, OPENAI_API_KEY, OPENAI_BASE_URL and SUMMARY_MODEL. See .dev.vars.example.
+  // Secrets: APP_PASSWORD, ELEVENLABS_API_KEY and, for AI features, OPENAI_API_KEY, OPENAI_BASE_URL and SUMMARY_MODEL. See .dev.vars.example.
   "observability": { "enabled": true }
 }
