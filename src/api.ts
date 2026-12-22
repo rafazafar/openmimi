@@ -5,7 +5,7 @@ import type { BookmarkKind, Color } from "../shared/notes";
 import type { Flow, Rule, Sweep } from "../shared/rules";
 import type { CustomTemplate } from "../shared/templates";
 import type { Translation, VocabularyWord } from "../shared/words";
-import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, type Member, PART_SIZE, type Person, type Role, type Session, type Sharing, type UploadedPart, type Usage, type UserSettings, type View, type WorkspaceSettings } from "../shared/types";
+import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, type Member, PART_SIZE, type Person, type PublicLink, type Role, type Session, type Sharing, type UploadedPart, type Usage, type UserSettings, type View, type WorkspaceSettings } from "../shared/types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -68,6 +68,10 @@ export const api = {
   sharing: (kind: Kind, id: string) => read<Sharing>(`/${kind}/${id}/sharing`),
   share: (kind: Kind, id: string, person: string, level: Level) => call(`/${kind}/${id}/sharing/${person}`, "PUT", { level }),
   shareAll: (kind: Kind, id: string, everyone: Level) => call(`/${kind}/${id}/sharing`, "PATCH", { everyone }),
+  publicLink: (id: string) => read<PublicLink | null>(`/meetings/${id}/public`),
+  /** Makes the link or changes it. `days` null: it never expires. Left out: as it was. */
+  setPublicLink: async (id: string, media: boolean, days?: number | null) => (await (await call(`/meetings/${id}/public`, "PUT", { media, days })).json()) as PublicLink,
+  removePublicLink: (id: string) => call(`/meetings/${id}/public`, "DELETE"),
   restore: (id: string) => call(`/trash/${id}/restore`, "POST"),
   removeForever: (id: string) => call(`/trash/${id}`, "DELETE"),
   folders: () => read<Folder[]>("/folders"),

@@ -5,7 +5,7 @@
   "compatibility_date": "2026-12-01",
   // Builds the web app before `wrangler dev` and `wrangler deploy`, and again when src/ changes in development.
   "build": { "command": "npm run build", "watch_dir": ["src", "shared"] },
-  "assets": { "directory": "dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/p/*"] },
   // No IDs here on purpose: the first deploy creates the database and bucket in your account.
   // The Deploy to Cloudflare button offers these names as defaults.
   "d1_databases": [{ "binding": "DB", "database_name": "openmimi-db", "migrations_dir": "migrations" }],

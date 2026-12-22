@@ -264,7 +264,7 @@ test("the workspace has a name, a logo and settings", async () => {
   await call("/workspace", "PATCH", { name: " Acme ", recordVideo: true });
   await call("/workspace/logo", "PUT", new Uint8Array([1, 2]), { "content-type": "image/png", "content-length": "2" });
   const { workspace } = (await (await call("/session")).json()) as Session;
-  expect(workspace).toEqual({ name: "Acme", logo: expect.any(Number), newRecords: "everyone", recordVideo: true });
+  expect(workspace).toEqual({ name: "Acme", logo: expect.any(Number), newRecords: "everyone", recordVideo: true, publicLinks: false });
   expect((await call("/workspace/logo")).headers.get("content-type")).toBe("image/png");
   await call("/workspace/logo", "DELETE");
   expect((await call("/workspace/logo")).status).toBe(404);

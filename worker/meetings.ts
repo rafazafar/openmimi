@@ -7,7 +7,7 @@ import { isLanguage, isWorking, type Language, type Level, MAX_SIZE, PART_SIZE, 
 import { folderLevel, oneMeeting, reach, type Reach } from "./access";
 import { ownerOf } from "./auth";
 import { audioKey, getMeeting } from "./db";
-import { type App, bad, changedOne, json, text } from "./http";
+import { type App, bad, changedOne, json, sendRecording, text } from "./http";
 import { checkOpening, deleteForever, needFolder, parent } from "./library";
 import { linkTitle, typeByName } from "./links";
 import { notice, pickTemplate } from "./minutes";
@@ -179,20 +179,5 @@ meetings.delete("/meetings/:id", async (c) => {
   return c.body(null, 204);
 });
 
-meetings.get("/meetings/:id/audio", async (c) => {
-  const key = audioKey(c.req.param("id")), stored = await c.env.FILES.head(key);
-  if (!stored) throw bad("The recording is not in storage.", 404);
-  const from = /^bytes=(\d+)-/.exec(c.req.header("range") ?? "")?.[1];
-  if (from && Number(from) >= stored.size) return c.body(null, 416, { "content-range": `bytes */${stored.size}` });
-  const object = await c.env.FILES.get(key, { range: c.req.raw.headers });
-  if (!object) throw bad("The recording is not in storage.", 404);
-  const headers = new Headers({ "accept-ranges": "bytes", etag: object.httpEtag, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" });
-  object.writeHttpMetadata(headers);
-  const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined;
-  if (!c.req.header("range") || !range) { headers.set("content-length", String(object.size)); return new Response(object.body, { headers }); }
-  const offset = range.offset ?? object.size - (range.suffix ?? object.size), length = range.length ?? object.size - offset;
-  headers.set("content-range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
-  headers.set("content-length", String(length));
-  return new Response(object.body, { status: 206, headers });
-});
+meetings.get("/meetings/:id/audio", (c) => sendRecording(c.env, audioKey(c.req.param("id")), c.req.raw.headers));
 meetings.route("/", notes).route("/", translate);

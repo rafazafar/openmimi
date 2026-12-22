@@ -33,3 +33,20 @@ export async function sendPicture(c: Context<App>, key: string) {
   // The address changes with every upload, so the picture itself never does.
   return new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType ?? "image/png", "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
 }
+/** A recording, or the part of it a player asks for. */
+export async function sendRecording(env: Env, key: string, asked: Headers) {
+  const stored = await env.FILES.head(key), wants = asked.get("range");
+  if (!stored) throw bad("The recording is not in storage.", 404);
+  const from = /^bytes=(\d+)-/.exec(wants ?? "")?.[1];
+  if (from && Number(from) >= stored.size) return new Response(null, { status: 416, headers: { "content-range": `bytes */${stored.size}` } });
+  const object = await env.FILES.get(key, { range: asked });
+  if (!object) throw bad("The recording is not in storage.", 404);
+  const headers = new Headers({ "accept-ranges": "bytes", etag: object.httpEtag, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" });
+  object.writeHttpMetadata(headers);
+  const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined;
+  if (!wants || !range) { headers.set("content-length", String(object.size)); return new Response(object.body, { headers }); }
+  const offset = range.offset ?? object.size - (range.suffix ?? object.size), length = range.length ?? object.size - offset;
+  headers.set("content-range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
+  headers.set("content-length", String(length));
+  return new Response(object.body, { status: 206, headers });
+}

@@ -476,3 +476,5 @@ input.speaker { min-height: 28px !important; width: 200px; }
   .settings { grid-template: 56px minmax(0, 1fr) / minmax(0, 1fr); } .settings > header { padding: 0 8px; } .settings > main { padding: 12px 16px 40px; } .settings .row { gap: 12px; } input, select, textarea { font-size: 16px !important; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+.public-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .public-link label { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; }
+.settings .members .hint { max-width: 80ch; } .settings .members .search { margin: 16px 0; max-width: 360px; } .settings div.members :is(th, td):last-child { width: 200px; }

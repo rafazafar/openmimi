@@ -102,6 +102,7 @@ function WorkspacePreferences() {
       <Row name={T("Folder permissions", "フォルダの権限")} off={!session.accounts} why={needsAccounts()} hint={T("Set for each folder and record. Open its menu and choose Share.", "フォルダや記録ごとに設定します。メニューから「共有」を選んでください。")} />
       <Row name={T("Who can open new records", "新しい記録にアクセスできるユーザー")} off={!session.accounts} why={needsAccounts()} hint={T("Applies to records made from now on. A private folder always stays private.", "今後作成する記録に適用されます。非公開フォルダの中は常に非公開です。")}>
         <Select aria-label={T("Who can open new records", "新しい記録にアクセスできるユーザー")} disabled={!session.accounts || !session.admin} value={session.workspace?.newRecords ?? "everyone"} options={[["everyone", T("Everyone in the workspace", "ワークスペースの全員")], ["private", T("Only the creator", "作成者のみ")]]} onChange={(newRecords) => void attempt(async () => { await api.changeWorkspace({ newRecords }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
+      <Row name={T("Public links", "公開リンク")} off={!session.accounts} why={needsAccounts()} hint={T("Owners can share a record with people outside the workspace by link. Turning this off closes every link.", "オーナーは、リンクを使ってワークスペース外のユーザーに記録を共有できます。オフにすると、すべてのリンクが無効になります。")}><Toggle on={session.workspace?.publicLinks ?? false} label={T("Public links", "公開リンク")} why={session.accounts ? adminsOnly() : needsAccounts()} onChange={session.accounts && session.admin ? (publicLinks) => void attempt(async () => { await api.changeWorkspace({ publicLinks }); await refresh(); }) : undefined} /></Row>
     </>
   );
 }

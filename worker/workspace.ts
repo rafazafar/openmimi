@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { WorkspaceSettings } from "../shared/types";
 import { adminOnly, type App, bad, json, sendPicture, storePicture, text } from "./http";
 
-const DEFAULTS: WorkspaceSettings = { name: "OpenMimi", logo: null, newRecords: "everyone", recordVideo: false };
+const DEFAULTS: WorkspaceSettings = { name: "OpenMimi", logo: null, newRecords: "everyone", recordVideo: false, publicLinks: false };
 export async function getWorkspace(db: D1Database): Promise<WorkspaceSettings> {
   const { results } = await db.prepare("SELECT key, value FROM workspace").all<{ key: string; value: string }>();
   return { ...DEFAULTS, ...Object.fromEntries(results.map((r) => [r.key, JSON.parse(r.value)])) };
@@ -16,6 +16,7 @@ workspace.patch("/workspace", adminOnly, async (c) => {
   if (b.name !== undefined) change.name = text(b.name, "Name", 60);
   if (b.newRecords !== undefined) { if (b.newRecords !== "everyone" && b.newRecords !== "private") throw bad("Unknown setting."); change.newRecords = b.newRecords; }
   if (b.recordVideo !== undefined) { if (typeof b.recordVideo !== "boolean") throw bad("Unknown setting."); change.recordVideo = b.recordVideo; }
+  if (b.publicLinks !== undefined) { if (typeof b.publicLinks !== "boolean") throw bad("Unknown setting."); change.publicLinks = b.publicLinks; }
   if (Object.keys(change).length) await setWorkspace(c.env.DB, change);
   return c.body(null, 204);
 });
