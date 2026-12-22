@@ -4,6 +4,7 @@ import type { Segment } from "../shared/types";
 import { ownerOf } from "./auth";
 import { getSegments } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
+import { later, mailComment } from "./mail";
 import type { Record1 } from "./meetings";
 import { dropTranslated } from "./words";
 
@@ -93,6 +94,7 @@ notes.post("/meetings/:id/comments", async (c) => {
     const { meta } = await DB.prepare("INSERT INTO comments (id, meeting_id, user_id, parent_id, at, text, created_at) SELECT ?1, ?2, ?3, COALESCE(parent_id, id), at, ?4, ?5 FROM comments WHERE id = ?6 AND meeting_id = ?2").bind(made, id, ownerOf(c.var.user), words, Date.now(), text(b.parentId, "Comment", 80)).run();
     if (!meta.changes) throw bad("That comment was deleted.", 404);
   } else await DB.prepare("INSERT INTO comments (id, meeting_id, user_id, at, quote, text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(made, id, ownerOf(c.var.user), b.at == null ? null : moment(b.at), typeof b.quote === "string" && b.quote.trim() ? b.quote.trim().slice(0, 300) : null, words, Date.now()).run();
+  if (c.var.user.personal) later(c, mailComment(c.env, c.var.user, id, made));
   return c.json({ id: made }, 201);
 });
 notes.patch("/meetings/:id/comments/:item", async (c) => {

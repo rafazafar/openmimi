@@ -67,8 +67,22 @@ function Preferences() {
       <Row name={T("Real-time transcription", "リアルタイム文字起こし")} hint={T("Shows the words while you record. ElevenLabs bills this on top of the full transcript made afterwards.", "録音中に文字を表示します。終了後の文字起こしとは別に、ElevenLabs の料金がかかります。")}><Toggle on={session.me?.settings.live ?? false} label={T("Real-time transcription", "リアルタイム文字起こし")} onChange={(live) => void attempt(async () => { await api.changeMe({ live }); await refresh(); })} /></Row>
       <Row name={T("Minutes language", "議事録の言語")} hint={T("Minutes of new records are generated in this language.", "新しい記録の議事録は、この言語で生成されます。")}><Select aria-label={T("Minutes language", "議事録の言語")} value={session.me?.settings.minutesLanguage ?? ""} options={writtenChoices()} onChange={(l) => void attempt(async () => { await api.changeMe({ minutesLanguage: (l || null) as Written | null }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
       <h2>{T("Email Settings", "メール設定")}</h2>
-      <Row name={T("Email language", "メールの言語")} off><OffButton>{T("Not set", "未設定")}</OffButton></Row>
+      <Row name={T("Email language", "メールの言語")} off={!session.mail} why={noMail()}><Select<"en" | "ja"> aria-label={T("Email language", "メールの言語")} disabled={!session.mail} value={session.me?.settings.mailLanguage ?? "en"} options={[["en", "English"], ["ja", "日本語"]]} onChange={(mailLanguage) => void attempt(async () => { await api.changeMe({ mailLanguage }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
       <Row name={T("Time zone", "タイムゾーン")} hint={T("Uses this device’s time zone.", "この端末の設定を使います。")}><span>{Intl.DateTimeFormat().resolvedOptions().timeZone}</span></Row>
+    </>
+  );
+}
+
+const noMail = () => T("Email is not set up on this server.", "このサーバーではメールが設定されていません。");
+function Notifications() {
+  const { session, attempt, refresh } = useApp(), s = session.me?.settings ?? {};
+  const row = (k: "mailReady" | "mailShared" | "mailComments", name: string, hint: string) => <Row name={name} hint={hint}><Toggle on={s[k] !== false} label={name} onChange={(on) => void attempt(async () => { await api.changeMe({ [k]: on }); await refresh(); })} /></Row>;
+  return (
+    <>
+      <p className="hint">{T(`Sent to ${session.me?.email}.`, `${session.me?.email} に送信されます。`)}</p>
+      {row("mailReady", T("Recording finished", "記録の完了"), T("When your new recording is transcribed, or could not be.", "新しい記録の文字起こしが完了したとき、または失敗したとき。"))}
+      {row("mailShared", T("Shared with you", "共有"), T("When someone gives you access to a record or folder.", "記録やフォルダへのアクセス権が付与されたとき。"))}
+      {row("mailComments", T("Comments", "コメント"), T("New comments on your records, and replies in threads you are part of.", "自分の記録への新しいコメントと、参加しているスレッドへの返信。"))}
     </>
   );
 }
@@ -108,16 +122,16 @@ function WorkspacePreferences() {
 }
 
 type Page = { id: string; icon: IconName; name: string; body?: () => ReactNode; /** Why it is greyed out, when it does exist. */ why?: string };
-const personal = (): Page[] => [
+const personal = (s: Session): Page[] => [
   { id: "", icon: "gear", name: T("Settings", "設定"), body: Account }, { id: "preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: Preferences },
-  { id: "bot", icon: "bot", name: T("Meeting Bot", "会議ボット") }, { id: "scheduler", icon: "calendar", name: T("Scheduler", "スケジューラー") }, { id: "notification", icon: "bell", name: T("Notification", "通知") }];
+  { id: "bot", icon: "bot", name: T("Meeting Bot", "会議ボット") }, { id: "scheduler", icon: "calendar", name: T("Scheduler", "スケジューラー") }, { id: "notification", icon: "bell", name: T("Notification", "通知"), ...(s.mail ? { body: Notifications } : { why: noMail() }) }];
 const shared = (s: Session): Page[] => [
   { id: "workspace", icon: "gear", name: T("Workspace settings", "ワークスペース設定"), body: Workspace }, { id: "workspace-preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: WorkspacePreferences },
   { id: "members", icon: "people", name: T("Members", "メンバー"), ...(!s.accounts ? { why: needsAccounts() } : !s.admin ? { why: T("Only an admin can open this.", "開けるのは管理者だけです。") } : { body: Members }) }, { id: "automations", icon: "bolt", name: T("Automations", "自動化"), body: Automations }, { id: "templates", icon: "template", name: T("Template library", "テンプレート"), body: TemplateLibrary }, { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集"), body: Vocabulary },
   { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク"), body: BookmarkSettings }, { id: "resources", icon: "folder", name: T("Resource Management", "リソース管理") }, { id: "analytics", icon: "pie", name: T("Analytics", "分析"), body: Analytics }, { id: "security", icon: "shield", name: T("Security", "セキュリティ") }, { id: "configuration", icon: "tools", name: T("Configuration", "構成") }];
 
 export function Settings({ page }: { page: string }) {
-  const { session } = useApp(), [open, setOpen] = useState(false), groups = [[T("Personal", "個人"), personal()], [T("Workspace settings", "ワークスペース設定"), shared(session)]] as const;
+  const { session } = useApp(), [open, setOpen] = useState(false), groups = [[T("Personal", "個人"), personal(session)], [T("Workspace settings", "ワークスペース設定"), shared(session)]] as const;
   const now = groups.flatMap(([, l]) => l).find((p) => p.id === page && p.body), title = now?.name ?? T("Settings", "設定"), Body = now?.body;
   useEffect(() => { document.title = `${title} · OpenMimi`; setOpen(false); }, [title, page]);
   useEscape(open, () => setOpen(false));

@@ -4,6 +4,7 @@ import { folderLevel, listMeetings, oneMeeting, reach, type Reach, sharing, visi
 import { ownerOf } from "./auth";
 import { audioKey, getUsage } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
+import { later, mailShared } from "./mail";
 
 type C = Context<App>;
 const mine = (c: C) => reach(c.env.DB, c.var.user);
@@ -115,7 +116,11 @@ for (const kind of ["folder", "meeting"] as const) {
     // Anyone may leave something that was shared with them.
     if (it.level < 2 && !(level === 0 && person === c.var.user.id)) throw bad("You can view this but not share it.", 403);
     if (level === 0) await DB.prepare(`DELETE FROM grants WHERE ${key} = ? AND user_id = ?`).bind(it.id, person).run();
-    else changedOne(await DB.prepare(`INSERT INTO grants (user_id, ${key}, level, created_at) SELECT id, ?2, ?3, ?4 FROM users WHERE id = ?1 AND email IS NOT NULL ON CONFLICT (${key}, user_id) WHERE ${key} IS NOT NULL DO UPDATE SET level = excluded.level`).bind(person, it.id, level, Date.now()).run());
+    else {
+      const had = await DB.prepare(`SELECT 1 FROM grants WHERE ${key} = ? AND user_id = ?`).bind(it.id, person).first();
+      changedOne(await DB.prepare(`INSERT INTO grants (user_id, ${key}, level, created_at) SELECT id, ?2, ?3, ?4 FROM users WHERE id = ?1 AND email IS NOT NULL ON CONFLICT (${key}, user_id) WHERE ${key} IS NOT NULL DO UPDATE SET level = excluded.level`).bind(person, it.id, level, Date.now()).run());
+      if (!had && person !== c.var.user.id) later(c, mailShared(c.env, c.var.user, person, kind, it.id));
+    }
     return c.body(null, 204);
   });
 }

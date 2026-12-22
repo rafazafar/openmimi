@@ -112,9 +112,18 @@ npx wrangler secret put ACCESS_AUD
 npx wrangler secret put ACCESS_TEAM_DOMAIN
 ```
 
+Two more settings are optional:
+
+- **`ADMIN_EMAIL`**: the address of the first admin. Admins change the workspace settings, see everyone's usage and make others admins under **Workspace settings > Members**. Without it, everyone who signs in can change the workspace settings.
+- **Public links**: an admin turns them on under **Workspace settings > Preferences**. The owner of a record can then make a link that opens it without signing in. In **Zero Trust**, also add an Access application for the path `/p` of your address, with a **Bypass** policy for everyone. Nothing else opens without signing in.
+
 OpenMimi then ignores `APP_PASSWORD` and checks the signature of every Access sign-in, so it stays locked even if the Access rule is removed.
 
 New recordings are open to everyone in the workspace unless you change that under **Workspace settings > Preferences**. Recordings made before you switched stay open to everyone.
+
+### Emails
+
+OpenMimi can email people when a recording is finished, when something is shared with them, and about comments. It needs Cloudflare Access and a [Resend](https://resend.com) account with a verified domain. Set `RESEND_API_KEY`, `EMAIL_FROM` (such as `OpenMimi <notify@example.com>`) and `APP_URL` (the address people open). Everyone chooses their own emails under **Settings > Notification**.
 
 ## What leaves your account
 
@@ -125,6 +134,7 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 | Audio, and the words in My Vocabulary | ElevenLabs | For every transcription |
 | Live sound from the browser | ElevenLabs | While you record with real-time transcription on |
 | A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
+| Names of records and folders, comments, and the address of the person notified | Resend | If you set up emails |
 | Transcript text | OpenAI, or the server in `OPENAI_BASE_URL` | If you set `OPENAI_API_KEY` |
 
 OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.

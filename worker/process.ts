@@ -3,6 +3,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 import { toSegments } from "../shared/transcript";
 import { readLink } from "../shared/links";
 import type { Language } from "../shared/types";
+import { mailReady } from "./mail";
 import { audioKey, getSegments, getSpeakers, rawKey } from "./db";
 import { copyLink } from "./links";
 import { summarize, templateSections } from "./minutes";
@@ -18,9 +19,12 @@ export type ProcessParams = { meetingId: string; from: "audio" | "transcript" };
 export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
   async run(event: Readonly<WorkflowEvent<ProcessParams>>, step: WorkflowStep) {
     const { meetingId: id, from } = event.payload, run = event.instanceId, { DB, FILES } = this.env;
-    const finish = (name: string, status: "ready" | "failed", error: string | null) => step.do(name, async () => {
-      await DB.prepare("UPDATE meetings SET status = ?, error = ? WHERE id = ? AND run_id = ?").bind(status, error, id, run).run();
-    });
+    const finish = async (name: string, status: "ready" | "failed", error: string | null) => {
+      await step.do(name, async () => {
+        await DB.prepare("UPDATE meetings SET status = ?, error = ? WHERE id = ? AND run_id = ?").bind(status, error, id, run).run();
+      });
+      if (from === "audio") await step.do("email the owner", RETRY, () => mailReady(this.env, id, run)).catch((e) => console.error("An email was not sent", id, e));
+    };
 
     if (from === "audio") {
       try {

@@ -13,3 +13,10 @@ ELEVENLABS_API_KEY=
 # ACCESS_AUD=
 # Optional. The address of the first admin, who can make others admins. Without it, everyone who signs in can change the workspace settings.
 ADMIN_EMAIL=
+
+# Optional. Emails about finished recordings, sharing and comments. Needs all three, and Cloudflare Access.
+RESEND_API_KEY=
+# A sender on a domain verified in Resend, such as OpenMimi <notify@example.com>
+EMAIL_FROM=
+# Where people open this app, such as https://mimi.example.com
+APP_URL=

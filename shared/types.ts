@@ -56,13 +56,13 @@ export const ROLES = ["admin", "member"] as const;
 export type Role = (typeof ROLES)[number];
 export type Member = Person & { role: Role; /** Named in ADMIN_EMAIL, so the role cannot be changed here. */ fixed: boolean; joined: number; records: number };
 /** Choices that follow a person to every browser. */
-export type UserSettings = { /** The language minutes are written in. Missing: the language of the meeting. */ minutesLanguage?: Written; /** Ids of favourite templates. */ favorites?: string[]; /** Shows the words while recording. */ live?: boolean };
+export type UserSettings = { /** The language minutes are written in. Missing: the language of the meeting. */ minutesLanguage?: Written; /** Ids of favourite templates. */ favorites?: string[]; /** Shows the words while recording. */ live?: boolean; /** Emails to get. Missing: yes. */ mailReady?: boolean; mailShared?: boolean; mailComments?: boolean; /** Missing: English. */ mailLanguage?: "en" | "ja" };
 export type WorkspaceSettings = { name: string; /** When the logo was uploaded. */ logo: number | null; /** Who can open new records: only the person who made them, or everyone. */ newRecords: "private" | "everyone"; /** Online meetings are recorded with picture unless someone turns it off. */ recordVideo: boolean; /** Owners may open a record to anyone with a link. */ publicLinks: boolean };
 export const LINK_DAYS = [7, 30, 90] as const;
 /** Opens one record without signing in. */
 export type PublicLink = { path: string; /** The recording can be played too. */ media: boolean; expiresAt: number | null };
 /** `accounts` is false with a shared password, where nobody can be told apart. */
-export type Session = { signedIn: boolean; missing: string[]; summaries: boolean; access: boolean; accounts: boolean; /** May change the workspace settings. */ admin: boolean; me: (Person & { settings: UserSettings }) | null; workspace: WorkspaceSettings | null };
+export type Session = { signedIn: boolean; missing: string[]; summaries: boolean; /** The server can send emails. */ mail: boolean; access: boolean; accounts: boolean; /** May change the workspace settings. */ admin: boolean; me: (Person & { settings: UserSettings }) | null; workspace: WorkspaceSettings | null };
 /** Who can open one folder or record. `inherited` people get in through a folder above it. */
 export type Sharing = { everyone: Level; /** The most `everyone` can have here, because of the folders above. */ ceiling: Level; ownerId: string | null; people: { id: string; level: Level; inherited: boolean }[] };
 

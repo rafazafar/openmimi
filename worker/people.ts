@@ -7,7 +7,8 @@ import { adminOnly, type App, bad, changedOne, json, sendPicture, storePicture, 
 /** What each personal choice may be. */
 const SETTINGS: { [K in keyof Required<UserSettings>]: (v: unknown) => boolean } = {
   minutesLanguage: isWritten,
-  live: (v) => typeof v === "boolean",
+  live: (v) => typeof v === "boolean", mailReady: (v) => typeof v === "boolean", mailShared: (v) => typeof v === "boolean", mailComments: (v) => typeof v === "boolean",
+  mailLanguage: (v) => v === "en" || v === "ja",
   favorites: (v) => Array.isArray(v) && v.length <= 200 && v.every((x) => typeof x === "string" && x.length <= 80),
 };
 const pictureKey = (id: string) => `users/${id}/picture`;
