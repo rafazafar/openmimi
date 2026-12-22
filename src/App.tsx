@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { type Session, VIEWS, type View } from "../shared/types";
 import { api, ApiError, type Where } from "./api";
 import { AskPage } from "./Ask";
-import { Home, Records } from "./Library";
+import { Home, ProjectsPage, Records } from "./Library";
 import { MeetingPage } from "./Meeting";
 import { RecordingPage, UploadDialog } from "./New";
 import { message, T, usePrefs } from "./prefs";
@@ -72,7 +72,7 @@ function Platform() {
   const [, area = "", rest = "", more = ""] = path.split("/");
   const lost = area === "recording" && !recorder;
   useEffect(() => { if (lost) go("/", true); }, [lost]);
-  const where: Where | null = area === "records" && !rest ? { folder: null } : area === "records" && (VIEWS as readonly string[]).includes(rest) ? { view: rest as View } : area === "folders" && folders?.some((f) => f.id === rest) ? { folder: rest } : null;
+  const where: Where | "all" | null = area === "records" && rest === "all" ? "all" : area === "records" && rest === "unassigned" ? { folder: null } : area === "records" && (VIEWS as readonly string[]).includes(rest) ? { view: rest as View } : area === "folders" && folders?.some((f) => f.id === rest) ? { folder: rest } : null;
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
   const page =
     path === "/" || lost ? <Shell><Home /></Shell>
@@ -80,6 +80,7 @@ function Platform() {
     : area === "ask" ? <Shell><AskPage id={rest === "project" ? null : rest || null} project={rest === "project" ? more : null} /></Shell>
     : area === "settings" ? <Settings page={rest} />
     : area === "recording" ? <Shell><RecordingPage recorder={recorder!} /></Shell>
+    : area === "records" && !rest ? <Shell><ProjectsPage /></Shell>
     : where ? <Shell><Records key={path} where={where} about={more === "about" && (folders?.some((f) => f.id === rest && f.root) ?? false)} /></Shell>
     : area === "folders" && !folders ? <Shell><div className="card" /></Shell>
     : <Shell><div className="card"><Empty art="folder" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/records">{T("Go to Projects", "プロジェクトへ")}</Link>}>{T("It may have been deleted, or you may not have access.", "削除されたか、アクセス権がない可能性があります。")}</Empty></div></Shell>;

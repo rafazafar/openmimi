@@ -39,8 +39,9 @@ function FolderDialog({ parent, onSave }: { parent: string | null; onSave: (name
 }
 /** The most everyone can do in a place, counting the folders above it. */
 const openness = (all: Folder[], id: string | null) => Math.min(2, ...folderPath(all, id).map((f) => f.everyone));
-/** What the place outside every project is called. */
-export const noProject = () => T("Not in a project", "プロジェクトなし");
+/** Where the records are that have no project. It is listed like one, but has no members and nothing to describe. */
+export const noProject = () => T("Unassigned", "未分類");
+const allProjects = () => T("All projects", "すべてのプロジェクト"), PROJECTS = "/records", ALL = "/records/all", UNASSIGNED = "/records/unassigned";
 /** The project that something would come under when it moves, unless it is in there already. Its members can open all that is in it. */
 const joins = (all: Folder[], from: string | null | undefined, to: string | null | undefined) => { const p = to ? folderPath(all, to)[0] : undefined; return p && p.id !== (from ? folderPath(all, from)[0]?.id : null) ? p : undefined; };
 const membersOf = (p: Folder) => T(`Members of “${p.name}” will be able to open it.`, `「${p.name}」のメンバーがアクセスできるようになります。`);
@@ -50,7 +51,7 @@ function MoveDialog({ title, from, moving, onMove }: { title: string; from: stri
   const blocked = (id: string) => moving !== undefined && folderPath(all, id).length + height > MAX_FOLDER_DEPTH;
   const open = (id: string | null) => openness(all, id), exposes = to !== undefined && from !== undefined && open(to) > open(from), joined = session.accounts && !exposes ? joins(all, moving ?? from, to) : undefined;
   const row = (id: string | null, name: string, depth: number) => (
-    <label key={id ?? ""} style={{ paddingLeft: 12 + depth * 20 }}><input type="radio" name="to" checked={to === id} disabled={id !== null && (blocked(id) || all.find((f) => f.id === id)!.level < 2)} onChange={() => setTo(id)} /><Icon n={id === null ? "list" : open(id) === 0 ? "lock" : all.find((f) => f.id === id)!.root ? "project" : "folder"} /><span>{name}</span>{id === from && <small>{T("Current location", "現在の場所")}</small>}</label>
+    <label key={id ?? ""} style={{ paddingLeft: 12 + depth * 20 }}><input type="radio" name="to" checked={to === id} disabled={id !== null && (blocked(id) || all.find((f) => f.id === id)!.level < 2)} onChange={() => setTo(id)} /><Icon n={id === null ? "inbox" : open(id) === 0 ? "lock" : all.find((f) => f.id === id)!.root ? "project" : "folder"} /><span>{name}</span>{id === from && <small>{T("Current location", "現在の場所")}</small>}</label>
   );
   return (
     <Dialog title={title} onClose={() => show(null)} onSubmit={() => { if (to === undefined) return; show(null); onMove(to); }}
@@ -88,7 +89,7 @@ export function useActions() {
     share: session.accounts ? (kind: "folders" | "meetings", x: { id: string; name: string; contentType?: string }, at?: Element | null) => show(<ShareDialog kind={kind} id={x.id} name={x.name} contentType={x.contentType} at={at} />) : undefined,
     renameFolder: (f: Folder) => show(<NameDialog title={f.root ? T("Rename project", "プロジェクト名を変更") : T("Rename folder", "フォルダ名を変更")} label={f.root ? T("Project name", "プロジェクト名") : T("Folder Name", "フォルダ名")} action={T("Save", "保存")} value={f.name} max={100} onSave={(name) => void attempt(() => api.changeFolder(f.id, { name }))} />),
     askMoveFolder: (f: Folder) => show(<MoveDialog title={f.root ? T("Move into another project", "別のプロジェクトの中に移動") : T("Move folder", "フォルダを移動")} from={f.parentId} moving={f.id} onMove={(to) => void moveFolder(f.id, to)} />),
-    deleteFolder: (f: Folder) => show(f.root ? <Confirm title={T(`Delete the project “${f.name}”?`, `プロジェクト「${f.name}」を削除しますか？`)} action={T("Delete project", "プロジェクトを削除")} onYes={() => { if (folderPath(folders ?? [], location.pathname.split("/")[2] ?? null).some((x) => x.id === f.id)) go("/records"); void attempt(() => api.removeFolder(f.id), T("Project deleted.", "プロジェクトを削除しました。")); }}>{T("Its folders, brief and terms are deleted. The records are kept, without a project, and the same people can open them as before.", "プロジェクト内のフォルダ、概要、用語が削除されます。記録は削除されず、プロジェクトなしの状態で残り、アクセスできるユーザーも変わりません。")}</Confirm>
+    deleteFolder: (f: Folder) => show(f.root ? <Confirm title={T(`Delete the project “${f.name}”?`, `プロジェクト「${f.name}」を削除しますか？`)} action={T("Delete project", "プロジェクトを削除")} onYes={() => { if (folderPath(folders ?? [], location.pathname.split("/")[2] ?? null).some((x) => x.id === f.id)) go("/records"); void attempt(() => api.removeFolder(f.id), T("Project deleted.", "プロジェクトを削除しました。")); }}>{T("Its folders, brief and terms are deleted. The records move to Unassigned, and the same people can open them as before.", "プロジェクト内のフォルダ、概要、用語が削除されます。記録は削除されず「未分類」に移動し、アクセスできるユーザーも変わりません。")}</Confirm>
       : <Confirm title={T(`Delete the folder “${f.name}”?`, `フォルダ「${f.name}」を削除しますか？`)} action={T("Delete folder", "フォルダを削除")} onYes={() => { if (location.pathname === `/folders/${f.id}`) go(f.parentId ? `/folders/${f.parentId}` : "/records"); void attempt(() => api.removeFolder(f.id), T("Folder deleted.", "フォルダを削除しました。")); }}>{f.parentId ? T(`Only the folder is deleted. The meetings and folders in it move to ${nameOf(f.parentId)}.`, `削除されるのはフォルダだけです。中の記録とフォルダは「${nameOf(f.parentId)}」に移動します。`) : T("Only the folder is deleted. The meetings and folders in it move up one level.", "削除されるのはフォルダだけです。中の記録とフォルダは1つ上の階層に移動します。")}</Confirm>),
     rename: (m: Named) => show(<NameDialog title={T("Rename", "名前を変更")} label={T("Title", "タイトル")} action={T("Save", "保存")} value={m.name} max={200} onSave={(name) => void attempt(() => api.rename(m.id, name))} />),
     askMove: (list: Named[]) => show(<MoveDialog title={T("Move to project or folder", "プロジェクト・フォルダに移動")} from={list.every((m) => m.folderId === list[0]!.folderId) ? list[0]!.folderId : undefined} onMove={(to) => void move(list.map((m) => m.id), to)} />),
@@ -129,11 +130,11 @@ function useDrop(to: string | null | undefined) {
 
 /* ---------- table ---------- */
 const kind = (type: string) => (type.startsWith("video/") ? "video" : "audio");
-type Kind = "all" | "folder" | "loose" | "audio" | "video";
-function Table({ folders, meetings, showPlace, loose }: { folders: Folder[]; meetings: MeetingListItem[]; showPlace?: boolean; /** Offers to list only what has no project yet. */ loose?: boolean }) {
+type Kind = "all" | "folder" | "audio" | "video";
+function Table({ folders, meetings, showPlace }: { folders: Folder[]; meetings: MeetingListItem[]; showPlace?: boolean }) {
   const actions = useActions(), accounts = useApp().session.accounts, [only, setOnly] = useState<Kind>("all"), [oldest, setOldest] = useState(false), [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const kinds: Record<Kind, string> = { all: T("All Types", "すべての種類"), folder: folders.every((f) => f.root) ? T("Projects", "プロジェクト") : folders.some((f) => f.root) ? T("Projects and folders", "プロジェクトとフォルダ") : T("Folders", "フォルダ"), loose: noProject(), audio: T("Audio", "音声"), video: T("Video", "動画") };
-  const shown = useMemo(() => { const l = meetings.filter((m) => only === "all" || (only === "loose" ? !m.folderId : kind(m.contentType) === only)); return oldest ? l.reverse() : l; }, [meetings, only, oldest]);
+  const kinds: Record<Kind, string> = { all: T("All Types", "すべての種類"), folder: folders.every((f) => f.root) ? T("Projects", "プロジェクト") : folders.some((f) => f.root) ? T("Projects and folders", "プロジェクトとフォルダ") : T("Folders", "フォルダ"), audio: T("Audio", "音声"), video: T("Video", "動画") };
+  const shown = useMemo(() => { const l = meetings.filter((m) => only === "all" || kind(m.contentType) === only); return oldest ? l.reverse() : l; }, [meetings, only, oldest]);
   const places = only === "all" || only === "folder" ? folders : [], chosen = shown.filter((m) => picked.has(m.id)), mayChange = chosen.every((m) => m.level === 2);
   const pick = (id: string, on: boolean) => setPicked((p) => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n; });
   return (
@@ -150,7 +151,7 @@ function Table({ folders, meetings, showPlace, loose }: { folders: Folder[]; mee
       <table className={chosen.length ? "picking" : ""}>
         <thead><tr>
           <th className="tick">{shown.length > 0 && <Checkbox label={T("Select all", "すべて選択")} on={chosen.length === shown.length} some={chosen.length > 0 && chosen.length < shown.length} onChange={(on) => setPicked(new Set(on ? shown.map((m) => m.id) : []))} />}</th>
-          <th className="name"><Menu label={T("Type", "種類")} align="start" items={(Object.keys(kinds) as Kind[]).filter((k) => k === "folder" ? folders.length : k !== "loose" || loose).map((k) => ({ label: kinds[k], on: k === only, run: () => setOnly(k) }))}><button type="button" className="sort">{kinds[only]}<Icon n="down" size={12} /></button></Menu></th>
+          <th className="name"><Menu label={T("Type", "種類")} align="start" items={(Object.keys(kinds) as Kind[]).filter((k) => k !== "folder" || folders.length).map((k) => ({ label: kinds[k], on: k === only, run: () => setOnly(k) }))}><button type="button" className="sort">{kinds[only]}<Icon n="down" size={12} /></button></Menu></th>
           <th className="long">{T("Duration", "長さ")}</th>
           <th className="date" aria-sort={oldest ? "ascending" : "descending"}><button type="button" className={`sort on ${oldest ? "flip" : ""}`} onClick={() => setOldest(!oldest)}>{T("Date created", "作成日")}<Icon n="arrow" size={12} /></button></th>
           <th className={`who ${accounts ? "" : "off"}`} title={accounts ? undefined : needsAccounts()}>{T("Creator", "作成者")}</th>
@@ -160,7 +161,7 @@ function Table({ folders, meetings, showPlace, loose }: { folders: Folder[]; mee
           {shown.map((m) => <MeetingRow key={m.id} m={m} on={picked.has(m.id)} onPick={(on) => pick(m.id, on)} dragging={picked.has(m.id) ? chosen : [m]} showPlace={showPlace} />)}
         </tbody>
       </table>
-      {!places.length && !shown.length && <p className="none">{only === "loose" ? T("Every record is in a project.", "すべての記録がプロジェクトに入っています。") : T("No records of this type.", "この種類の記録はありません。")}</p>}
+      {!places.length && !shown.length && <p className="none">{T("No records of this type.", "この種類の記録はありません。")}</p>}
     </>
   );
 }
@@ -170,12 +171,12 @@ export const folderItems = (f: Folder, a: ReturnType<typeof useActions>): MenuIt
   { label: T("Rename", "名前を変更"), icon: "edit", run: () => a.renameFolder(f) }, { label: f.root ? T("New folder", "フォルダを作成") : T("New subfolder", "サブフォルダを作成"), icon: "folderPlus", run: () => a.newFolder(f.id) },
   { label: f.root ? T("Move into another project", "別のプロジェクトの中に移動") : T("Move", "移動"), icon: "folderMove", run: () => a.askMoveFolder(f) }, shareItem(a, "folders", f), null, { label: f.root ? T("Delete project", "プロジェクトを削除") : T("Delete folder", "フォルダを削除"), icon: "trash", danger: true, run: () => a.deleteFolder(f) }];
 const Private = () => <span className="private" title={T("Private", "非公開")}><Icon n="lock" size={13} /></span>;
-function FolderRow({ f }: { f: Folder }) {
+function FolderRow({ f, listed }: { f: Folder; /** In the list of projects, which goes by their latest update. */ listed?: boolean }) {
   const a = useActions(), drop = useDrop(f.level === 2 ? f.id : undefined);
   return (
     <tr draggable={f.level === 2} onDragStart={drag({ folder: f.id, from: [f.parentId], hidden: f.everyone === 0 })} {...drop.props} className={drop.over ? "over" : ""}>
       <td className="tick" /><td className="name"><div><PlaceIcon project={f.root} /><Link to={`/folders/${f.id}`}>{f.name}</Link>{f.everyone === 0 && <Private />}<span className="tools"><Star on={f.starred} onChange={(on) => a.star("folders", f.id, on)} /><Menu label={f.name} items={folderItems(f, a)}><IconButton icon="more" label={T(`More for ${f.name}`, `${f.name} のメニュー`)} /></Menu></span></div></td>
-      <td className="long">--</td><td className="date">{when(f.createdAt)}</td><td className="who"><Creator id={f.ownerId} /></td>
+      {!listed && <td className="long">--</td>}<td className="date">{when(listed ? f.updatedAt : f.createdAt)}</td><td className="who"><Creator id={f.ownerId} /></td>
     </tr>
   );
 }
@@ -290,27 +291,62 @@ function TreeItem({ to, folder, icon, children, depth = 0, on, tools }: { to: st
   const drop = useDrop(folder ?? null), { folders } = useApp(), inside = folder !== undefined;
   return <div className={`tree-item ${on ? "on" : ""} ${drop.over ? "over" : ""}`} style={{ paddingLeft: 12 + depth * 20 }} {...(inside ? drop.props : {})} {...(folder ? { draggable: true, onDragStart: drag({ folder, from: [(folders ?? []).find((f) => f.id === folder)?.parentId ?? null], hidden: (folders ?? []).some((f) => f.id === folder && f.everyone === 0) }) } : {})}><Link to={to} draggable={false} aria-current={on ? "page" : undefined}><Icon n={icon} /><span>{children}</span></Link>{tools}</div>;
 }
-function Tree({ where }: { where: Where }) {
-  const { folders, session } = useApp(), a = useActions(), v = views(), folder = "folder" in where ? where.folder : undefined;
+function Tree({ where }: { where: Where | "all" | "projects" }) {
+  const { folders, session } = useApp(), a = useActions(), v = views(), folder = typeof where === "object" && "folder" in where ? where.folder : undefined;
   const view = (k: View) => v[k].personal && !session.accounts ? <Off key={k} className="tree-item" label={v[k].name} why={needsAccounts()}><Icon n={v[k].icon} />{v[k].name}</Off>
-    : <TreeItem key={k} to={`/records/${k}`} icon={v[k].icon} on={"view" in where && where.view === k}>{v[k].name}</TreeItem>;
+    : <TreeItem key={k} to={`/records/${k}`} icon={v[k].icon} on={typeof where === "object" && "view" in where && where.view === k}>{v[k].name}</TreeItem>;
   return (
     <nav className="tree" aria-label={T("Projects", "プロジェクト")}>
       {(["recent", "starred", "mine", "shared"] as const).map(view)}
       <hr />
-      <TreeItem to="/records" folder={null} icon="project" on={folder === null} tools={<IconButton className="add" icon="plus" size={12} label={T("Create new project", "新しいプロジェクトを作成")} onClick={() => a.newFolder(null)} />}>{T("All projects", "すべてのプロジェクト")}</TreeItem>
-      {inOrder(folders ?? []).filter(({ f }) => folderPath(folders!, f.id)[0]!.root).map(({ f, depth }) => <TreeItem key={f.id} to={`/folders/${f.id}`} folder={f.level === 2 ? f.id : undefined} icon={f.everyone === 0 ? "lock" : f.root ? "project" : "folder"} depth={depth + 1} on={folder === f.id}
+      <TreeItem to={ALL} icon="list" on={where === "all"} tools={<IconButton className="add" icon="plus" size={12} label={T("Create new project", "新しいプロジェクトを作成")} onClick={() => a.newFolder(null)} />}>{allProjects()}</TreeItem>
+      <TreeItem to={UNASSIGNED} folder={null} icon="inbox" on={folder === null}>{noProject()}</TreeItem>
+      {inOrder(folders ?? []).filter(({ f }) => folderPath(folders!, f.id)[0]!.root).map(({ f, depth }) => <TreeItem key={f.id} to={`/folders/${f.id}`} folder={f.level === 2 ? f.id : undefined} icon={f.everyone === 0 ? "lock" : f.root ? "project" : "folder"} depth={depth} on={folder === f.id}
         tools={<Menu label={f.name} items={folderItems(f, a)}><IconButton icon="more" size={14} label={T(`More for ${f.name}`, `${f.name} のメニュー`)} /></Menu>}>{f.name}</TreeItem>)}
       <hr />
       {view("trash")}
     </nav>
   );
 }
-/** A project or folder, where null is all projects with every record, or one of the views. `about` shows what a project says about itself. */
-export function Records({ where, about = false }: { where: Where; about?: boolean }) {
-  const { list, problem, retry } = useMeetings("folder" in where && where.folder === null ? { view: "recent" } : where), { folders, session } = useApp(), a = useActions(), folder = "folder" in where ? where.folder : undefined, view = "view" in where ? where.view : null, v = view && views()[view];
-  const here = folder ? folders!.find((f) => f.id === folder)! : null, ways = useWays(here && here.level < 2 ? null : folder ?? null), inside = view ? foldersIn(view, folders ?? [], session.me?.id) : (folders ?? []).filter((f) => (folder === null ? f.root : f.parentId === folder));
-  const title = here?.name ?? v?.name ?? T("All projects", "すべてのプロジェクト"), path = here ? folderPath(folders!, here.parentId) : [];
+/** On a phone, where the tree has no room, this is the way to the other lists. */
+function Lists({ where }: { where: Where | "all" | "projects" }) {
+  const { session } = useApp(), view = typeof where === "object" && "view" in where ? where.view : null;
+  return <Menu label={T("Lists", "一覧")} align="start" items={[
+    { label: T("Projects", "プロジェクト"), icon: "project", on: where === "projects", run: () => go(PROJECTS) }, { label: allProjects(), icon: "list", on: where === "all", run: () => go(ALL) }, { label: noProject(), icon: "inbox", on: typeof where === "object" && "folder" in where, run: () => go(UNASSIGNED) }, null,
+    ...(Object.entries(views()) as [View, ReturnType<typeof views>[View]][]).filter(([, x]) => !x.personal || session.accounts).map(([k, x]) => ({ label: x.name, icon: x.icon, on: k === view, run: () => go(`/records/${k}`) }))]}><IconButton className="phone-only" icon="down" size={14} label={T("Choose a list", "一覧を選択")} /></Menu>;
+}
+const NewRecording = ({ folder }: { folder: string | null }) => { const ways = useWays(folder); return <Menu label={T("New Recording", "新しい記録")} items={ways.map((w) => w.icon)}><button type="button" className="button primary"><Icon n="plus" size={14} />{T("New Recording", "新しい記録")}</button></Menu>; };
+
+/** Everything to choose from: all records, those without a project, and the projects with the latest update first. */
+export function ProjectsPage() {
+  const { folders, session } = useApp(), a = useActions(), projects = folders?.filter((f) => f.root);
+  useTitle(T("Projects", "プロジェクト"));
+  const place = (to: string, icon: IconName, name: string) => <tr><td className="tick" /><td className="name"><div><span className="folder-icon"><Icon n={icon} size={18} /></span><Link to={to}>{name}</Link></div></td><td className="date">--</td><td className="who">--</td></tr>;
+  return (
+    <div className="card records">
+      <Tree where="projects" />
+      <div className="listing">
+        <header>
+          <div className="heading"><h1><PlaceIcon project /><span>{T("Projects", "プロジェクト")}</span><Lists where="projects" /></h1></div>
+          <button type="button" className="button" onClick={() => a.newFolder(null)}><Icon n="plus" /><span>{T("New project", "新しいプロジェクト")}</span></button>
+          <NewRecording folder={null} />
+        </header>
+        <Rescued />
+        {projects ? (
+          <table>
+            <thead><tr><th className="tick" /><th className="name">{T("Name", "名前")}</th><th className="date" aria-sort="descending">{T("Last updated", "最終更新")}</th><th className={`who ${session.accounts ? "" : "off"}`} title={session.accounts ? undefined : needsAccounts()}>{T("Creator", "作成者")}</th></tr></thead>
+            <tbody>{place(ALL, "list", allProjects())}{place(UNASSIGNED, "inbox", noProject())}{projects.map((f) => <FolderRow key={f.id} f={f} listed />)}</tbody>
+          </table>
+        ) : <Loading />}
+      </div>
+    </div>
+  );
+}
+/** The records of a project or folder, where null is those without a project, of one of the views, or all of them. `about` shows what a project says about itself. */
+export function Records({ where, about = false }: { where: Where | "all"; about?: boolean }) {
+  const { list, problem, retry } = useMeetings(where === "all" ? { view: "recent" } : where), { folders, session } = useApp(), a = useActions(), all = where === "all", folder = !all && "folder" in where ? where.folder : undefined, view = !all && "view" in where ? where.view : null, v = view && views()[view];
+  const here = folder ? folders!.find((f) => f.id === folder)! : null, inside = view ? foldersIn(view, folders ?? [], session.me?.id) : here ? folders!.filter((f) => f.parentId === here.id) : [];
+  const title = here?.name ?? v?.name ?? (all ? allProjects() : noProject()), path = here ? folderPath(folders!, here.parentId) : [];
   useTitle(title);
   return (
     <div className="card records">
@@ -318,20 +354,20 @@ export function Records({ where, about = false }: { where: Where; about?: boolea
       <div className="listing">
         <header>
           <div className="heading">
-            {here && <p className="crumbs"><Link to="/records">{T("Projects", "プロジェクト")}</Link>{path.map((f) => <span key={f.id}><Icon n="right" size={12} /><Link to={`/folders/${f.id}`}>{f.name}</Link></span>)}</p>}
-            <h1>{v ? <Icon n={v.icon} size={20} /> : <PlaceIcon project={here?.root ?? true} />}<span>{title}</span>{!here && <Menu label={T("Lists", "一覧")} align="start" items={[{ label: T("All projects", "すべてのプロジェクト"), icon: "project", on: folder === null, run: () => go("/records") }, ...(Object.entries(views()) as [View, ReturnType<typeof views>[View]][]).filter(([, x]) => !x.personal || session.accounts).map(([k, x]) => ({ label: x.name, icon: x.icon, on: k === view, run: () => go(`/records/${k}`) }))]}><IconButton className="phone-only" icon="down" size={14} label={T("Choose a list", "一覧を選択")} /></Menu>}{here && <>{here.everyone === 0 && <Private />}<Menu label={here.name} align="start" items={folderItems(here, a)}><IconButton icon="down" size={14} label={here.root ? T("Project menu", "プロジェクトのメニュー") : T("Folder menu", "フォルダのメニュー")} /></Menu><Star on={here.starred} onChange={(on) => a.star("folders", here.id, on)} /></>}</h1>
+            {!v && <p className="crumbs"><Link to={PROJECTS}>{T("Projects", "プロジェクト")}</Link>{path.map((f) => <span key={f.id}><Icon n="right" size={12} /><Link to={`/folders/${f.id}`}>{f.name}</Link></span>)}</p>}
+            <h1>{v ? <Icon n={v.icon} size={20} /> : here ? <PlaceIcon project={here.root} /> : <span className="folder-icon"><Icon n={all ? "list" : "inbox"} size={20} /></span>}<span>{title}</span>{!here && <Lists where={where} />}{here && <>{here.everyone === 0 && <Private />}<Menu label={here.name} align="start" items={folderItems(here, a)}><IconButton icon="down" size={14} label={here.root ? T("Project menu", "プロジェクトのメニュー") : T("Folder menu", "フォルダのメニュー")} /></Menu><Star on={here.starred} onChange={(on) => a.star("folders", here.id, on)} /></>}</h1>
           </div>
           {here?.root && <Link className="button" to={`/ask/project/${here.id}`}><Icon n="spark" /><span>{T("Ask AI", "AIに質問")}</span></Link>}
           {here && a.share && <button type="button" className="button" onClick={() => a.share!("folders", here)}><Icon n={here.root ? "people" : "share"} /><span>{here.root ? T("Members", "メンバー") : T("Share", "共有")}</span></button>}
-          {folder !== undefined && (!here || here.level === 2) && <button type="button" className="button" onClick={() => a.newFolder(folder)}><Icon n={here ? "folderPlus" : "plus"} /><span>{here ? T("New folder", "新しいフォルダ") : T("New project", "新しいプロジェクト")}</span></button>}
-          {view !== "trash" && <Menu label={T("New Recording", "新しい記録")} items={ways.map((w) => w.icon)}><button type="button" className="button primary"><Icon n="plus" size={14} />{T("New Recording", "新しい記録")}</button></Menu>}
+          {here?.level === 2 && <button type="button" className="button" onClick={() => a.newFolder(here.id)}><Icon n="folderPlus" /><span>{T("New folder", "新しいフォルダ")}</span></button>}
+          {view !== "trash" && <NewRecording folder={here && here.level < 2 ? null : folder ?? null} />}
         </header>
         {here?.root && <Tabs value={about ? "about" : "records"} label={here.name} options={[["records", T("Records", "記録")], ["about", T("Project info", "プロジェクト情報")]]} onChange={(t) => go(`/folders/${here.id}${t === "about" ? "/about" : ""}`)} />}
         {here && about ? <ProjectInfo project={here} /> : <>
         {view !== "trash" && <Rescued />}
         {problem && <Failed text={problem} retry={retry} />}
-        {list && folders ? list.length || inside.length ? view === "trash" ? <TrashTable meetings={list} /> : <Table folders={inside} meetings={list} showPlace={!here} loose={folder === null} />
-          : <Empty art={v?.icon ?? "folder"} title={v?.empty ?? (here ? here.root ? T("This project is empty", "このプロジェクトは空です") : T("This folder is empty", "このフォルダは空です") : T("No records yet", "記録はまだありません"))}>{v?.hint ?? (here ? T("Record or upload a meeting here, or drag records in from another folder.", "ここに会議を録音・アップロードするか、別のフォルダから記録をドラッグしてください。") : T("Record or upload a meeting to get started.", "会議を録音またはアップロードして始めましょう。"))}</Empty> : !problem && <Loading />}
+        {list && folders ? list.length || inside.length ? view === "trash" ? <TrashTable meetings={list} /> : <Table folders={inside} meetings={list} showPlace={!here && folder !== null} />
+          : <Empty art={v?.icon ?? "folder"} title={v?.empty ?? (here ? here.root ? T("This project is empty", "このプロジェクトは空です") : T("This folder is empty", "このフォルダは空です") : all ? T("No records yet", "記録はまだありません") : T("Nothing unassigned", "未分類の記録はありません"))}>{v?.hint ?? (here ? T("Record or upload a meeting here, or drag records in from another folder.", "ここに会議を録音・アップロードするか、別のフォルダから記録をドラッグしてください。") : all ? T("Record or upload a meeting to get started.", "会議を録音またはアップロードして始めましょう。") : T("Records saved without a project are listed here.", "プロジェクトを選ばずに保存した記録がここに表示されます。"))}</Empty> : !problem && <Loading />}
         </>}
       </div>
     </div>

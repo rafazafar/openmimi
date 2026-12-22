@@ -7,7 +7,7 @@ import type { User } from "./auth";
  *   - what everyone has: the lowest `everyone` found here and on the folders above.
  * So a private folder closes everything in it, and sharing something always works, however deep it sits.
  */
-type FolderRow = { id: string; name: string; parentId: string | null; createdAt: number; ownerId: string | null; everyone: Level; granted: Level | null; starred: number };
+type FolderRow = { id: string; name: string; parentId: string | null; createdAt: number; updatedAt: number | null; ownerId: string | null; everyone: Level; granted: Level | null; starred: number };
 type Place = { given: Level; everyone: Level };
 export type Reach = { user: Pick<User, "id">; rows: Map<string, FolderRow>; places: Map<string, Place>; /** `places` for use inside SQL. */ sql: string };
 
@@ -15,7 +15,7 @@ const max = (...l: (Level | null)[]) => Math.max(0, ...l.map((x) => x ?? 0)) as 
 
 export async function reach(db: D1Database, user: Pick<User, "id">): Promise<Reach> {
   const { results } = await db.prepare(
-    `SELECT f.id, f.name, f.parent_id AS parentId, f.created_at AS createdAt, f.owner_id AS ownerId, f.everyone, g.level AS granted, s.user_id IS NOT NULL AS starred
+    `SELECT f.id, f.name, f.parent_id AS parentId, f.created_at AS createdAt, f.updated_at AS updatedAt, f.owner_id AS ownerId, f.everyone, g.level AS granted, s.user_id IS NOT NULL AS starred
      FROM folders f LEFT JOIN grants g ON g.folder_id = f.id AND g.user_id = ?1 LEFT JOIN stars s ON s.folder_id = f.id AND s.user_id = ?1 ORDER BY f.name COLLATE NOCASE`).bind(user.id).all<FolderRow>();
   const rows = new Map(results.map((r) => [r.id, r])), places = new Map<string, Place>();
   const place = (id: string): Place => {
@@ -31,14 +31,6 @@ export async function reach(db: D1Database, user: Pick<User, "id">): Promise<Rea
 }
 
 export const folderLevel = (r: Reach, id: string): Level => { const p = r.places.get(id); return p ? max(p.given, p.everyone) : 0; };
-export function visibleFolders(r: Reach): Folder[] {
-  return [...r.rows.values()].filter((f) => folderLevel(r, f.id) > 0).map(({ granted, starred, ...f }) => ({
-    ...f, root: f.parentId === null, level: folderLevel(r, f.id), starred: Boolean(starred), given: granted !== null && f.ownerId !== r.user.id,
-    // A folder shared out of a private project has nothing above it for the person it was shared with.
-    parentId: f.parentId && folderLevel(r, f.parentId) > 0 ? f.parentId : null,
-  }));
-}
-
 /** Ids of a folder and all folders in it, however deep. */
 export function folderAndInside(r: Reach, id: string): string[] {
   const out = [id];
@@ -71,6 +63,23 @@ export async function listMeetings(db: D1Database, r: Reach, what: { view: View 
   // instr, not LIKE: D1 caps LIKE patterns at 50 bytes, which is only 16 Japanese characters.
   return run(`SELECT * FROM (SELECT ${COLS}, (SELECT text FROM segments WHERE meeting_id = m.id AND instr(lower(text), ?3) ORDER BY idx LIMIT 1) AS match FROM ${FROM} WHERE m.deleted_at IS NULL AND ${LEVEL} > 0)
     WHERE match IS NOT NULL OR instr(lower(name), ?3) ORDER BY createdAt DESC LIMIT 100`, what.find.replace(/[A-Z]/g, (c) => c.toLowerCase()));
+}
+
+/** The folders this person can open: projects first, by their latest update, then the folders in them by name. */
+export async function visibleFolders(db: D1Database, r: Reach): Promise<Folder[]> {
+  const { results } = await db.prepare(`SELECT m.folder_id AS id, max(COALESCE(m.updated_at, m.created_at)) AS at FROM ${FROM} WHERE m.deleted_at IS NULL AND m.folder_id IS NOT NULL AND ${LEVEL} > 0 GROUP BY m.folder_id`).bind(r.user.id, r.sql).all<{ id: string; at: number }>();
+  const records = new Map(results.map((x) => [x.id, x.at])), latest = new Map<string, number>(), open = [...r.rows.values()].filter((f) => folderLevel(r, f.id) > 0);
+  // What changes in a folder also changes everything it sits in.
+  for (const f of open) {
+    const at = Math.max(f.updatedAt ?? 0, records.get(f.id) ?? 0);
+    for (let up: FolderRow | undefined = f; up; up = up.parentId ? r.rows.get(up.parentId) : undefined) latest.set(up.id, Math.max(latest.get(up.id) ?? 0, at));
+  }
+  const all = open.map(({ granted, starred, ...f }) => ({
+    ...f, updatedAt: latest.get(f.id) || f.createdAt, root: f.parentId === null, level: folderLevel(r, f.id), starred: Boolean(starred), given: granted !== null && f.ownerId !== r.user.id,
+    // A folder shared out of a private project has nothing above it for the person it was shared with.
+    parentId: f.parentId && folderLevel(r, f.parentId) > 0 ? f.parentId : null,
+  }));
+  return [...all.filter((f) => f.root).sort((a, b) => b.updatedAt - a.updatedAt), ...all.filter((f) => !f.root)];
 }
 
 /** One record as this person sees it, or null when they may not know it exists. */
