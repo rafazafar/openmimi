@@ -20,7 +20,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- the server ---------- */
 const server = { signedIn: true, broken: false, records: new Map() };
-const folder = (id, name, parentId, level = 2) => ({ id, name, parentId, level, createdAt: 0, ownerId: null, everyone: level, starred: false, given: false });
+const folder = (id, name, parentId, level = 2) => ({ id, name, parentId, root: !parentId, level, createdAt: 0, ownerId: null, everyone: level, starred: false, given: false });
 const read = async (req) => { const parts = []; for await (const p of req) parts.push(p); return Buffer.concat(parts); };
 const app = http.createServer(async (req, res) => {
   const send = (status, body) => { res.writeHead(status, { "content-type": "application/json" }); res.end(body === undefined ? undefined : JSON.stringify(body)); };

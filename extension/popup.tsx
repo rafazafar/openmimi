@@ -36,7 +36,7 @@ function Start({ tab, folders, onStart }: { tab: Tab; folders: Folder[]; onStart
     <form onSubmit={(e) => { e.preventDefault(); void start(); }}>
       <label className="field"><span>{T("Name", "名前")}</span><input value={name} maxLength={150} disabled={busy} onChange={(e) => setName(e.target.value)} /></label>
       <label className="field"><span>{T("Spoken language", "話されている言語")}</span><Select value={language} disabled={busy} options={(Object.keys(LANGUAGES) as Language[]).map((l) => [l, spokenName(l)] as const)} onChange={setLanguage} /></label>
-      <label className="field"><span>{T("Save to", "保存先")}</span><Select value={folder} disabled={busy} options={[["", T("All Records", "すべての記録")], ...places]} onChange={setFolder} /></label>
+      <label className="field"><span>{T("Save to", "保存先")}</span><Select value={folder} disabled={busy} options={[["", T("Not in a project", "プロジェクトなし")], ...places]} onChange={setFolder} /></label>
       <div className="choice"><span><b>{T("Record my microphone", "マイクも録音する")}</b><small>{T("Without it, only the others are heard.", "オフにすると、相手の声だけが録音されます。")}</small></span><Switch on={mic} label={T("Record my microphone", "マイクも録音する")} onChange={(on) => void changeMic(on)} /></div>
       {problem && <Problem>{problem}</Problem>}
       <button className="button primary" disabled={busy}>{busy ? <span className="spin" aria-hidden="true" /> : <Icon n="mic" />}{T("Start recording", "録音を開始")}</button>
