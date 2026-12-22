@@ -19,9 +19,19 @@ export async function providers(request: Request): Promise<Response> {
     });
   }
   if (MODELS[url.href]) {
-    const body = (await request.json()) as { input: string; model: string; instructions: string };
+    const body = (await request.json()) as { input: string; model: string; instructions: string; stream?: boolean; text?: { format: { name: string } } };
     if (body.model !== MODELS[url.href]) return Response.json({ error: { message: `No model ${body.model}` } }, { status: 404 });
     if (body.input.includes("/400000")) return Response.json({ error: { message: "Bad key" } }, { status: 401 });
+    const json = (x: unknown) => Response.json({ status: "completed", usage: { input_tokens: 100, output_tokens: 20 }, output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify(x) }] }] });
+    if (body.stream) {
+      // Repeats the first line of every record it was given, then the question.
+      const reply = [...body.instructions.matchAll(/^\[\d+@[\d:]+\] .*$/gm)].map((x) => x[0]).slice(0, 3).join("\n") + `\nQ: ${(body.input as unknown as { content: string }[]).map((x) => x.content).join(" | ")}`;
+      const events = [...reply.match(/[^]{1,7}/g)!.map((delta) => ({ type: "response.output_text.delta", delta })), reply.includes("BREAK") ? { type: "error", message: "overloaded" } : { type: "response.completed", response: { usage: { input_tokens: 7, output_tokens: 3 } } }];
+      const all = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+      return new Response(new ReadableStream({ start(c) { const bytes = new TextEncoder().encode(all); for (let i = 0; i < bytes.length; i += 11) c.enqueue(bytes.slice(i, i + 11)); c.close(); } }), { headers: { "content-type": "text/event-stream" } });
+    }
+    if (body.text?.format.name === "plan") return json({ records: [2, 99], searches: ["sounds"] });
+    if (body.text?.format.name === "insights") return json({ insights: [{ kind: "risk", text: "誰も担当していません。", segment: 1 }, { kind: "question", text: "日程は？", segment: 42 }] });
     // Echoes what it was given, so tests can see what the server asked for.
     const summary = { title: "リリース会議", sections: [
       { heading: "概要", blocks: [{ kind: "text", text: body.input, segment: null }, { kind: "text", text: body.instructions, segment: null }] },

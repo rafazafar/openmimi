@@ -1,3 +1,4 @@
+import type { AskEvent, Chat, ChatItem } from "../shared/ask";
 import type { Summary } from "../shared/minutes";
 import type { CustomTemplate } from "../shared/templates";
 import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, PART_SIZE, type Person, type Session, type Sharing, type UploadedPart, type Usage, type UserSettings, type View, type WorkspaceSettings } from "../shared/types";
@@ -6,13 +7,13 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 const unreachable = () => new ApiError("Could not reach the server. Check your connection.", 0);
-async function call(path: string, method = "GET", body?: unknown): Promise<Response> {
+async function call(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<Response> {
   const raw = body instanceof Blob;
   const res = await fetch(`/api${path}`, {
     method, body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     // Also tells Cloudflare Access to answer an expired sign-in with 401 instead of a redirect fetch cannot follow.
     headers: { "x-requested-with": "XMLHttpRequest", ...(body === undefined || raw ? {} : { "content-type": "application/json" }) },
-    signal: method === "GET" ? AbortSignal.timeout(10_000) : undefined,
+    signal: signal ?? (method === "GET" ? AbortSignal.timeout(10_000) : undefined),
     // The page moves on before a delete is confirmed, so let it finish even if the tab is closed.
     keepalive: method === "DELETE",
   }).catch(() => { throw unreachable(); });
@@ -64,6 +65,23 @@ export const api = {
   /** What is left out stays as it was for this record. */
   summarize: (id: string, how: { template?: string | null; language?: string | null }) => call(`/meetings/${id}/summarize`, "POST", how),
   saveMinutes: async (id: string, summary: Summary, rev: number) => (await (await call(`/meetings/${id}/summary`, "PUT", { summary, rev })).json()) as { rev: number },
+  insights: (id: string) => call(`/meetings/${id}/insights`, "POST"),
+  chats: (meeting: string | null) => read<ChatItem[]>(meeting ? `/chats?meeting=${meeting}` : "/chats"),
+  chat: (id: string) => read<Chat>(`/chats/${id}`),
+  removeChat: (id: string) => call(`/chats/${id}`, "DELETE"),
+  /** Asks the AI, and reports the answer piece by piece. */
+  ask: async (q: { question: string; chat?: string; meeting?: string; today: string }, onEvent: (e: AskEvent) => void, signal: AbortSignal) => {
+    const reader = (await call("/ask", "POST", q, signal)).body!.pipeThrough(new TextDecoderStream()).getReader();
+    let waiting = "", ended = false;
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => { throw unreachable(); });
+      if (done) break;
+      const parts = (waiting + value).split("\n\n");
+      waiting = parts.pop()!;
+      for (const p of parts) { const e = JSON.parse(p.slice(6)) as AskEvent; ended ||= e.type === "done" || e.type === "error"; onEvent(e); }
+    }
+    if (!ended) throw unreachable();
+  },
   templates: () => read<CustomTemplate[]>("/templates"),
   makeTemplate: (t: NewTemplate) => call("/templates", "POST", t),
   changeTemplate: (id: string, t: NewTemplate) => call(`/templates/${id}`, "PUT", t),

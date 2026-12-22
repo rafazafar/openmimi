@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { sign } from "hono/jwt";
 import { vi } from "vitest";
+import type { Session } from "../shared/types";
 import app from "../worker/index";
 
 /** A stand-in for Cloudflare Access: signs people in the way it does, with a key of our own. */
@@ -16,4 +17,13 @@ const pair = async (kid: string) => {
 export const real = await pair("k1"), forged = await pair("k1");
 export const now = Math.floor(Date.now() / 1000), claims = { iss: `https://${TEAM}`, aud: [AUD], email: "a@example.com", iat: now, exp: now + 600 };
 export const token = (changes: object = {}, key = real) => sign({ ...claims, ...changes }, key.priv as never, "RS256");
-export const serveKeys = () => vi.stubGlobal("fetch", async (url: string) => (url === `https://${TEAM}/cdn-cgi/access/certs` ? Response.json({ keys: [real.pub] }) : new Response(null, { status: 599 })));
+const outside = fetch;
+/** Hands out the keys above. Every other request goes on to the stand-ins in providers.ts. */
+export const serveKeys = () => vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => (url === `https://${TEAM}/cdn-cgi/access/certs` ? Response.json({ keys: [real.pub] }) : outside(url, init)));
+
+const background = { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext;
+/** Somebody signed in with Cloudflare Access. */
+export const person = (email: string) => async (path: string, method = "GET", body?: unknown) =>
+  app.request(`https://mimi.test/api${path}`, { method, headers: { "x-requested-with": "test", "cf-access-jwt-assertion": await token({ email }), ...(body instanceof Uint8Array ? { "content-type": "image/png", "content-length": String(body.length) } : {}) }, body: body === undefined ? undefined : body instanceof Uint8Array ? body as BodyInit : JSON.stringify(body) }, access, background);
+export type Someone = ReturnType<typeof person>;
+export const idOf = async (who: Someone) => ((await (await who("/session")).json()) as Session).me!.id;

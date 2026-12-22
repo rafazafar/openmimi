@@ -50,6 +50,7 @@ export function Sidebar({ folded, onFold }: { folded?: boolean; onFold?: () => v
     <nav className="sidebar" aria-label={T("Main", "メイン")}>
       <Item to="/" icon="home" on={path === "/"}>{T("Home", "ホーム")}</Item>
       <Item to="/records" icon="folder" on={/^\/(records|folders)/.test(path) && path !== "/records/starred"}>{T("All Records", "すべての記録")}</Item>
+      <Item to="/ask" icon="spark" on={path.startsWith("/ask")}>{T("Ask AI", "AIに質問")}</Item>
       <Item icon="calendar">{T("Upcoming events", "今後の予定")}</Item>
       <hr />
       <Starred folded={folded} />

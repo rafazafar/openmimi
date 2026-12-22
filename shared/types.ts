@@ -1,3 +1,4 @@
+import type { Insight } from "./insights";
 import type { Written } from "./languages";
 import type { Summary } from "./minutes";
 
@@ -45,7 +46,7 @@ export type MeetingListItem = Access & {
 export type Meeting = Omit<MeetingListItem, "match"> & {
   error: string | null;
   summary: Summary | null; /** Which version of the minutes this is. */ rev: number; /** Someone changed them by hand. */ edited: boolean; template: string | null; minutesLanguage: string | null;
-  speakers: Record<string, string>; segments: Segment[];
+  speakers: Record<string, string>; segments: Segment[]; /** What the AI noticed. null: not asked yet. */ insights: Insight[] | null;
 };
 export type Person = { id: string; name: string; email: string | null; /** Changes with every new picture. null: none. */ picture: number | null };
 /** Choices that follow a person to every browser. */

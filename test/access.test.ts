@@ -1,17 +1,12 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import type { Folder, MeetingListItem, Person, Session, Sharing } from "../shared/types";
-import app from "../worker/index";
-import { access, serveKeys, token } from "./people";
+import type { Folder, MeetingListItem, Person, Sharing } from "../shared/types";
+import { idOf, person, serveKeys, type Someone } from "./people";
 
 beforeAll(serveKeys);
 afterAll(() => vi.unstubAllGlobals());
 
-const person = (email: string) => async (path: string, method = "GET", body?: unknown) =>
-  app.request(`https://mimi.test/api${path}`, { method, headers: { "x-requested-with": "test", "cf-access-jwt-assertion": await token({ email }) }, body: body === undefined ? undefined : JSON.stringify(body) }, access);
-type Someone = ReturnType<typeof person>;
 const ann = person("Ann.Lee@example.com"), bob = person("bob@example.com"), cat = person("cat@example.com");
-const idOf = async (who: Someone) => ((await (await who("/session")).json()) as Session).me!.id;
 const folder = async (who: Someone, name: string, parentId: string | null = null, hidden = false) => ((await (await who("/folders", "POST", { name, parentId, private: hidden })).json()) as { id: string }).id;
 const sees = async (who: Someone, id: string) => ((await (await who("/folders")).json()) as Folder[]).find((f) => f.id === id);
 const lists = async (who: Someone, query: string, id: string) => ((await (await who(`/meetings${query}`)).json()) as MeetingListItem[]).some((m) => m.id === id);

@@ -1,7 +1,9 @@
-import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { clock, exportMeeting, speakerName } from "../shared/transcript";
 import { folderPath, isWorking, type Language, type Meeting, type Segment } from "../shared/types";
 import { api } from "./api";
+import { AskPanel } from "./Ask";
+import { InsightsPanel } from "./Insights";
 import { exportItems, save, shareItem, useActions } from "./Library";
 import { MinutesPane } from "./Minutes";
 import { languageChoices } from "./New";
@@ -9,15 +11,17 @@ import { needsAccounts } from "./people";
 import { length, message, said, spokenName, T, usePrefs, when, words } from "./prefs";
 import { Sidebar } from "./Shell";
 import { seenName, useApp } from "./store";
-import { Dialog, Empty, FileIcon, Icon, IconButton, Link, Menu, Off, OffIcon, Select, Star, Tabs, useEscape } from "./ui";
+import { Dialog, Empty, Face, FileIcon, Icon, IconButton, type IconName, Link, Menu, type MenuItem, Off, OffIcon, Select, Star, Tabs, useEscape } from "./ui";
 
 /** What is open next to the transcript. The minutes move in with the transcript when something else takes their place. */
-type Side = "minutes" | null;
+type Panel = "ask" | "insights";
+type Side = "minutes" | Panel | null;
+const PANELS = (): [Panel, IconName, string][] => [["ask", "spark", T("Ask AI", "AIに質問")], ["insights", "pie", T("Insights", "分析")]];
 
 export function MeetingPage({ id }: { id: string }) {
   const { changed, folders, show, version, say } = useApp(), actions = useActions(), { lang } = usePrefs();
   const [m, setM] = useState<Meeting | null>(null), [problem, setProblem] = useState(""), [side, setSide] = useState<Side>("minutes"), [tab, setTab] = useState<"transcript" | "minutes">("transcript"), [nav, setNav] = useState(false);
-  const audio = useRef<HTMLAudioElement>(null), [time, setTime] = useState(0);
+  const audio = useRef<HTMLAudioElement>(null), start = useRef(Number(/^#t=([\d.]+)$/.exec(location.hash)?.[1] ?? 0)), [time, setTime] = useState(start.current), [jump, setJump] = useState<Jump>({ t: start.current, n: start.current ? 1 : 0 });
 
   const asked = useRef(0);
   const load = useCallback(() => { const mine = ++asked.current; return api.get(id).then((x) => { if (mine !== asked.current) return; setM(x); setProblem(""); document.title = `${x.name} · OpenMimi`; }, (e) => { if (mine === asked.current) setProblem(message(e)); }); }, [id]);
@@ -37,6 +41,8 @@ export function MeetingPage({ id }: { id: string }) {
   }, [load, changed, say]);
 
   const seek = useCallback((t: number) => { const a = audio.current; if (a) { a.currentTime = t; void a.play().catch(() => undefined); } }, []);
+  /** Plays from a moment and brings its line into view, wherever the transcript is hidden. */
+  const visit = useCallback((t: number) => { seek(t); setTime(t); setTab("transcript"); setJump((j) => ({ t, n: j.n + 1 })); if (!matchMedia(WIDE).matches) setSide("minutes"); }, [seek]);
   const speakers = useMemo(() => [...new Set(m?.segments.map((s) => s.speaker))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })), [m?.segments]);
   const edit = useCallback((idx: number, c: { text: string; speaker: string }) => change(api.editSegment(id, idx, c)), [change, id]);
   const rename = useCallback((speaker: string, name: string) => change(api.nameSpeaker(id, speaker, name)), [change, id]);
@@ -47,7 +53,8 @@ export function MeetingPage({ id }: { id: string }) {
   const copy = () => void navigator.clipboard.writeText(exportMeeting(m!, "md", words())).then(() => say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")), () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
 
   const beside = side === "minutes", minutes = m && <MinutesPane m={m} edits={Boolean(edits)} onSeek={seek} onSaved={(s) => setM((x) => x && { ...x, ...s, edited: true })} onReload={() => void load()} run={change} />;
-  const wide = useWide(), together = !beside || !wide;
+  const wide = useWide(), together = !beside || !wide, panel = PANELS().find(([k]) => k === side), shut = () => setSide("minutes"), tone = (s: string) => speakers.indexOf(s) % 6;
+  const panelHead = (more?: ReactNode) => <header><Icon n={panel![1]} /><h2>{panel![2]}</h2>{more}<IconButton icon="x" label={T("Close", "閉じる")} onClick={shut} /></header>;
   return (
     <div className={`meeting ${side ? "" : "no-side"}`}>
       {nav && <div className="scrim" onClick={() => setNav(false)} />}
@@ -70,7 +77,7 @@ export function MeetingPage({ id }: { id: string }) {
           <OffIcon icon="translate" label={T("Translate", "翻訳")} className="wide-only" />
           <Menu label={T("More", "その他")} items={[
             edits && { label: T("Rename", "名前を変更"), icon: "edit", run: () => actions.rename(m) }, edits && { label: T("Move to Folder", "フォルダに移動"), icon: "folderMove", run: () => actions.askMove([m]) }, { label: m.starred ? T("Remove star", "スターを外す") : T("Star", "スターを付ける"), icon: "star", run: () => void change(api.star("meetings", id, !m.starred)) },
-            hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy }, settled && { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: again }, null,
+            ...PANELS().map(([k, icon, label]): MenuItem => ({ label, icon, run: () => setSide(k) })), null, hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy }, settled && { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: again }, null,
             shareItem(actions, "meetings", m), { label: T("Find & replace", "検索と置換"), icon: "replace" }, { label: T("Translate", "翻訳"), icon: "translate" }, null,
             edits && { label: T("Delete", "削除"), icon: "trash", danger: true, run: () => actions.remove([m]) }]}><IconButton icon="more" label={T("More", "その他")} /></Menu>
         </div>}
@@ -87,13 +94,17 @@ export function MeetingPage({ id }: { id: string }) {
             <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>ElevenLabs Scribe v3</b></span>{settled && <button type="button" className="link" onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}</div>
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
             {m.status === "failed" && !hasText && <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
-            {hasText && <Transcript m={m} speakers={speakers} current={current} audio={audio} locked={working || !edits} lang={lang} onSeek={seek} onEdit={edit} onRename={rename} />}
+            {hasText && <Transcript m={m} speakers={speakers} current={current} audio={audio} jump={jump} locked={working || !edits} lang={lang} onSeek={seek} onEdit={edit} onRename={rename} />}
           </>}
         </section>
+        {panel && m && <aside className="side-panel" aria-label={panel[2]}>
+          {side === "ask" ? <AskPanel m={m} onSeek={visit} tools={panelHead} /> : panelHead()}
+          {side === "insights" && <InsightsPanel m={m} tone={tone} edits={Boolean(settled)} onSeek={visit} run={change} />}
+        </aside>}
         {!together && <aside className="minutes" aria-label={T("Minutes", "議事録")}>{minutes}</aside>}
-        <div className="rail"><OffIcon icon="spark" label={T("Ask AI", "AIに質問")} /><OffIcon icon="mark" label={T("Bookmarks", "ブックマーク")} /><OffIcon icon="comment" label={T("Comments", "コメント")} /><OffIcon icon="pie" label={T("Insights", "分析")} /></div>
+        <div className="rail" role="toolbar" aria-orientation="vertical" aria-label={T("Panels", "パネル")}>{PANELS().map(([k, icon, label]) => <IconButton key={k} icon={icon} label={label} aria-pressed={side === k} onClick={() => setSide(side === k ? "minutes" : k)} />)}<OffIcon icon="mark" label={T("Bookmarks", "ブックマーク")} /><OffIcon icon="comment" label={T("Comments", "コメント")} /></div>
+        {m && m.status !== "uploading" && <Player audio={audio} src={`/api/meetings/${id}/audio`} duration={m.duration} start={start.current} time={time} onTime={setTime} />}
       </div>
-      {m && m.status !== "uploading" && <Player audio={audio} src={`/api/meetings/${id}/audio`} duration={m.duration} time={time} onTime={setTime} />}
     </div>
   );
 }
@@ -122,9 +133,11 @@ function AgainDialog({ language, hasText, onRun }: { language: Language; hasText
 }
 
 type LineActions = { onSeek: (t: number) => void; onEdit: (idx: number, c: { text: string; speaker: string }) => Promise<boolean>; onRename: (speaker: string, name: string) => Promise<boolean> };
-type TranscriptProps = LineActions & { m: Meeting; speakers: string[]; current: number; audio: RefObject<HTMLAudioElement | null>; locked: boolean; lang: string };
+/** A moment to scroll to. `n` goes up each time, so the same moment can be visited twice. */
+type Jump = { t: number; n: number };
+type TranscriptProps = LineActions & { m: Meeting; speakers: string[]; current: number; jump: Jump; audio: RefObject<HTMLAudioElement | null>; locked: boolean; lang: string };
 
-function Transcript({ m, speakers, current, audio, ...rest }: TranscriptProps) {
+function Transcript({ m, speakers, current, jump, audio, ...rest }: TranscriptProps) {
   const list = useRef<HTMLOListElement>(null), lastScroll = useRef(0);
   useEffect(() => {
     const touched = () => { lastScroll.current = Date.now(); };
@@ -136,6 +149,10 @@ function Transcript({ m, speakers, current, audio, ...rest }: TranscriptProps) {
     if (audio.current?.paused !== false || Date.now() - lastScroll.current < 5000 || list.current?.querySelector("textarea")) return;
     list.current?.children[current]?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [current, audio]);
+  useEffect(() => {
+    const i = jump.n ? m.segments.findLastIndex((s) => s.start <= jump.t + 0.05) : -1;
+    if (i >= 0) list.current?.children[i]?.scrollIntoView({ block: "center" });
+  }, [jump]);
   return (
     <ol className="transcript" ref={list}>
       {m.segments.map((s, i) => <Line key={s.idx} s={s} name={speakerName(m.speakers, s.speaker, words())} tone={speakers.indexOf(s.speaker) % 6} now={i === current} names={m.speakers} speakers={speakers} {...rest} />)}
@@ -152,7 +169,7 @@ const Line = memo(function Line({ s, name, tone, now, names, speakers, locked, o
   return (
     <li className={`tone-${tone} ${now ? "now" : ""}`}>
       <div className="who">
-        <span className="face" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="9.500" r="3.700" /><path d="M4.800 20.500c.6-4.200 3.400-6 7.200-6s6.600 1.800 7.200 6z" /></svg></span>
+        <Face />
         {renaming !== null
           ? <input className="speaker" aria-label={T("Speaker name, used for all of their lines", "話者名（この話者のすべての発言に反映）")} autoFocus maxLength={80} value={renaming} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setRenaming(e.target.value)} onBlur={() => void saveName()}
               onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
@@ -173,7 +190,7 @@ const Line = memo(function Line({ s, name, tone, now, names, speakers, locked, o
 });
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
-function Player({ audio, src, duration, time, onTime }: { audio: RefObject<HTMLAudioElement | null>; src: string; duration: number | null; time: number; onTime: (t: number) => void }) {
+function Player({ audio, src, duration, start, time, onTime }: { start: number; audio: RefObject<HTMLAudioElement | null>; src: string; duration: number | null; time: number; onTime: (t: number) => void }) {
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1), [measured, setMeasured] = useState(0), [broken, setBroken] = useState(false);
   // Browser recordings carry no length of their own, so prefer the one measured during transcription.
   const total = duration ?? measured;
@@ -186,7 +203,7 @@ function Player({ audio, src, duration, time, onTime }: { audio: RefObject<HTMLA
   return (
     <div className="player" role="group" aria-label={T("Recording", "録音")}>
       <audio ref={audio} src={src} preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setBroken(true)}
-        onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} onLoadedMetadata={(e) => { if (Number.isFinite(e.currentTarget.duration)) setMeasured(e.currentTarget.duration); }} />
+        onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} onLoadedMetadata={(e) => { if (start && !e.currentTarget.currentTime) e.currentTarget.currentTime = start; if (Number.isFinite(e.currentTarget.duration)) setMeasured(e.currentTarget.duration); }} />
       {broken ? <p>{T("This browser cannot play the recording.", "このブラウザでは録音を再生できません。")}</p> : <>
         <input type="range" aria-label={T("Position", "再生位置")} aria-valuetext={clock(time)} min={0} max={total || 1} step={0.1} value={Math.min(time, total || 1)} style={{ "--done": `${(Math.min(time, total || 1) / (total || 1)) * 100}%` } as React.CSSProperties} onChange={(e) => { const t = Number(e.target.value); if (audio.current) audio.current.currentTime = t; onTime(t); }} />
         <div className="ends"><span>{clock(time)}</span><span>{clock(total)}</span></div>

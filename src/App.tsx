@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { type Session, VIEWS, type View } from "../shared/types";
 import { api, ApiError, type Where } from "./api";
+import { AskPage } from "./Ask";
 import { Home, Records } from "./Library";
 import { MeetingPage } from "./Meeting";
 import { RecordingPage, UploadDialog } from "./New";
@@ -76,6 +77,7 @@ function Platform() {
   const page =
     path === "/" || lost ? <Shell><Home /></Shell>
     : area === "m" && rest ? <MeetingPage key={rest} id={rest} />
+    : area === "ask" ? <Shell><AskPage id={rest || null} /></Shell>
     : area === "settings" ? <Settings page={rest} />
     : area === "recording" ? <Shell><RecordingPage recorder={recorder!} /></Shell>
     : where ? <Shell><Records key={path} where={where} /></Shell>

@@ -28,6 +28,34 @@ const request = (env: Env, body: Record<string, unknown>) => {
 export const logUsage = (env: Env, p: Purpose, u: Usage) =>
   env.DB.prepare("INSERT INTO ai_usage (user_id, kind, input_tokens, output_tokens, created_at) VALUES (?, ?, ?, ?, ?)").bind(p.user, p.kind, u?.input_tokens ?? 0, u?.output_tokens ?? 0, Date.now()).run().then(() => undefined, (e) => console.error("AI usage was not saved", e));
 
+/** Asks for free text and hands it on as it is written. Stops early, keeping what there is, once `onText` fails because nobody is reading. */
+export async function streamed(env: Env, purpose: Purpose, ask: { instructions: string; input: Message[] }, onText: (t: string) => Promise<void>): Promise<string> {
+  const res = await request(env, { ...ask, stream: true });
+  if (!res.ok || !res.body) throw await failure("The AI server", res);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let text = "", waiting = "", usage: Usage, ended = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const lines = (waiting + value).split("\n");
+      waiting = lines.pop()!;
+      for (const line of lines) {
+        if (!line.startsWith("data:") || line.includes("[DONE]")) continue;
+        const e = JSON.parse(line.slice(5)) as { type: string; delta?: string; message?: string; response?: { usage?: Usage; error?: { message?: string } | null } };
+        if (e.type === "response.output_text.delta" || e.type === "response.refusal.delta") {
+          text += e.delta;
+          try { await onText(e.delta!); } catch { await reader.cancel(); return text; }
+        }
+        if (e.type === "response.completed" || e.type === "response.incomplete") { usage = e.response?.usage; ended = true; }
+        if (e.type === "response.failed" || e.type === "error") throw new Error(`The AI server stopped early: ${e.response?.error?.message ?? e.message ?? "unknown error"}`);
+      }
+    }
+  } finally { await logUsage(env, purpose, usage); }
+  if (!ended) throw new Error("The AI server stopped early: the connection was closed");
+  return text;
+}
+
 export const object = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 /** Asks for an answer in a fixed shape. */

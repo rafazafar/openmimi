@@ -1,3 +1,4 @@
+import type { Insight } from "../shared/insights";
 import { readSummary } from "../shared/minutes";
 import type { Meeting, Segment, Usage } from "../shared/types";
 import { oneMeeting, type Reach } from "./access";
@@ -17,8 +18,8 @@ export const getUsage = async (db: D1Database) =>
 
 export async function getMeeting(db: D1Database, r: Reach, id: string): Promise<Meeting | null> {
   const [row, segments, speakers] = await Promise.all([
-    oneMeeting<{ error: string | null; summary: string | null; rev: number; edited: number; template: string | null; minutesLanguage: string | null }>(db, r, id, ", m.error, m.summary, m.summary_rev AS rev, m.summary_edited AS edited, m.template, m.minutes_language AS minutesLanguage"),
+    oneMeeting<{ error: string | null; summary: string | null; insights: string | null; rev: number; edited: number; template: string | null; minutesLanguage: string | null }>(db, r, id, ", m.error, m.summary, m.insights, m.summary_rev AS rev, m.summary_edited AS edited, m.template, m.minutes_language AS minutesLanguage"),
     getSegments(db, id), getSpeakers(db, id),
   ]);
-  return row && { ...row, summary: readSummary(row.summary), edited: Boolean(row.edited), segments, speakers };
+  return row && { ...row, summary: readSummary(row.summary), edited: Boolean(row.edited), insights: row.insights ? (JSON.parse(row.insights) as Insight[]) : null, segments, speakers };
 }

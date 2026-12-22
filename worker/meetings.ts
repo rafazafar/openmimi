@@ -7,7 +7,7 @@ import { ownerOf } from "./auth";
 import { audioKey, getMeeting } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
 import { deleteForever, needFolder, parent } from "./library";
-import { pickTemplate } from "./minutes";
+import { notice, pickTemplate } from "./minutes";
 import type { ProcessParams } from "./process";
 import { getWorkspace } from "./workspace";
 
@@ -121,6 +121,14 @@ meetings.patch("/meetings/:id", async (c) => {
   if (to) needFolder(c.var.reach, to, 2);
   changedOne(await c.env.DB.prepare("UPDATE meetings SET title = COALESCE(?1, title), folder_id = iif(?2, ?3, folder_id) WHERE id = ?4").bind(title, Number(to !== undefined), to ?? null, c.req.param("id")).run());
   return c.body(null, 204);
+});
+meetings.post("/meetings/:id/insights", async (c) => {
+  if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
+  const m = (await getMeeting(c.env.DB, c.var.reach, c.req.param("id")))!;
+  if (!m.segments.length) throw bad("There is no transcript yet.", 409);
+  const insights = await notice(c.env, { kind: "insights", user: ownerOf(c.var.user) }, m).catch((e: Error) => { throw bad(e.message, 502); });
+  await c.env.DB.prepare("UPDATE meetings SET insights = ? WHERE id = ?").bind(JSON.stringify(insights), m.id).run();
+  return c.json(insights);
 });
 /** Saves minutes changed by hand, unless they changed on the server in the meantime. */
 meetings.put("/meetings/:id/summary", async (c) => {
