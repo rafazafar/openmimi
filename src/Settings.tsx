@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Written } from "../shared/languages";
 import type { Language, Usage } from "../shared/types";
+import { Analytics } from "./Analytics";
 import { api } from "./api";
+import { Automations } from "./Automations";
 import { writtenChoices } from "./Minutes";
 import { BookmarkSettings } from "./Notes";
 import { languageChoices } from "./New";
@@ -108,8 +110,8 @@ const personal = (): Page[] => [
   { id: "bot", icon: "bot", name: T("Meeting Bot", "会議ボット") }, { id: "scheduler", icon: "calendar", name: T("Scheduler", "スケジューラー") }, { id: "notification", icon: "bell", name: T("Notification", "通知") }];
 const shared = (): Page[] => [
   { id: "workspace", icon: "gear", name: T("Workspace settings", "ワークスペース設定"), body: Workspace }, { id: "workspace-preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: WorkspacePreferences },
-  { id: "members", icon: "people", name: T("Members", "メンバー") }, { id: "automations", icon: "bolt", name: T("Automations", "自動化") }, { id: "templates", icon: "template", name: T("Template library", "テンプレート"), body: TemplateLibrary }, { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集"), body: Vocabulary },
-  { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク"), body: BookmarkSettings }, { id: "resources", icon: "folder", name: T("Resource Management", "リソース管理") }, { id: "analytics", icon: "pie", name: T("Analytics", "分析") }, { id: "security", icon: "shield", name: T("Security", "セキュリティ") }, { id: "configuration", icon: "tools", name: T("Configuration", "構成") }];
+  { id: "members", icon: "people", name: T("Members", "メンバー") }, { id: "automations", icon: "bolt", name: T("Automations", "自動化"), body: Automations }, { id: "templates", icon: "template", name: T("Template library", "テンプレート"), body: TemplateLibrary }, { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集"), body: Vocabulary },
+  { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク"), body: BookmarkSettings }, { id: "resources", icon: "folder", name: T("Resource Management", "リソース管理") }, { id: "analytics", icon: "pie", name: T("Analytics", "分析"), body: Analytics }, { id: "security", icon: "shield", name: T("Security", "セキュリティ") }, { id: "configuration", icon: "tools", name: T("Configuration", "構成") }];
 
 export function Settings({ page }: { page: string }) {
   const [open, setOpen] = useState(false), groups = [[T("Personal", "個人"), personal()], [T("Workspace settings", "ワークスペース設定"), shared()]] as const;

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { clock } from "../shared/transcript";
 import type { MeetingListItem } from "../shared/types";
 import { api } from "./api";
+import { useInstall } from "./install";
 import { Avatar } from "./people";
 import { message, setPref, spokenName, T, usePrefs, when } from "./prefs";
 import type { Recorder } from "./recorder";
@@ -80,13 +81,14 @@ export function WorkspaceLogo({ size }: { size: number }) {
   return w?.logo ? <img className="workspace-logo" src={`/api/workspace/logo?v=${w.logo}`} alt="" style={box} /> : <b className="workspace-logo" style={box} aria-hidden="true">{[...(w?.name ?? "OpenMimi")][0]!.toUpperCase()}</b>;
 }
 export function AccountBar() {
-  const { show, signOut, busy, session } = useApp(), prefs = usePrefs(), me = session.accounts ? session.me : null;
+  const { show, signOut, busy, session } = useApp(), prefs = usePrefs(), me = session.accounts ? session.me : null, install = useInstall();
   return (
     <div className="account">
       <IconButton icon="help" label={T("Keyboard shortcuts", "キーボードショートカット")} onClick={() => show(<Shortcuts />)} />
       <Menu label={T("Account", "アカウント")} items={[
         me && { node: <div className="whoami"><Avatar person={me} size={40} /><span><b>{me.name}</b><small>{me.email}</small></span></div> }, me && null,
         { label: T("Settings", "設定"), icon: "gear", run: () => go("/settings") },
+        install && { label: T("Install as an app", "アプリとしてインストール"), icon: "download", run: install },
         { label: T("Meeting Bot", "会議ボット"), icon: "bot" },
         null,
         { head: T("Display language", "表示言語") },

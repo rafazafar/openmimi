@@ -3,6 +3,7 @@ import { deleteCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import type { Session } from "../shared/types";
+import { analytics } from "./analytics";
 import { ask } from "./ask";
 import { COOKIE, missingSettings, passwordMatches, startSession, usesAccess, whoIs } from "./auth";
 import { type App, bad, json, text } from "./http";
@@ -11,6 +12,7 @@ import { meetings } from "./meetings";
 import { templates } from "./minutes";
 import { bookmarkKinds } from "./notes";
 import { people } from "./people";
+import { rules, sweep } from "./rules";
 import { vocabulary } from "./words";
 import { getWorkspace, workspace } from "./workspace";
 
@@ -47,6 +49,6 @@ app.post("/logout", (c) => { deleteCookie(c, COOKIE, { path: "/" }); return c.bo
 
 // Everything from here on needs a signed-in person.
 app.use(async (c, next) => { const user = await whoIs(c); if (!user) throw bad("Sign in first.", 401); c.set("user", user); await next(); });
-app.route("/", people).route("/", library).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary);
+app.route("/", people).route("/", library).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary).route("/", rules).route("/", analytics);
 
-export default app;
+export default Object.assign(app, { scheduled: (_: ScheduledController, env: Env) => sweep(env) });

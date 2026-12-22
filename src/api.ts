@@ -1,6 +1,8 @@
+import type { Analytics, Period } from "../shared/analytics";
 import type { AskEvent, Chat, ChatItem } from "../shared/ask";
 import type { Summary } from "../shared/minutes";
 import type { BookmarkKind, Color } from "../shared/notes";
+import type { Flow, Rule, Sweep } from "../shared/rules";
 import type { CustomTemplate } from "../shared/templates";
 import type { Translation, VocabularyWord } from "../shared/words";
 import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, PART_SIZE, type Person, type Session, type Sharing, type UploadedPart, type Usage, type UserSettings, type View, type WorkspaceSettings } from "../shared/types";
@@ -46,6 +48,13 @@ export const api = {
   /** Makes a record from a link. */
   fromLink: async (url: string, language: Language, folderId: string | null) => ((await (await call("/links", "POST", { url, language, folderId })).json()) as { id: string }).id,
   setLogo: (picture: Blob | null) => (picture ? call("/workspace/logo", "PUT", picture) : call("/workspace/logo", "DELETE")),
+  rules: () => read<Rule[]>("/rules"),
+  makeRule: (name: string, body: Flow | Sweep) => call("/rules", "POST", { name, body }),
+  changeRule: (id: string, change: { name?: string; enabled?: boolean; body?: Flow | Sweep }) => call(`/rules/${id}`, "PATCH", change),
+  removeRule: (id: string) => call(`/rules/${id}`, "DELETE"),
+  /** How many records a deletion rule would take today. */
+  ruleCount: async (body: Sweep) => ((await (await call("/rules/count", "POST", { body })).json()) as { count: number }).count,
+  analytics: (days: Period, mine: boolean) => read<Analytics>(`/analytics?days=${days}&offset=${-new Date().getTimezoneOffset()}${mine ? "&mine=1" : ""}`),
   search: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
   list: (w: Where) => read<MeetingListItem[]>("view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`),
   people: () => read<Person[]>("/people"),

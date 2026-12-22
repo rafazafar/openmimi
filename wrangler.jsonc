@@ -13,6 +13,8 @@
     { "binding": "PROCESS", "name": "openmimi-process", "class_name": "ProcessMeeting" },
     { "binding": "TRANSLATE", "name": "openmimi-translate", "class_name": "TranslateMeeting" }
   ],
+  // Once a day, at night in Japan: runs the auto-deletion rules, if anyone made some.
+  "triggers": { "crons": ["17 18 * * *"] },
   "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }],
   "vars": {
     "ELEVENLABS_BASE_URL": "https://api.elevenlabs.io"

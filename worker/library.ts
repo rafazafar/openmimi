@@ -127,7 +127,7 @@ export async function deleteForever(env: Env, id: string) {
 const trashed = async (c: C, id: string) => { const m = await oneMeeting(c.env.DB, await mine(c), id); if (!m?.deletedAt || m.level < 2) throw bad("Not found.", 404); };
 library.post("/trash/:id/restore", async (c) => {
   await trashed(c, c.req.param("id"));
-  await c.env.DB.prepare("UPDATE meetings SET deleted_at = NULL WHERE id = ?").bind(c.req.param("id")).run();
+  await c.env.DB.prepare("UPDATE meetings SET deleted_at = NULL, restored_at = ? WHERE id = ?").bind(Date.now(), c.req.param("id")).run();
   return c.body(null, 204);
 });
 library.delete("/trash/:id", async (c) => { await trashed(c, c.req.param("id")); await deleteForever(c.env, c.req.param("id")); return c.body(null, 204); });

@@ -57,13 +57,18 @@ translate.get("/meetings/:id/translations/:language", async (c) => {
 /** Translates what is not translated yet. */
 translate.post("/meetings/:id/translations/:language", async (c) => {
   if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
-  const { id } = c.req.param(), language = asked(c.req.param("language")), { DB, TRANSLATE } = c.env, run = crypto.randomUUID();
-  if (!(await DB.prepare("SELECT 1 FROM segments WHERE meeting_id = ?").bind(id).first())) throw bad("There is no transcript yet.", 409);
-  const { meta } = await DB.prepare("INSERT INTO translations VALUES (?, ?, 'working', NULL, ?, ?) ON CONFLICT DO UPDATE SET status = 'working', error = NULL, run_id = excluded.run_id WHERE status <> 'working'").bind(id, language, run, Date.now()).run();
-  if (meta.changes) try { await TRANSLATE.create({ id: run, params: { meetingId: id, language, user: ownerOf(c.var.user) } }); }
-  catch (e) { await DB.prepare("UPDATE translations SET status = 'failed', error = 'Processing could not start. Try again.' WHERE meeting_id = ? AND language = ? AND run_id = ?").bind(id, language, run).run(); throw e; }
+  const { id } = c.req.param(), language = asked(c.req.param("language"));
+  if (!(await c.env.DB.prepare("SELECT 1 FROM segments WHERE meeting_id = ?").bind(id).first())) throw bad("There is no transcript yet.", 409);
+  await startTranslation(c.env, id, language, ownerOf(c.var.user));
   return c.body(null, 202);
 });
+/** Does nothing when this translation is already being made. */
+export async function startTranslation({ DB, TRANSLATE }: Env, id: string, language: string, user: string | null) {
+  const run = crypto.randomUUID();
+  const { meta } = await DB.prepare("INSERT INTO translations VALUES (?, ?, 'working', NULL, ?, ?) ON CONFLICT DO UPDATE SET status = 'working', error = NULL, run_id = excluded.run_id WHERE status <> 'working'").bind(id, language, run, Date.now()).run();
+  if (meta.changes) try { await TRANSLATE.create({ id: run, params: { meetingId: id, language, user } }); }
+  catch (e) { await DB.prepare("UPDATE translations SET status = 'failed', error = 'Processing could not start. Try again.' WHERE meeting_id = ? AND language = ? AND run_id = ?").bind(id, language, run).run(); throw e; }
+}
 translate.delete("/meetings/:id/translations/:language", async (c) => { const { id, language } = c.req.param(); changedOne(await c.env.DB.prepare("DELETE FROM translations WHERE meeting_id = ? AND language = ?").bind(id, language).run()); return c.body(null, 204); });
 
 type TranslateParams = { meetingId: string; language: string; user: string | null };

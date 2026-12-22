@@ -9,11 +9,11 @@ import type { User } from "./auth";
  */
 type FolderRow = { id: string; name: string; parentId: string | null; createdAt: number; ownerId: string | null; everyone: Level; granted: Level | null; starred: number };
 type Place = { given: Level; everyone: Level };
-export type Reach = { user: User; rows: Map<string, FolderRow>; places: Map<string, Place>; /** `places` for use inside SQL. */ sql: string };
+export type Reach = { user: Pick<User, "id">; rows: Map<string, FolderRow>; places: Map<string, Place>; /** `places` for use inside SQL. */ sql: string };
 
 const max = (...l: (Level | null)[]) => Math.max(0, ...l.map((x) => x ?? 0)) as Level, min = (...l: Level[]) => Math.min(...l) as Level;
 
-export async function reach(db: D1Database, user: User): Promise<Reach> {
+export async function reach(db: D1Database, user: Pick<User, "id">): Promise<Reach> {
   const { results } = await db.prepare(
     `SELECT f.id, f.name, f.parent_id AS parentId, f.created_at AS createdAt, f.owner_id AS ownerId, f.everyone, g.level AS granted, s.user_id IS NOT NULL AS starred
      FROM folders f LEFT JOIN grants g ON g.folder_id = f.id AND g.user_id = ?1 LEFT JOIN stars s ON s.folder_id = f.id AND s.user_id = ?1 ORDER BY f.name COLLATE NOCASE`).bind(user.id).all<FolderRow>();

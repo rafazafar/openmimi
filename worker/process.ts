@@ -8,6 +8,7 @@ import { copyLink } from "./links";
 import { summarize, templateSections } from "./minutes";
 import { settleHighlights } from "./notes";
 import { transcribe, type Transcription } from "./providers";
+import { applyRules } from "./rules";
 import { reason, RETRY } from "./steps";
 import { dropTranslated, getWords } from "./words";
 
@@ -61,6 +62,9 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
         return;
       }
     }
+
+    // Sorting comes before the minutes, because a rule may choose how they are written. A rule that fails must not cost the transcript.
+    if (from === "audio") await step.do("apply automations", RETRY, () => applyRules(this.env, id, run)).catch((e) => console.error("Automations failed", id, e));
 
     if (!this.env.OPENAI_API_KEY) return finish("finish without summary", "ready", null);
     try {
