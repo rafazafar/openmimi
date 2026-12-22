@@ -115,7 +115,7 @@ npx wrangler secret put ACCESS_TEAM_DOMAIN
 Two more settings are optional:
 
 - **`ADMIN_EMAIL`**: the address of the first admin. Admins change the workspace settings, see everyone's usage and make others admins under **Workspace settings > Members**. Without it, everyone who signs in can change the workspace settings.
-- **Public links**: an admin turns them on under **Workspace settings > Preferences**. The owner of a record can then make a link that opens it without signing in. In **Zero Trust**, also add an Access application for the path `/p` of your address, with a **Bypass** policy for everyone. Nothing else opens without signing in.
+- **Public links**: an admin turns them on under **Workspace settings > Preferences**. The owner of a record can then make a link that opens it without signing in. They choose whether it shows the transcript, the minutes and the recording, when it expires, and whether it asks for a password. In **Zero Trust**, also add an Access application for the path `/p` of your address, with a **Bypass** policy for everyone. Nothing else opens without signing in.
 
 OpenMimi then ignores `APP_PASSWORD` and checks the signature of every Access sign-in, so it stays locked even if the Access rule is removed.
 

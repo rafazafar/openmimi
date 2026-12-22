@@ -8,7 +8,7 @@ import { T } from "./prefs";
 import { Icon, IconButton, Menu } from "./ui";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
-export function Player({ audio, src, embed, stage, onNoPicture, duration, start, time, onTime, marks, kinds, onBookmark }: { start: number; marks: Bookmark[]; kinds: Kinds; /** Missing for people who cannot change the record. */ onBookmark?: (at: number, kind: string) => void; audio: RefObject<Media | null>; src: string | null; /** A video on another site to play instead of a file. */ embed: { site: "youtube" | "tiktok"; video: string } | null; /** Where a picture goes. null: there is none. */ stage: HTMLElement | null; onNoPicture: () => void; duration: number | null; time: number; onTime: (t: number) => void }) {
+export function Player({ audio, src, embed, stage, onNoPicture, duration, start, time, onTime, marks, kinds, onBookmark }: { start: number; marks: Bookmark[]; kinds: Pick<Kinds, "of" | "all">; /** Missing for people who cannot change the record. */ onBookmark?: (at: number, kind: string) => void; audio: RefObject<Media | null>; src: string | null; /** A video on another site to play instead of a file. */ embed: { site: "youtube" | "tiktok"; video: string } | null; /** Where a picture goes. null: there is none. */ stage: HTMLElement | null; onNoPicture: () => void; duration: number | null; time: number; onTime: (t: number) => void }) {
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1), [measured, setMeasured] = useState(0), [broken, setBroken] = useState(false);
   // Browser recordings carry no length of their own, so prefer the one measured during transcription.
   const total = duration ?? measured;

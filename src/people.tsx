@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { type Level, LINK_DAYS, type Person, type PublicLink, type Sharing } from "../shared/types";
+import type { Level, Person, Sharing } from "../shared/types";
 import { api } from "./api";
-import { message, T, when } from "./prefs";
+import { message, T } from "./prefs";
 import { useApp } from "./store";
-import { Checkbox, Dialog, Icon, IconButton, Select } from "./ui";
+import { PublicShare } from "./PublicShare";
+import { Dialog, Icon, IconButton, Select, Tabs } from "./ui";
 
 /** Picks the same colour for a person every time. */
 const tone = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 6;
@@ -28,29 +29,14 @@ export async function squarePicture(file: File, side = 256): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The picture could not be read."))), "image/png"));
 }
 
-/** The link that opens one record for anyone, without signing in. */
-function PublicAccess({ id }: { id: string }) {
-  const { session, say } = useApp(), allowed = session.workspace?.publicLinks ?? false, [link, setLink] = useState<PublicLink | null>(null), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
-  useEffect(() => { let stale = false; api.publicLink(id).then((l) => { if (!stale) { setLink(l); setReady(true); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [id]);
-  const run = async (job: () => Promise<PublicLink | null>) => { setBusy(true); setProblem(""); try { setLink(await job()); } catch (e) { setProblem(message(e)); } finally { setBusy(false); } };
-  const over = link?.expiresAt != null && link.expiresAt < Date.now(), choices = [...LINK_DAYS.map((d) => [String(d), T(`For ${d} days`, `${d}日間`)] as const), ["never", T("Until turned off", "無効にするまで")] as const];
-  const extend = (d: string) => run(() => api.setPublicLink(id, link!.media, d === "never" ? null : Number(d)));
-  const state = !allowed ? T("Turned off for this workspace. An admin can turn it on under Workspace settings, Preferences.", "このワークスペースでは無効です。管理者がワークスペース設定の「環境設定」で有効にできます。") : !link ? T("Nobody outside the workspace can open it.", "ワークスペース外のユーザーは開けません。")
-    : over ? T("The link has expired.", "リンクの有効期限が切れています。") : link.expiresAt === null ? T("Anyone with the link can view it.", "リンクを知っている人は誰でも閲覧できます。") : T(`Anyone with the link can view it until ${when(link.expiresAt)}.`, `${when(link.expiresAt)} まで、リンクを知っている人は誰でも閲覧できます。`);
-  return <>
-    <h3>{T("Public link", "公開リンク")}</h3>
-    <ul aria-busy={!ready || busy}><li><span className={`general ${link && allowed && !over ? "" : "closed"}`}><Icon n={link && allowed && !over ? "globe" : "lock"} /></span><span><b>{T("Anyone with the link", "リンクを知っている全員")}</b><small>{state}</small></span>
-      {ready && (link ? <button type="button" className="button" disabled={busy} onClick={() => void run(async () => { await api.removePublicLink(id); return null; })}>{T("Turn off", "無効にする")}</button> : allowed && <button type="button" className="button" disabled={busy} onClick={() => void run(() => api.setPublicLink(id, false, 30))}>{T("Create link", "リンクを作成")}</button>)}</li></ul>
-    {link && allowed && <div className="public-link">
-      <label><Checkbox on={link.media} label={T("Include the recording", "録音を含める")} onChange={(media) => void run(() => api.setPublicLink(id, media))} />{T("Include the recording", "録音を含める")}</label>
-      <Select aria-label={T("Link expires", "リンクの有効期限")} value="" options={[["", T("Change expiry", "期限を変更")], ...choices]} onChange={(d) => { if (d) void extend(d); }} disabled={busy} />
-      <button type="button" className="button" onClick={() => void navigator.clipboard.writeText(location.origin + link.path).then(() => say(T("Public link copied.", "公開リンクをコピーしました。")))}><Icon n="link" />{T("Copy public link", "公開リンクをコピー")}</button></div>}
-    {problem && <p role="alert" className="problem">{problem}</p>}
-  </>;
+/** `contentType` is known for records only. `at` is the button it opens under. */
+type Shared = { kind: "folders" | "meetings"; id: string; name: string; contentType?: string; at?: Element | null };
+export function ShareDialog(p: Shared) {
+  const { session } = useApp(), [tab, setTab] = useState<"public" | "people">(p.kind === "meetings" && session.workspace?.publicLinks ? "public" : "people");
+  const tabs = p.kind === "meetings" ? <Tabs value={tab} onChange={setTab} label={T("Share", "共有")} options={[["public", T("Share publicly", "公開で共有")], ["people", T("Share with members", "メンバーと共有")]]} /> : undefined;
+  return tab === "public" ? <PublicShare id={p.id} video={p.contentType?.startsWith("video/") ?? false} tabs={tabs!} at={p.at} /> : <PeopleShare {...p} tabs={tabs} />;
 }
-
-type Shared = { kind: "folders" | "meetings"; id: string; name: string };
-export function ShareDialog({ kind, id, name }: Shared) {
+function PeopleShare({ kind, id, name, tabs, at }: Shared & { tabs?: React.ReactNode }) {
   const { show, people, person, session, changed, say } = useApp(), [now, setNow] = useState<Sharing | null>(null), [problem, setProblem] = useState(""), [find, setFind] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => { let stale = false; api.sharing(kind, id).then((s) => { if (!stale) setNow(s); }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [kind, id]);
   const me = session.me!.id, levels = [["2", T("Can edit", "編集可")], ["1", T("Can view", "閲覧可")]] as const;
@@ -61,7 +47,7 @@ export function ShareDialog({ kind, id, name }: Shared) {
   const mayClose = now !== null && (now.ownerId === null || now.ownerId === me), owner = person(now?.ownerId ?? null), limited = now !== null && now.ceiling < now.everyone;
   const row = (p: Person | undefined, right: React.ReactNode) => p && <li key={p.id}><Avatar person={p} size={32} /><span><b>{p.name}{p.id === me && T(" (you)", "（自分）")}</b><small>{p.email}</small></span>{right}</li>;
   return (
-    <Dialog title={T(`Share “${name}”`, `「${name}」を共有`)} onClose={() => show(null)} onSubmit={() => { if (words && others[0]) { void give(others[0].id, 1); setFind(""); } }}
+    <Dialog title={T(`Share “${name}”`, `「${name}」を共有`)} head={tabs} at={at} onClose={() => show(null)} onSubmit={() => { if (words && others[0]) { void give(others[0].id, 1); setFind(""); } }}
       actions={<><button type="button" className="button" onClick={() => void navigator.clipboard.writeText(`${location.origin}/${kind === "folders" ? "folders" : "m"}/${id}`).then(() => say(T("Link copied.", "リンクをコピーしました。")))}><Icon n="link" />{T("Copy link", "リンクをコピー")}</button><button type="button" className="button primary" onClick={() => show(null)}>{T("Done", "完了")}</button></>}>
       <div className="share">
         <label className="search"><Icon n="search" /><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={T("Add people by name or email", "名前またはメールアドレスで追加")} aria-label={T("Add people", "ユーザーを追加")} /></label>
@@ -79,7 +65,6 @@ export function ShareDialog({ kind, id, name }: Shared) {
         <ul><li><span className={`general ${now?.everyone ? "" : "closed"}`}><Icon n={now?.everyone ? "globe" : "lock"} /></span><span><b>{T("Everyone in the workspace", "ワークスペースの全員")}</b><small>{limited ? T("A folder above allows less, so that applies.", "上のフォルダの設定が優先されます。") : now?.everyone === 0 ? T("Only people with access can open it.", "アクセスできるユーザーだけが開けます。") : T("Anyone who can sign in can open it.", "サインインできる人は誰でも開けます。")}</small></span>
           {now && <Select aria-label={T("Everyone in the workspace", "ワークスペースの全員")} value={String(now.everyone) as "0" | "1" | "2"} options={[...levels, ["0", T("No access", "アクセス不可")]]} disabled={!mayClose || busy} onChange={(l) => void change(api.shareAll(kind, id, Number(l) as Level))} />}</li></ul>
         {now && !mayClose && <p className="hint">{T("Only the owner can change general access.", "全体のアクセス権を変更できるのはオーナーだけです。")}</p>}
-        {kind === "meetings" && mayClose && <PublicAccess id={id} />}
       </div>
     </Dialog>
   );

@@ -23,7 +23,7 @@ export function useKinds() {
   return { all, custom, problem, of: (id: string) => all.find((k) => k.id === id) ?? all[0]! };
 }
 export type Kinds = ReturnType<typeof useKinds>;
-export const kindItems = (kinds: Kinds, run: (id: string) => void, now?: string): MenuItem[] => kinds.all.map((k) => ({ label: k.name, icon: "mark", tint: k.color, on: now === undefined ? undefined : k.id === now, run: () => run(k.id) }));
+export const kindItems = (kinds: Pick<Kinds, "all">, run: (id: string) => void, now?: string): MenuItem[] => kinds.all.map((k) => ({ label: k.name, icon: "mark", tint: k.color, on: now === undefined ? undefined : k.id === now, run: () => run(k.id) }));
 
 type Run = (job: Promise<unknown>) => Promise<boolean>;
 const Time = ({ at, onSeek }: { at: number; onSeek: (t: number) => void }) => <button type="button" className="time" onClick={() => onSeek(at)} aria-label={T(`Play from ${clock(at)}`, `${clock(at)} から再生`)}>{clock(at)}</button>;

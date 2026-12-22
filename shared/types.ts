@@ -60,7 +60,10 @@ export type UserSettings = { /** The language minutes are written in. Missing: t
 export type WorkspaceSettings = { name: string; /** When the logo was uploaded. */ logo: number | null; /** Who can open new records: only the person who made them, or everyone. */ newRecords: "private" | "everyone"; /** Online meetings are recorded with picture unless someone turns it off. */ recordVideo: boolean; /** Owners may open a record to anyone with a link. */ publicLinks: boolean };
 export const LINK_DAYS = [7, 30, 90] as const;
 /** Opens one record without signing in. */
-export type PublicLink = { path: string; /** The recording can be played too. */ media: boolean; expiresAt: number | null };
+export type PublicLink = { path: string; transcript: boolean; /** The minutes. */ notes: boolean; /** The recording can be played too. */ media: boolean; expiresAt: number | null; /** It asks for a password. */ locked: boolean };
+export type LinkChange = { transcript?: boolean; notes?: boolean; media?: boolean; /** null: it never expires. */ days?: number | null; /** null: none. */ password?: string | null };
+/** What someone with a public link gets. Whatever the owner did not share is empty. */
+export type SharedRecord = { locked: true } | { locked: false; name: string; /** The workspace it comes from. */ by: string; createdAt: number; duration: number | null; contentType: string; transcript: boolean; notes: boolean; segments: Segment[]; speakers: Record<string, string>; summary: Summary | null; /** The recording can be played from here, or else from another site. */ stored: boolean; embed: { site: "youtube" | "tiktok"; video: string } | null };
 /** `accounts` is false with a shared password, where nobody can be told apart. */
 export type Session = { signedIn: boolean; missing: string[]; summaries: boolean; /** The server can send emails. */ mail: boolean; access: boolean; accounts: boolean; /** May change the workspace settings. */ admin: boolean; me: (Person & { settings: UserSettings }) | null; workspace: WorkspaceSettings | null };
 /** Who can open one folder or record. `inherited` people get in through a folder above it. */

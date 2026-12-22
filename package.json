@@ -18,17 +18,28 @@
   },
   "cloudflare": {
     "bindings": {
-      "APP_PASSWORD": { "description": "The password everyone signs in with. Make it long. You can switch to Cloudflare Access later." },
-      "ELEVENLABS_API_KEY": { "description": "Used for transcription. Create one in [ElevenLabs](https://elevenlabs.io/app/settings/api-keys)." },
-      "ELEVENLABS_BASE_URL": { "description": "Keep this unless your ElevenLabs account uses a regional server." },
-      "DB": { "description": "Database for transcripts, minutes and settings." },
-      "FILES": { "description": "Storage for recordings and attachments." }
+      "APP_PASSWORD": {
+        "description": "The password everyone signs in with. Make it long. You can switch to Cloudflare Access later."
+      },
+      "ELEVENLABS_API_KEY": {
+        "description": "Used for transcription. Create one in [ElevenLabs](https://elevenlabs.io/app/settings/api-keys)."
+      },
+      "ELEVENLABS_BASE_URL": {
+        "description": "Keep this unless your ElevenLabs account uses a regional server."
+      },
+      "DB": {
+        "description": "Database for transcripts, minutes and settings."
+      },
+      "FILES": {
+        "description": "Storage for recordings and attachments."
+      }
     }
   },
   "dependencies": {
     "hono": "^5.0.5",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",

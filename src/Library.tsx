@@ -71,7 +71,7 @@ export function useActions() {
     newFolder: (parent: string | null) => show(<FolderDialog onSave={(name, hidden) => void attempt(async () => { const { id } = await api.makeFolder(name, parent, hidden); await loadFolders(); if (/^\/(records|folders)/.test(location.pathname)) go(`/folders/${id}`); }, T("Folder created.", "フォルダを作成しました。"))} />),
     star: (kind: "folders" | "meetings", id: string, on: boolean) => void attempt(() => api.star(kind, id, on)),
     /** Left out of menus as unavailable, with the reason, while nobody can be told apart. */
-    share: session.accounts ? (kind: "folders" | "meetings", x: { id: string; name: string }) => show(<ShareDialog kind={kind} id={x.id} name={x.name} />) : undefined,
+    share: session.accounts ? (kind: "folders" | "meetings", x: { id: string; name: string; contentType?: string }, at?: Element | null) => show(<ShareDialog kind={kind} id={x.id} name={x.name} contentType={x.contentType} at={at} />) : undefined,
     renameFolder: (f: Folder) => show(<NameDialog title={T("Rename folder", "フォルダ名を変更")} label={T("Folder Name", "フォルダ名")} action={T("Save", "保存")} value={f.name} max={100} onSave={(name) => void attempt(() => api.changeFolder(f.id, { name }))} />),
     askMoveFolder: (f: Folder) => show(<MoveDialog title={T("Move to Folder", "フォルダに移動")} from={f.parentId} moving={f.id} onMove={(to) => void moveFolder(f.id, to)} />),
     deleteFolder: (f: Folder) => show(<Confirm title={T(`Delete the folder “${f.name}”?`, `フォルダ「${f.name}」を削除しますか？`)} action={T("Delete folder", "フォルダを削除")} onYes={() => { if (location.pathname === `/folders/${f.id}`) go(f.parentId ? `/folders/${f.parentId}` : "/records"); void attempt(() => api.removeFolder(f.id), T("Folder deleted.", "フォルダを削除しました。")); }}>{T(`Only the folder is deleted. The meetings and folders in it move to ${nameOf(f.parentId)}.`, `削除されるのはフォルダだけです。中の記録とフォルダは「${nameOf(f.parentId)}」に移動します。`)}</Confirm>),
@@ -82,7 +82,7 @@ export function useActions() {
   };
 }
 /** The menu entry for sharing, greyed out with its reason when it cannot work. */
-export const shareItem = (a: ReturnType<typeof useActions>, kind: "folders" | "meetings", x: { id: string; name: string }): MenuItem => ({ label: T("Share", "共有"), icon: "share", why: needsAccounts(), run: a.share && (() => a.share!(kind, x)) });
+export const shareItem = (a: ReturnType<typeof useActions>, kind: "folders" | "meetings", x: { id: string; name: string; contentType?: string }): MenuItem => ({ label: T("Share", "共有"), icon: "share", why: needsAccounts(), run: a.share && (() => a.share!(kind, x)) });
 export const exportItems = (run: (f: ExportFormat) => void): MenuItem[] => (Object.keys(EXPORTS) as ExportFormat[]).map((f) => ({ label: formatName(f), icon: "download", run: () => run(f) }));
 
 /* ---------- dragging into folders ---------- */

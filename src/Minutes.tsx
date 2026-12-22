@@ -101,7 +101,7 @@ export function MinutesPane({ m, edits, onSeek, onSaved, onReload, run }: Props)
   );
 }
 
-function Reader({ s, m, onSeek, onTick, onEdit }: { s: Summary; m: Meeting; onSeek: (t: number) => void; onTick?: (section: number, block: number) => void; onEdit?: (at: number | null) => void }) {
+export function Reader({ s, m, onSeek, onTick, onEdit }: { s: Summary; m: Pick<Meeting, "segments">; onSeek: (t: number) => void; onTick?: (section: number, block: number) => void; onEdit?: (at: number | null) => void }) {
   const at = (idx: number | null) => { const x = lineOf(m.segments, idx); return x && <button type="button" className="time" onClick={() => onSeek(x.start)} aria-label={T(`Play from ${clock(x.start)}`, `${clock(x.start)} から再生`)}>{clock(x.start)}</button>; };
   let n = 0;
   return (

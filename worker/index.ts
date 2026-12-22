@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type ErrorHandler, Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
@@ -24,11 +24,12 @@ export { TranslateMeeting } from "./words";
 const app = new Hono<App>().basePath("/api");
 
 app.use(secureHeaders());
-app.onError((e, c) => {
+const failed: ErrorHandler<App> = (e, c) => {
   if (e instanceof HTTPException) return c.json({ error: e.message }, e.status);
   console.error(e);
   return c.json({ error: "Something went wrong on the server." }, 500);
-});
+};
+app.onError(failed);
 app.notFound((c) => c.json({ error: "Not found." }, 404));
 
 // Other sites cannot add this header without permission, so they cannot make a signed-in browser change anything here.
@@ -55,6 +56,7 @@ app.route("/", people).route("/", publicLinks).route("/", library).route("/", me
 
 /** The app, and the only pages that open without signing in. */
 const site = new Hono<App>();
+site.onError(failed as ErrorHandler);
 site.route("/", app).route("/p", publicPages);
 site.notFound((c) => c.json({ error: "Not found." }, 404));
 export default Object.assign(site, { scheduled: (_: ScheduledController, env: Env) => sweep(env) });

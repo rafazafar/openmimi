@@ -91,7 +91,7 @@ export function MeetingPage({ id }: { id: string }) {
         {m && <div className="toolbar" role="toolbar" aria-label={T("Record actions", "記録の操作")}>
           <IconButton icon="panel" label={beside ? T("Show minutes in a tab", "議事録をタブで表示") : T("Show minutes on the side", "議事録を横に表示")} aria-pressed={beside} className="wide-only" onClick={() => setSide(beside ? null : "minutes")} />
           <Star on={m.starred} className="wide-only" onChange={(on) => void change(api.star("meetings", id, on))} />
-          {actions.share ? <button type="button" className="button wide-only" onClick={() => actions.share!("meetings", m)}><Icon n="share" />{T("Share", "共有")}</button> : <Off className="button wide-only" label={T("Share", "共有")} why={needsAccounts()}><Icon n="share" />{T("Share", "共有")}</Off>}
+          {actions.share ? <button type="button" className="button wide-only" onClick={(e) => actions.share!("meetings", m, e.currentTarget)}><Icon n="share" />{T("Share", "共有")}</button> : <Off className="button wide-only" label={T("Share", "共有")} why={needsAccounts()}><Icon n="share" />{T("Share", "共有")}</Off>}
           <button type="button" className="button wide-only roomy" title={T("Find & replace", "検索と置換")} disabled={!hasText} aria-expanded={finding} onClick={() => (finding ? setFinding(false) : find())}><Icon n="replace" /><span>{T("Find & replace", "検索と置換")}</span></button>
           <span className="badged wide-only"><IconButton icon="clip" label={T("Attachments", "添付ファイル")} onClick={attach} />{m.notes.attachments.length > 0 && <i>{m.notes.attachments.length}</i>}</span>
           {hasText && <Menu label={T("Download", "ダウンロード")} items={exportItems((f) => save(m.name, f, exportMeeting(asShown(), f, words())))}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
@@ -142,7 +142,7 @@ export function MeetingPage({ id }: { id: string }) {
 
 /** Wide enough for the minutes to sit next to the transcript. */
 const WIDE = "(min-width: 821px)";
-const useWide = () => useSyncExternalStore((f) => { const q = matchMedia(WIDE); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, () => matchMedia(WIDE).matches);
+export const useWide = () => useSyncExternalStore((f) => { const q = matchMedia(WIDE); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, () => matchMedia(WIDE).matches);
 
 function Title({ name, onSave }: { name: string; onSave: (t: string) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null);
