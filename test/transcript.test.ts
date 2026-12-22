@@ -25,12 +25,12 @@ test("clock", () => expect([0, 65, 3725].map(clock)).toEqual(["0:00", "1:05", "1
 const meeting: Meeting = {
   id: "1", name: "定例", status: "ready", duration: 4000, createdAt: Date.UTC(2026, 11, 22), language: "ja+en", folderId: null, error: null, contentType: "audio/mpeg", deletedAt: null, ownerId: null, level: 2, everyone: 2, starred: false, given: false, speakers: { speaker_0: "佐藤" },
   segments: [{ idx: 0, speaker: "speaker_0", start: 3661.5, end: 3663.25, text: "以上です。" }, { idx: 1, speaker: "speaker_1", start: 3664, end: 3665, text: "Thanks." }],
-  summary: { title: "定例", overview: "概要。", topics: [], decisions: [], actions: [{ text: "資料を送る", owner: "佐藤", due: "金曜日", segment: 0 }] },
+  rev: 1, edited: false, template: null, minutesLanguage: null,
+  summary: { title: "定例", sections: [{ heading: "", blocks: [{ kind: "text", text: "概要。", segment: null }] }, { heading: "アクション", blocks: [{ kind: "todo", text: "佐藤: 資料を送る", segment: 0, done: true }, { kind: "bullet", text: "以上", segment: null }] }] },
 };
 test("exports use speaker names, correct subtitle times and the summary", () => {
   expect(exportMeeting(meeting, "srt")).toBe("1\n01:01:01,500 --> 01:01:03,250\n佐藤: 以上です。\n\n2\n01:01:04,000 --> 01:01:05,000\nSpeaker 2: Thanks.\n");
   expect(exportMeeting(meeting, "txt")).toBe("[1:01:01] 佐藤: 以上です。\n[1:01:04] Speaker 2: Thanks.\n");
   const md = exportMeeting(meeting, "md");
-  expect(md).toContain("- 資料を送る (佐藤), due 金曜日");
-  expect(md).not.toContain("## Decisions");
+  expect(md).toContain("概要。\n\n## アクション\n\n- [x] 佐藤: 資料を送る\n- 以上\n\n## Transcript");
 });

@@ -3,7 +3,8 @@ import { NonRetryableError } from "cloudflare:workflows";
 import { toSegments } from "../shared/transcript";
 import type { Language } from "../shared/types";
 import { audioKey, getSegments, getSpeakers, rawKey } from "./db";
-import { summarize, transcribe, type Transcription } from "./providers";
+import { summarize, templateSections } from "./minutes";
+import { transcribe, type Transcription } from "./providers";
 
 export type ProcessParams = { meetingId: string; from: "audio" | "transcript" };
 const RETRY = { retries: { limit: 3, delay: "15 seconds", backoff: "exponential" } } as const;
@@ -39,7 +40,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
             DB.prepare(`DELETE FROM speakers WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
             DB.prepare(`INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(segments)),
             DB.prepare(`INSERT INTO speakers SELECT ?1, key, value FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(t.speaker_names ?? {})),
-            DB.prepare("UPDATE meetings SET status = 'summarizing', summary = NULL, duration = ?3 WHERE id = ?1 AND run_id = ?2").bind(id, run, t.audio_duration_secs ?? segments.at(-1)!.end),
+            DB.prepare("UPDATE meetings SET status = 'summarizing', summary = NULL, summary_edited = 0, duration = ?3 WHERE id = ?1 AND run_id = ?2").bind(id, run, t.audio_duration_secs ?? segments.at(-1)!.end),
           ]);
         });
       } catch (e) {
@@ -50,14 +51,13 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
       }
     }
 
-    const key = this.env.OPENAI_API_KEY;
-    if (!key) return finish("finish without summary", "ready", null);
+    if (!this.env.OPENAI_API_KEY) return finish("finish without summary", "ready", null);
     try {
       await step.do("summarize", RETRY, async () => {
-        const [segments, names] = await Promise.all([getSegments(DB, id), getSpeakers(DB, id)]);
+        const [segments, names, m] = await Promise.all([getSegments(DB, id), getSpeakers(DB, id), DB.prepare("SELECT template, minutes_language AS language, owner_id AS owner FROM meetings WHERE id = ?").bind(id).first<{ template: string | null; language: string | null; owner: string | null }>()]);
         if (!segments.length) throw new NonRetryableError("There is no transcript to generate minutes from.");
-        const summary = await summarize(this.env, key, segments, names);
-        await DB.prepare("UPDATE meetings SET summary = ? WHERE id = ? AND run_id = ?").bind(JSON.stringify(summary), id, run).run();
+        const summary = await summarize(this.env, { kind: "minutes", user: m?.owner ?? null }, segments, names, { template: await templateSections(DB, m?.template ?? null), language: m?.language ?? null });
+        await DB.prepare("UPDATE meetings SET summary = ?, summary_rev = summary_rev + 1, summary_edited = 0 WHERE id = ? AND run_id = ?").bind(JSON.stringify(summary), id, run).run();
       });
     } catch (e) {
       // The transcript is still good, so the meeting is ready and only the summary is missing.

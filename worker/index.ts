@@ -7,6 +7,7 @@ import { COOKIE, missingSettings, passwordMatches, startSession, usesAccess, who
 import { type App, bad, json, text } from "./http";
 import { library } from "./library";
 import { meetings } from "./meetings";
+import { templates } from "./minutes";
 import { people } from "./people";
 import { getWorkspace, workspace } from "./workspace";
 
@@ -42,6 +43,6 @@ app.post("/logout", (c) => { deleteCookie(c, COOKIE, { path: "/" }); return c.bo
 
 // Everything from here on needs a signed-in person.
 app.use(async (c, next) => { const user = await whoIs(c); if (!user) throw bad("Sign in first.", 401); c.set("user", user); await next(); });
-app.route("/", people).route("/", library).route("/", meetings).route("/", workspace);
+app.route("/", people).route("/", library).route("/", meetings).route("/", workspace).route("/", templates);
 
 export default app;

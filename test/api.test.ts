@@ -1,7 +1,8 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, test, vi } from "vitest";
 import { type Folder, MAX_FOLDER_DEPTH, type Meeting, PART_SIZE, type MeetingListItem, type Session, type UploadedPart } from "../shared/types";
-import { summarize } from "../worker/providers";
+import type { CustomTemplate } from "../shared/templates";
+import { summarize } from "../worker/minutes";
 
 let cookie = "";
 const call = (path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) =>
@@ -23,6 +24,8 @@ async function upload(content: Uint8Array | string, extra: Record<string, unknow
   return { id, done: await call(`/meetings/${id}/complete`, "POST", { parts }) };
 }
 const get = async (id: string) => (await (await call(`/meetings/${id}`)).json()) as Meeting;
+/** What the AI was sent for these minutes. */
+const asked = (m: Meeting) => m.summary!.sections[0]!.blocks.map((b) => b.text).join("\n");
 const settled = (id: string) => vi.waitFor(async () => { const m = await get(id); expect(["ready", "failed"]).toContain(m.status); return m; }, { timeout: 8000, interval: 50 });
 
 beforeAll(async () => {
@@ -61,8 +64,9 @@ test("an uploaded recording becomes a transcript and a summary, and can be corre
   let m = await settled(id);
   expect(m).toMatchObject({ status: "ready", error: null, duration: 12.5, name: "リリース会議", speakers: { speaker_1: "Emma" } });
   expect(m.segments.map((s) => s.text)).toEqual(["リリースは金曜日です。", "Sounds good.", "ja/en/10"]);
-  expect(m.summary!.overview).toContain("[1] Emma: Sounds good.");
-  expect(m.summary!.actions[0]!.segment).toBe(2);
+  expect(m.summary!.sections.map((s) => s.heading)).toEqual(["概要", "決定事項", "アクション"]);
+  expect(asked(m)).toContain("[1] Emma: Sounds good.");
+  expect(m.summary!.sections[2]!.blocks[0]).toEqual({ kind: "todo", text: "Emma: 告知", segment: null });
 
   await call(`/meetings/${id}`, "PATCH", { title: "週次" });
   await call(`/meetings/${id}/speakers/speaker_0`, "PUT", { name: "佐藤" });
@@ -72,9 +76,9 @@ test("an uploaded recording becomes a transcript and a summary, and can be corre
   m = await get(id);
   expect([m.name, m.speakers.speaker_0, m.segments[1]!.text]).toEqual(["週次", "鈴木", "Sounds great."]);
 
-  expect((await call(`/meetings/${id}/summarize`, "POST")).status).toBe(202);
+  expect((await call(`/meetings/${id}/summarize`, "POST", {})).status).toBe(202);
   m = await settled(id);
-  expect(m.summary!.overview).toContain("鈴木: リリース");
+  expect(asked(m)).toContain("鈴木: リリース");
   expect(m.segments[1]!.text).toBe("Sounds great.");
   expect(m.name).toBe("週次");
 });
@@ -196,6 +200,42 @@ test("a recording is kept when its folder was deleted before the upload", async 
   expect(await settled(id)).toMatchObject({ status: "ready", folderId: null });
 });
 
+test("minutes follow a template and a language, and keep using them", async () => {
+  await call("/me", "PATCH", { minutesLanguage: "fr" });
+  const { id } = await upload("templates");
+  expect(asked(await settled(id))).toContain("Write everything in French");
+  await call("/me", "PATCH", { minutesLanguage: null });
+  const made = (await (await call("/templates", "POST", { name: "Board", shared: false, sections: [{ heading: "Votes", ask: "Who voted how" }] })).json()) as { id: string };
+  expect(((await (await call("/templates")).json()) as CustomTemplate[])[0]).toMatchObject({ name: "Board", sections: [{ heading: "Votes", ask: "Who voted how" }] });
+  await call(`/meetings/${id}/summarize`, "POST", { template: made.id });
+  let m = await settled(id);
+  expect([m.template, asked(m).includes("1. Votes: Who voted how"), asked(m).includes("in French")]).toEqual([made.id, true, true]);
+  await call(`/meetings/${id}/summarize`, "POST", { template: "retro", language: null });
+  m = await settled(id);
+  expect(asked(m)).toContain("What went well");
+  expect(asked(m)).not.toContain("in French");
+  expect((await call(`/meetings/${id}/summarize`, "POST", { template: "nope" })).status).toBe(404);
+  expect((await call("/templates", "POST", { name: "Empty", sections: [] })).status).toBe(400);
+  expect((await call(`/templates/${made.id}`, "DELETE")).status).toBe(204);
+});
+test("minutes can be changed by hand, but not over someone else's change", async () => {
+  const { id } = await upload("edit me"), before = await settled(id), mine = { title: "手直し", sections: [{ heading: "", blocks: [{ kind: "todo", text: "済み", segment: 1, done: true }] }] };
+  const save = (summary: unknown, rev: number) => call(`/meetings/${id}/summary`, "PUT", { summary, rev });
+  expect(await (await save(mine, before.rev)).json()).toEqual({ rev: before.rev + 1 });
+  expect(await get(id)).toMatchObject({ summary: mine, edited: true, name: "手直し" });
+  expect((await save({ ...mine, title: "late" }, before.rev)).status).toBe(409);
+  for (const bad of [null, { title: 1, sections: [] }, { title: "x", sections: [{ heading: "h", blocks: [{ kind: "script", text: "x", segment: null }] }] }]) expect((await save(bad, before.rev + 1)).status).toBe(400);
+  expect((await get(id)).summary).toEqual(mine);
+  await call(`/meetings/${id}/summarize`, "POST", {});
+  expect((await settled(id)).edited).toBe(false);
+});
+test("minutes saved in the old format still open", async () => {
+  const { id } = await upload("old format");
+  await settled(id);
+  await env.DB.prepare("UPDATE meetings SET summary = ? WHERE id = ?").bind(JSON.stringify({ title: "定例", overview: "概要です。", topics: [], decisions: [{ text: "決定", segment: 1 }], actions: [{ text: "送る", owner: "佐藤", due: "金曜", segment: 0 }] }), id).run();
+  expect((await get(id)).summary).toEqual({ title: "定例", sections: [{ heading: "", blocks: [{ kind: "text", text: "概要です。", segment: null }] }, { heading: "決定事項", blocks: [{ kind: "bullet", text: "決定", segment: 1 }] }, { heading: "アクションアイテム", blocks: [{ kind: "todo", text: "佐藤：送る（金曜）", segment: 0 }] }] });
+});
+
 test("records and folders can be starred", async () => {
   const f = await newFolder("Starred one"), { id } = await upload("star");
   await settled(id);
@@ -214,5 +254,5 @@ test("a shared password has no personal accounts, so nothing can be shared or hi
 
 test("minutes come from OpenAI when no other server is set", async () => {
   const lines = [{ idx: 0, speaker: "speaker_0", start: 0, end: 1, text: "金曜日です。" }];
-  await expect(summarize({ ...env, OPENAI_BASE_URL: "", SUMMARY_MODEL: "" }, "oa-test", lines, {})).resolves.toMatchObject({ title: "リリース会議" });
+  await expect(summarize({ ...env, OPENAI_BASE_URL: "", SUMMARY_MODEL: "" }, { kind: "minutes", user: null }, lines, {}, { template: null, language: null })).resolves.toMatchObject({ title: "リリース会議" });
 });

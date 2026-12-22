@@ -1,3 +1,6 @@
+import type { Written } from "./languages";
+import type { Summary } from "./minutes";
+
 export const LANGUAGES = { "ja+en": "Japanese + English", ja: "Japanese", en: "English", auto: "Detect automatically" } as const;
 export type Language = keyof typeof LANGUAGES;
 export const isLanguage = (v: unknown): v is Language => typeof v === "string" && Object.hasOwn(LANGUAGES, v);
@@ -6,11 +9,6 @@ export type Status = "uploading" | "transcribing" | "summarizing" | "ready" | "f
 export const isWorking = (s: Status) => s === "transcribing" || s === "summarizing";
 
 export type Segment = { idx: number; speaker: string; start: number; end: number; text: string };
-
-/** `segment` is the idx of the transcript segment that supports the point, so the UI can jump to it. */
-export type Point = { text: string; segment: number };
-export type ActionItem = Point & { owner: string | null; due: string | null };
-export type Summary = { title: string; overview: string; topics: Point[]; decisions: Point[]; actions: ActionItem[] };
 
 /** What someone may do with a folder or record: 0 nothing, 1 view, 2 edit. */
 export type Level = 0 | 1 | 2;
@@ -46,11 +44,12 @@ export type MeetingListItem = Access & {
 };
 export type Meeting = Omit<MeetingListItem, "match"> & {
   error: string | null;
-  summary: Summary | null; speakers: Record<string, string>; segments: Segment[];
+  summary: Summary | null; /** Which version of the minutes this is. */ rev: number; /** Someone changed them by hand. */ edited: boolean; template: string | null; minutesLanguage: string | null;
+  speakers: Record<string, string>; segments: Segment[];
 };
 export type Person = { id: string; name: string; email: string | null; /** Changes with every new picture. null: none. */ picture: number | null };
 /** Choices that follow a person to every browser. */
-export type UserSettings = Record<string, never>;
+export type UserSettings = { /** The language minutes are written in. Missing: the language of the meeting. */ minutesLanguage?: Written; /** Ids of favourite templates. */ favorites?: string[] };
 export type WorkspaceSettings = { /** Who can open new records: only the person who made them, or everyone. */ newRecords: "private" | "everyone" };
 /** `accounts` is false with a shared password, where nobody can be told apart. */
 export type Session = { signedIn: boolean; missing: string[]; summaries: boolean; access: boolean; accounts: boolean; me: (Person & { settings: UserSettings }) | null; workspace: WorkspaceSettings | null };

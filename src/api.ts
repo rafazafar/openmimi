@@ -1,4 +1,6 @@
-import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, PART_SIZE, type Person, type Session, type Sharing, type UploadedPart, type Usage, type View, type WorkspaceSettings } from "../shared/types";
+import type { Summary } from "../shared/minutes";
+import type { CustomTemplate } from "../shared/templates";
+import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, PART_SIZE, type Person, type Session, type Sharing, type UploadedPart, type Usage, type UserSettings, type View, type WorkspaceSettings } from "../shared/types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -29,6 +31,7 @@ async function read<T>(path: string): Promise<T> {
 /** A list of records: one of the views, or one folder, where null is the top level. */
 export type Where = { view: View } | { folder: string | null };
 type Kind = "folders" | "meetings";
+type NewTemplate = Pick<CustomTemplate, "name" | "sections" | "shared">;
 
 export const api = {
   session: () => read<Session>("/session"),
@@ -38,7 +41,8 @@ export const api = {
   search: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
   list: (w: Where) => read<MeetingListItem[]>("view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`),
   people: () => read<Person[]>("/people"),
-  changeMe: (change: { name: string }) => call("/me", "PATCH", change),
+  /** null puts a choice back to its default. */
+  changeMe: (change: { name?: string } & { [K in keyof UserSettings]: UserSettings[K] | null }) => call("/me", "PATCH", change),
   setPicture: (picture: Blob | null) => (picture ? call("/me/picture", "PUT", picture) : call("/me/picture", "DELETE")),
   changeWorkspace: (change: Partial<WorkspaceSettings>) => call("/workspace", "PATCH", change),
   star: (kind: Kind, id: string, on: boolean) => call(`/${kind}/${id}/star`, on ? "PUT" : "DELETE"),
@@ -57,7 +61,13 @@ export const api = {
   nameSpeaker: (id: string, speaker: string, name: string) => call(`/meetings/${id}/speakers/${encodeURIComponent(speaker)}`, "PUT", { name }),
   editSegment: (id: string, idx: number, change: { text: string; speaker: string }) => call(`/meetings/${id}/segments/${idx}`, "PATCH", change),
   transcribe: (id: string, language: Language) => call(`/meetings/${id}/transcribe`, "POST", { language }),
-  summarize: (id: string) => call(`/meetings/${id}/summarize`, "POST"),
+  /** What is left out stays as it was for this record. */
+  summarize: (id: string, how: { template?: string | null; language?: string | null }) => call(`/meetings/${id}/summarize`, "POST", how),
+  saveMinutes: async (id: string, summary: Summary, rev: number) => (await (await call(`/meetings/${id}/summary`, "PUT", { summary, rev })).json()) as { rev: number },
+  templates: () => read<CustomTemplate[]>("/templates"),
+  makeTemplate: (t: NewTemplate) => call("/templates", "POST", t),
+  changeTemplate: (id: string, t: NewTemplate) => call(`/templates/${id}`, "PUT", t),
+  removeTemplate: (id: string) => call(`/templates/${id}`, "DELETE"),
   /** Moves a record to the trash. */
   remove: (id: string) => call(`/meetings/${id}`, "DELETE"),
 };

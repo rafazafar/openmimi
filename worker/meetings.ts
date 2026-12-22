@@ -1,10 +1,13 @@
 import { Hono } from "hono";
+import { isWritten } from "../shared/languages";
+import { parseSummary } from "../shared/minutes";
 import { isLanguage, isWorking, type Language, MAX_SIZE, PART_SIZE, type UploadedPart } from "../shared/types";
 import { folderLevel, oneMeeting, reach, type Reach } from "./access";
 import { ownerOf } from "./auth";
 import { audioKey, getMeeting } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
 import { deleteForever, needFolder, parent } from "./library";
+import { pickTemplate } from "./minutes";
 import type { ProcessParams } from "./process";
 import { getWorkspace } from "./workspace";
 
@@ -41,8 +44,8 @@ meetings.post("/meetings", async (c) => {
   // A folder deleted or closed during a long recording must not cost the recording, so it falls back to no folder.
   const { DB } = c.env, r = await reach(DB, c.var.user), folder = typeof b.folderId === "string" && folderLevel(r, b.folderId) === 2 ? b.folderId : null, owner = ownerOf(c.var.user);
   const hidden = owner !== null && (await getWorkspace(DB)).newRecords === "private";
-  await DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at, folder_id, owner_id, everyone) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?, (SELECT id FROM folders WHERE id = ?), ?, ?)")
-    .bind(id, filename, b.language, upload.uploadId, contentType, b.size, Date.now(), folder, owner, hidden ? 0 : 2).run();
+  await DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at, folder_id, owner_id, everyone, minutes_language) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?, (SELECT id FROM folders WHERE id = ?), ?, ?, ?)")
+    .bind(id, filename, b.language, upload.uploadId, contentType, b.size, Date.now(), folder, owner, hidden ? 0 : 2, c.var.user.settings.minutesLanguage ?? null).run();
   return c.json({ id }, 201);
 });
 
@@ -90,7 +93,11 @@ meetings.post("/meetings/:id/transcribe", async (c) => {
 });
 meetings.post("/meetings/:id/summarize", async (c) => {
   if (!c.env.OPENAI_API_KEY) throw bad("Set OPENAI_API_KEY on the server to generate minutes.", 503);
-  await startRun(c.env, c.req.param("id"), "transcript", "'ready'");
+  const b = await json(c), id = c.req.param("id"), { DB } = c.env;
+  // Left out, both stay as they were for this record.
+  if (b.template !== undefined) await DB.prepare("UPDATE meetings SET template = ? WHERE id = ? AND status = 'ready'").bind(await pickTemplate(DB, c.var.user, b.template), id).run();
+  if (b.language !== undefined) { if (b.language !== null && !isWritten(b.language)) throw bad("Unknown language."); await DB.prepare("UPDATE meetings SET minutes_language = ? WHERE id = ? AND status = 'ready'").bind(b.language, id).run(); }
+  await startRun(c.env, id, "transcript", "'ready'");
   return c.body(null, 202);
 });
 
@@ -114,6 +121,14 @@ meetings.patch("/meetings/:id", async (c) => {
   if (to) needFolder(c.var.reach, to, 2);
   changedOne(await c.env.DB.prepare("UPDATE meetings SET title = COALESCE(?1, title), folder_id = iif(?2, ?3, folder_id) WHERE id = ?4").bind(title, Number(to !== undefined), to ?? null, c.req.param("id")).run());
   return c.body(null, 204);
+});
+/** Saves minutes changed by hand, unless they changed on the server in the meantime. */
+meetings.put("/meetings/:id/summary", async (c) => {
+  const b = await json(c), summary = parseSummary(b.summary);
+  if (!summary || !Number.isInteger(b.rev)) throw bad("These are not valid minutes.");
+  const row = await c.env.DB.prepare("UPDATE meetings SET summary = ?, summary_rev = summary_rev + 1, summary_edited = 1 WHERE id = ? AND summary_rev = ? AND status = 'ready' RETURNING summary_rev AS rev").bind(JSON.stringify(summary), c.req.param("id"), b.rev).first<{ rev: number }>();
+  if (!row) throw bad("The minutes were changed elsewhere in the meantime. Reload the page to see the latest version.", 409);
+  return c.json(row);
 });
 meetings.put("/meetings/:id/speakers/:speaker", async (c) => {
   const name = text((await json(c)).name, "Name", 80), { id, speaker } = c.req.param();

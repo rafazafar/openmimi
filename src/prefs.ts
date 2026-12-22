@@ -23,6 +23,8 @@ export const usePrefs = () => useSyncExternalStore((f) => { heard.add(f); return
 
 /** Picks the text for the interface language. */
 export const T = (en: string, ja: string) => (prefs.lang === "ja" ? ja : en);
+/** The same for a pair that belongs together, English first. */
+export const TT = (pair: readonly [string, string]) => T(pair[0], pair[1]);
 export const N = (n: number, one: string, many: string, ja: string) => (prefs.lang === "ja" ? `${n}${ja}` : `${n} ${n === 1 ? one : many}`);
 
 const SPOKEN: Record<Language, [string, string]> = { "ja+en": ["Japanese + English", "日本語 + 英語"], ja: ["Japanese", "日本語"], en: ["English", "英語"], auto: ["Detect automatically", "自動で判定"] };
@@ -46,10 +48,11 @@ const JA: Record<string, string> = {
   "Not found.": "見つかりませんでした。すでに削除された可能性があります。", "That folder no longer exists.": "そのフォルダはすでに削除されています。", "A folder cannot be moved into itself.": "フォルダをその中に移動することはできません。", "Folders can go 8 levels deep.": "フォルダは8階層まで作成できます。",
   "You can view this folder but not change it.": "このフォルダは閲覧のみ可能で、変更はできません。", "You can view this record but not change it.": "この記録は閲覧のみ可能で、変更はできません。", "You can view this but not share it.": "閲覧のみ可能なため、共有はできません。", "Only the owner can change who has access.": "アクセス権を変更できるのはオーナーだけです。",
   "Choose a PNG, JPEG or WebP picture.": "PNG、JPEG、WebP の画像を選んでください。", "Pictures can be at most 2 MB.": "画像は2 MBまでです。",
+  "The minutes were changed elsewhere in the meantime. Reload the page to see the latest version.": "議事録が別の場所で変更されました。最新の内容を読み込みました。", "That template no longer exists.": "そのテンプレートはすでに削除されています。",
   "Choose an audio or video file.": "音声または動画のファイルを選んでください。", "The file is empty.": "ファイルが空です。", "Files can be at most 4 GB.": "ファイルは4 GBまでです。", "The upload is incomplete. Delete it and try again.": "アップロードが完了していません。削除してやり直してください。",
   "This meeting is already being processed.": "この記録はすでに処理中です。", "This meeting does not exist.": "この記録は存在しません。", "Set OPENAI_API_KEY on the server to generate minutes.": "議事録を生成するには、サーバーに OPENAI_API_KEY を設定してください。",
   "The recording is no longer in storage.": "録音が保存先に見つかりません。", "The transcript is no longer in storage.": "文字起こしが保存先に見つかりません。", "No speech was found in this recording.": "この録音から音声を検出できませんでした。", "There is no transcript to generate minutes from.": "議事録の元になる文字起こしがありません。",
 };
 export const said = (text: string) => T(text, JA[text] ?? text);
 export const message = (e: unknown) => said(e instanceof Error ? e.message : String(e));
-export const words = (): Words => (prefs.lang === "ja" ? { speaker: (n) => `話者${n}`, topics: "議題", decisions: "決定事項", actions: "アクションアイテム", transcript: "文字起こし", due: "、期限: " } : ENGLISH);
+export const words = (): Words => (prefs.lang === "ja" ? { speaker: (n) => `話者${n}`, transcript: "文字起こし" } : ENGLISH);

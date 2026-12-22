@@ -1,8 +1,9 @@
-import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { clock, exportMeeting, speakerName } from "../shared/transcript";
-import { folderPath, isWorking, type Language, type Meeting, type Segment, type Summary } from "../shared/types";
+import { folderPath, isWorking, type Language, type Meeting, type Segment } from "../shared/types";
 import { api } from "./api";
 import { exportItems, save, shareItem, useActions } from "./Library";
+import { MinutesPane } from "./Minutes";
 import { languageChoices } from "./New";
 import { needsAccounts } from "./people";
 import { length, message, said, spokenName, T, usePrefs, when, words } from "./prefs";
@@ -10,9 +11,12 @@ import { Sidebar } from "./Shell";
 import { seenName, useApp } from "./store";
 import { Dialog, Empty, FileIcon, Icon, IconButton, Link, Menu, Off, OffIcon, Select, Star, Tabs, useEscape } from "./ui";
 
+/** What is open next to the transcript. The minutes move in with the transcript when something else takes their place. */
+type Side = "minutes" | null;
+
 export function MeetingPage({ id }: { id: string }) {
-  const { changed, session, folders, show, version, say } = useApp(), actions = useActions(), { lang } = usePrefs();
-  const [m, setM] = useState<Meeting | null>(null), [problem, setProblem] = useState(""), [side, setSide] = useState(true), [tab, setTab] = useState<"transcript" | "summary">("transcript"), [nav, setNav] = useState(false);
+  const { changed, folders, show, version, say } = useApp(), actions = useActions(), { lang } = usePrefs();
+  const [m, setM] = useState<Meeting | null>(null), [problem, setProblem] = useState(""), [side, setSide] = useState<Side>("minutes"), [tab, setTab] = useState<"transcript" | "minutes">("transcript"), [nav, setNav] = useState(false);
   const audio = useRef<HTMLAudioElement>(null), [time, setTime] = useState(0);
 
   const asked = useRef(0);
@@ -42,8 +46,10 @@ export function MeetingPage({ id }: { id: string }) {
   const again = () => show(<AgainDialog language={m!.language} hasText={hasText} onRun={(l) => void change(api.transcribe(id, l))} />);
   const copy = () => void navigator.clipboard.writeText(exportMeeting(m!, "md", words())).then(() => say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")), () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
 
+  const beside = side === "minutes", minutes = m && <MinutesPane m={m} edits={Boolean(edits)} onSeek={seek} onSaved={(s) => setM((x) => x && { ...x, ...s, edited: true })} onReload={() => void load()} run={change} />;
+  const wide = useWide(), together = !beside || !wide;
   return (
-    <div className={`meeting ${side ? "" : "no-side"} tab-${tab}`}>
+    <div className={`meeting ${side ? "" : "no-side"}`}>
       {nav && <div className="scrim" onClick={() => setNav(false)} />}
       <div className={`drawer ${nav ? "open" : ""}`} inert={!nav}><Sidebar /></div>
       <header>
@@ -54,7 +60,7 @@ export function MeetingPage({ id }: { id: string }) {
             {m && <p className="meta"><FileIcon type={m.contentType} /><span>{when(m.createdAt)}</span>{m.duration !== null && <span>{length(m.duration)}</span>}<span>{spokenName(m.language)}</span></p>}</div>
         </div>
         {m && <div className="toolbar" role="toolbar" aria-label={T("Record actions", "記録の操作")}>
-          <IconButton icon="panel" label={side ? T("Hide minutes", "議事録を隠す") : T("Show minutes", "議事録を表示")} aria-pressed={side} className="wide-only" onClick={() => setSide(!side)} />
+          <IconButton icon="panel" label={beside ? T("Show minutes in a tab", "議事録をタブで表示") : T("Show minutes on the side", "議事録を横に表示")} aria-pressed={beside} className="wide-only" onClick={() => setSide(beside ? null : "minutes")} />
           <Star on={m.starred} className="wide-only" onChange={(on) => void change(api.star("meetings", id, on))} />
           {actions.share ? <button type="button" className="button wide-only" onClick={() => actions.share!("meetings", m)}><Icon n="share" />{T("Share", "共有")}</button> : <Off className="button wide-only" label={T("Share", "共有")} why={needsAccounts()}><Icon n="share" />{T("Share", "共有")}</Off>}
           <Off className="button wide-only" label={T("Find & replace", "検索と置換")}><Icon n="replace" />{T("Find & replace", "検索と置換")}</Off>
@@ -74,35 +80,27 @@ export function MeetingPage({ id }: { id: string }) {
       {m?.error && <div className="notice bad" role="alert"><Icon n="alert" /><p>{said(m.error)}</p></div>}
       {m?.status === "uploading" && <div className="notice"><Icon n="cloud" /><p>{T("This recording has not finished uploading. If it is not uploading in another tab, delete it and try again.", "この録音のアップロードは完了していません。別のタブでアップロード中でなければ、削除してやり直してください。")}</p></div>}
 
-      <div className="phone-tabs"><Tabs value={tab} onChange={setTab} label={T("View", "表示")} options={[["transcript", T("Transcript", "文字起こし")], ["summary", T("Minutes", "議事録")]]} /></div>
       <div className="desk">
-        <section className="card script" aria-label={T("Transcript", "文字起こし")}>
-          {!m ? !problem && <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div> : <>
+        <section className={`card script ${together && tab === "minutes" ? "showing-minutes" : ""}`} aria-label={together && tab === "minutes" ? T("Minutes", "議事録") : T("Transcript", "文字起こし")}>
+          {together && <Tabs value={tab} onChange={setTab} label={T("View", "表示")} options={[["transcript", T("Transcript", "文字起こし")], ["minutes", T("Minutes", "議事録")]]} />}
+          {together && tab === "minutes" ? <div className="minutes">{minutes}</div> :           !m ? !problem && <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div> : <>
             <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>ElevenLabs Scribe v3</b></span>{settled && <button type="button" className="link" onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}</div>
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
             {m.status === "failed" && !hasText && <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
             {hasText && <Transcript m={m} speakers={speakers} current={current} audio={audio} locked={working || !edits} lang={lang} onSeek={seek} onEdit={edit} onRename={rename} />}
           </>}
         </section>
-        <aside className="minutes" aria-label={T("Minutes", "議事録")}>
-          <div className="minutes-bar"><div className="segmented"><b>{T("Summary", "要約")}</b><Off label={T("Mind map", "マインドマップ")}>{T("MindMap", "マインドマップ")}</Off></div>
-            <Off className="template" label={T("Template", "テンプレート")}>{T("Auto", "自動")}<Icon n="down" size={12} /></Off>
-            {hasText && <IconButton icon="copy" label={T("Copy transcript and minutes", "文字起こしと議事録をコピー")} onClick={copy} />}
-            {session.summaries && edits && m?.summary && m.status === "ready" && <IconButton icon="redo" label={T("Regenerate minutes", "議事録を再生成")} onClick={() => void change(api.summarize(id))} />}</div>
-          <div className="minutes-body">
-            {m?.status === "summarizing" && <p className="hint" role="status"><span className="spin" aria-hidden="true" />{T("Generating minutes…", "議事録を生成しています…")}</p>}
-            {m?.summary ? <Minutes summary={m.summary} segments={m.segments} onSeek={seek} />
-              : m && m.status !== "summarizing" && (!session.summaries ? <p className="hint">{T("Add OPENAI_API_KEY on the server to generate minutes with decisions and action items.", "サーバーに OPENAI_API_KEY を設定すると、決定事項とアクションアイテムつきの議事録を生成できます。")}</p>
-                : hasText && edits && m.status === "ready" ? <button className="button primary" onClick={() => void change(api.summarize(id))}>{T("Generate minutes", "議事録を生成")}</button>
-                : <p className="hint">{T("The minutes appear here once the transcript is ready.", "文字起こしが完了すると、議事録がここに表示されます。")}</p>)}
-          </div>
-        </aside>
+        {!together && <aside className="minutes" aria-label={T("Minutes", "議事録")}>{minutes}</aside>}
         <div className="rail"><OffIcon icon="spark" label={T("Ask AI", "AIに質問")} /><OffIcon icon="mark" label={T("Bookmarks", "ブックマーク")} /><OffIcon icon="comment" label={T("Comments", "コメント")} /><OffIcon icon="pie" label={T("Insights", "分析")} /></div>
       </div>
       {m && m.status !== "uploading" && <Player audio={audio} src={`/api/meetings/${id}/audio`} duration={m.duration} time={time} onTime={setTime} />}
     </div>
   );
 }
+
+/** Wide enough for the minutes to sit next to the transcript. */
+const WIDE = "(min-width: 821px)";
+const useWide = () => useSyncExternalStore((f) => { const q = matchMedia(WIDE); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, () => matchMedia(WIDE).matches);
 
 function Title({ name, onSave }: { name: string; onSave: (t: string) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -120,19 +118,6 @@ function AgainDialog({ language, hasText, onRun }: { language: Language; hasText
       <label className="field"><span>{T("Spoken language", "話されている言語")}</span><Select value={choice} options={languageChoices()} onChange={setChoice} /></label>
       {hasText && <p className="hint">{T("This replaces the transcript, including your corrections.", "修正した内容も含めて、現在の文字起こしは置き換えられます。")}</p>}
     </Dialog>
-  );
-}
-
-function Minutes({ summary, segments, onSeek }: { summary: Summary; segments: Segment[]; onSeek: (t: number) => void }) {
-  const at = (idx: number) => { const s = segments[idx]; return s && <button type="button" className="time" onClick={() => onSeek(s.start)} aria-label={T(`Play from ${clock(s.start)}`, `${clock(s.start)} から再生`)}>{clock(s.start)}</button>; };
-  return (
-    <>
-      <h2>{summary.title}</h2>
-      <p>{summary.overview}</p>
-      {summary.topics.length > 0 && <><h3>{T("Topics", "議題")}</h3><ul>{summary.topics.map((t, i) => <li key={i}>{t.text} {at(t.segment)}</li>)}</ul></>}
-      {summary.decisions.length > 0 && <><h3>{T("Decisions", "決定事項")}</h3><ul>{summary.decisions.map((d, i) => <li key={i}>{d.text} {at(d.segment)}</li>)}</ul></>}
-      {summary.actions.length > 0 && <><h3>{T("Action items", "アクションアイテム")}</h3><ul>{summary.actions.map((a, i) => <li key={i}>{a.text} {(a.owner || a.due) && <span className="meta">{[a.owner, a.due].filter(Boolean).join(T(", ", "、"))}</span>} {at(a.segment)}</li>)}</ul></>}
-    </>
   );
 }
 

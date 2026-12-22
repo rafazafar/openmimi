@@ -1,10 +1,13 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
+import type { Written } from "../shared/languages";
 import type { Language, Usage } from "../shared/types";
 import { api } from "./api";
+import { writtenChoices } from "./Minutes";
 import { languageChoices } from "./New";
 import { Avatar, needsAccounts, squarePicture } from "./people";
 import { length, message, type Prefs, setPref, size, T, usePrefs } from "./prefs";
 import { AccountBar, Logo } from "./Shell";
+import { TemplateLibrary } from "./Templates";
 import { useApp } from "./store";
 import { Empty, Icon, IconButton, type IconName, later, Link, Off, Select, useEscape } from "./ui";
 
@@ -47,7 +50,7 @@ function Account() {
 }
 
 function Preferences() {
-  const prefs = usePrefs(), spoken = useId(), lang = useId(), theme = useId();
+  const { session, attempt, refresh } = useApp(), prefs = usePrefs(), spoken = useId(), lang = useId(), theme = useId();
   return (
     <>
       <div className="panel"><label htmlFor={lang}><b>{T("Display language", "表示言語")}</b><small>{T("Change the display language of OpenMimi in this browser.", "このブラウザでの OpenMimi の表示言語を変更します。")}</small></label><Select<Prefs["lang"]> id={lang} value={prefs.lang} options={[["en", "English"], ["ja", "日本語"]]} onChange={(l) => setPref({ lang: l })} /></div>
@@ -55,7 +58,7 @@ function Preferences() {
       <h2>{T("Transcription & minutes settings", "文字起こしと議事録の設定")}</h2>
       <Row name={T("Transcription language", "文字起こし言語")} hint={T("Default for new recordings and uploads. Saved in this browser.", "新しい録音とアップロードで最初に選ばれます。このブラウザに保存されます。")}><Select<Language> id={spoken} aria-label={T("Transcription language", "文字起こし言語")} value={prefs.spoken} options={languageChoices()} onChange={(l) => setPref({ spoken: l })} /></Row>
       <Row name={T("Real-time transcription", "リアルタイム文字起こし")} off hint={T("The transcript appears after the recording ends.", "文字起こしは録音の終了後に表示されます。")}><Toggle on={false} label={T("Real-time transcription", "リアルタイム文字起こし")} /></Row>
-      <Row name={T("Minutes language", "議事録の言語")} off hint={T("Minutes follow the language of the meeting.", "議事録は会議の言語で作成されます。")}><OffButton>{T("Follow transcript", "文字起こしに合わせる")}</OffButton></Row>
+      <Row name={T("Minutes language", "議事録の言語")} hint={T("Minutes of new records are generated in this language.", "新しい記録の議事録は、この言語で生成されます。")}><Select aria-label={T("Minutes language", "議事録の言語")} value={session.me?.settings.minutesLanguage ?? ""} options={writtenChoices()} onChange={(l) => void attempt(async () => { await api.changeMe({ minutesLanguage: (l || null) as Written | null }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
       <h2>{T("Email Settings", "メール設定")}</h2>
       <Row name={T("Email language", "メールの言語")} off><OffButton>{T("Not set", "未設定")}</OffButton></Row>
       <Row name={T("Time zone", "タイムゾーン")} hint={T("Uses this device’s time zone.", "この端末の設定を使います。")}><span>{Intl.DateTimeFormat().resolvedOptions().timeZone}</span></Row>
@@ -98,7 +101,7 @@ const personal = (): Page[] => [
   { id: "bot", icon: "bot", name: T("Meeting Bot", "会議ボット") }, { id: "scheduler", icon: "calendar", name: T("Scheduler", "スケジューラー") }, { id: "notification", icon: "bell", name: T("Notification", "通知") }];
 const shared = (): Page[] => [
   { id: "workspace", icon: "gear", name: T("Workspace settings", "ワークスペース設定"), body: Workspace }, { id: "workspace-preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: WorkspacePreferences },
-  { id: "members", icon: "people", name: T("Members", "メンバー") }, { id: "automations", icon: "bolt", name: T("Automations", "自動化") }, { id: "templates", icon: "template", name: T("Template library", "テンプレート") }, { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集") },
+  { id: "members", icon: "people", name: T("Members", "メンバー") }, { id: "automations", icon: "bolt", name: T("Automations", "自動化") }, { id: "templates", icon: "template", name: T("Template library", "テンプレート"), body: TemplateLibrary }, { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集") },
   { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク") }, { id: "resources", icon: "folder", name: T("Resource Management", "リソース管理") }, { id: "analytics", icon: "pie", name: T("Analytics", "分析") }, { id: "security", icon: "shield", name: T("Security", "セキュリティ") }, { id: "configuration", icon: "tools", name: T("Configuration", "構成") }];
 
 export function Settings({ page }: { page: string }) {

@@ -19,11 +19,15 @@ export async function providers(request: Request): Promise<Response> {
     });
   }
   if (MODELS[url.href]) {
-    const body = (await request.json()) as { input: string; model: string };
+    const body = (await request.json()) as { input: string; model: string; instructions: string };
     if (body.model !== MODELS[url.href]) return Response.json({ error: { message: `No model ${body.model}` } }, { status: 404 });
     if (body.input.includes("/400000")) return Response.json({ error: { message: "Bad key" } }, { status: 401 });
-    const summary = { title: "リリース会議", overview: body.input, topics: [], decisions: [{ text: "金曜日にリリース", segment: 0 }], actions: [{ text: "告知", owner: "Emma", due: null, segment: 99 }] };
-    return Response.json({ status: "completed", output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify(summary) }] }] });
+    // Echoes what it was given, so tests can see what the server asked for.
+    const summary = { title: "リリース会議", sections: [
+      { heading: "概要", blocks: [{ kind: "text", text: body.input, segment: null }, { kind: "text", text: body.instructions, segment: null }] },
+      { heading: "決定事項", blocks: [{ kind: "bullet", text: "金曜日にリリース", segment: 0 }] }, { heading: "空", blocks: [] },
+      { heading: "アクション", blocks: [{ kind: "todo", text: "Emma: 告知", segment: 99 }] }] };
+    return Response.json({ status: "completed", usage: { input_tokens: 100, output_tokens: 20 }, output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify(summary) }] }] });
   }
   return new Response(`Unexpected request to ${url}`, { status: 599 });
 }
