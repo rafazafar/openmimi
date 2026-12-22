@@ -23,23 +23,25 @@
   <p>You can connect your Google Calendar or Outlook calendar to OpenMimi, to see your upcoming meetings, join them and record them. OpenMimi is run by you or your organization, on a server of your own. The people who make OpenMimi do not receive any of your calendar data.</p>
   <h2>What it reads</h2>
   <ul>
-    <li><b>Events on your main calendar,</b> from today and up to the next 14 days: the title, the start and end, the place, the link to join, the link to the event and whether you accepted. With Google, it also looks for a link to a call in the description.</li>
+    <li><b>Events on the calendars you choose,</b> from today and up to the next 14 days: the title, the start and end, the place, the link to join, the link to the event and whether you accepted. With Google, it also looks for a link to a call in the description.</li>
+    <li><b>The names of your calendars,</b> so that you can choose which ones to show. Until you choose, it is your main calendar.</li>
     <li><b>The email address of the calendar account,</b> to show you which one is connected.</li>
   </ul>
-  <p>It only reads. It cannot add, change or delete events.</p>
+  <p>It only reads. It cannot add, change or delete events. Google lets it read the events of all your calendars, but it asks only for those you choose.</p>
   <h2>When it reads, and what it keeps</h2>
   <p>Your OpenMimi asks Google or Microsoft for your events when you open a page that shows them, and again while that page stays open. It does not store the list of events, and nobody else who uses your OpenMimi can see it.</p>
-  <p>It stores three things in its own database:</p>
+  <p>It stores four things in its own database:</p>
   <ul>
     <li><b>The key that Google or Microsoft gives it</b> to read your calendar. It is encrypted.</li>
     <li><b>The email address</b> of the calendar account.</li>
+    <li><b>The IDs of the calendars you choose.</b> An ID can be an email address.</li>
     <li><b>The title and ID of an event you record.</b> They are kept with the recording. The title is its name, so anyone who can open the recording sees it.</li>
   </ul>
   <h2>Who gets it</h2>
   <p>OpenMimi does not sell your calendar data, use it for advertising, or train AI models with it. The list of events is not sent to anyone. The name of a recording, which can come from an event, may be sent to the email or AI service your OpenMimi uses. <a href="https://github.com/rafazafar/openmimi#what-leaves-your-account">See what OpenMimi sends to other services</a>, or ask the person who runs yours.</p>
   <p>OpenMimi’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
   <h2>Disconnecting and removing your data</h2>
-  <p>Select Disconnect under Integrations &amp; Apps. OpenMimi then deletes the key and the email address, and tells Google to withdraw its access. You can also withdraw it yourself in your <a href="https://myaccount.google.com/connections">Google Account</a> or <a href="https://account.microsoft.com/privacy">Microsoft account</a>. Recordings stay until you delete them.</p>
+  <p>Select Disconnect under Integrations &amp; Apps. OpenMimi then deletes the key, the email address and your choice of calendars, and tells Google to withdraw its access. You can also withdraw it yourself in your <a href="https://myaccount.google.com/connections">Google Account</a> or <a href="https://account.microsoft.com/privacy">Microsoft account</a>. Recordings stay until you delete them.</p>
   <h2>Questions</h2>
   <p>Ask on <a href="https://github.com/rafazafar/openmimi/issues">GitHub</a>. Questions there are public, so do not include anything private. OpenMimi is open source, so you can also <a href="https://github.com/rafazafar/openmimi/blob/main/worker/calendar.ts">read exactly what it does</a>.</p>
 </main>

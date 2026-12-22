@@ -1,6 +1,6 @@
 import type { Analytics, Period } from "../shared/analytics";
 import type { AskEvent, Chat, ChatItem } from "../shared/ask";
-import type { CalendarProvider, CalendarView } from "../shared/calendar";
+import type { CalendarChoice, CalendarProvider, CalendarView } from "../shared/calendar";
 import type { Copied, Event, Group } from "../shared/events";
 import type { Summary } from "../shared/minutes";
 import type { BookmarkKind, Color } from "../shared/notes";
@@ -54,6 +54,9 @@ export const api = {
   calendar: (from: number, to: number) => read<CalendarView>(`/calendar?from=${from}&to=${to}`, 25_000),
   /** Where to go to allow access to a calendar. */
   connectCalendar: async (provider: CalendarProvider) => ((await (await call(`/calendar/${provider}/connect`, "POST")).json()) as { url: string }).url,
+  /** The calendars in a connected account. null when it has to be connected again to see them. */
+  calendars: (provider: CalendarProvider) => read<CalendarChoice[] | null>(`/calendar/${provider}/calendars`, 25_000),
+  chooseCalendars: (provider: CalendarProvider, ids: string[]) => call(`/calendar/${provider}/calendars`, "PUT", { ids }),
   disconnectCalendar: (provider: CalendarProvider) => call(`/calendar/${provider}`, "DELETE"),
   /** Where to send sound for a live transcript. Works once. */
   live: async (language: Language) => ((await (await call("/live", "POST", { language })).json()) as { url: string }).url,

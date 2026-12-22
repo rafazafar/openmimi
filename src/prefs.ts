@@ -61,6 +61,7 @@ const JA: Record<string, string> = {
   "Only the owner can move this to a place where more people can open it.": "より多くの人がアクセスできる場所に移動できるのは、所有者のみです。",
   "Only an admin can change this.": "変更できるのは管理者だけです。", "This admin is set on the server.": "この管理者はサーバーで設定されています。", "Set ADMIN_EMAIL on the server first.": "先にサーバーに ADMIN_EMAIL を設定してください。", "Only the owner can share this publicly.": "公開リンクで共有できるのは、所有者のみです。", "Share the transcript, the minutes or both.": "文字起こしと議事録の少なくとも一方を選んでください。", "This link is not available.": "このリンクは開けません。", "Public links are turned off for this workspace.": "このワークスペースでは公開リンクが無効です。",
   "This rule is not complete.": "ルールの設定が不足しています。", "Choose at least one thing the rule should do.": "実行する内容を1つ以上選んでください。", "There can be at most 50 rules.": "ルールは50件までです。", "Unknown period.": "期間が正しくありません。",
+  "Your calendars could not be loaded. Try again.": "カレンダーを読み込めませんでした。もう一度お試しください。", "Choose at least one calendar.": "カレンダーを1つ以上選んでください。",
   "This calendar is not set up on the server.": "このサーバーではこのカレンダーが設定されていません。",
   "Choose an audio or video file.": "音声または動画のファイルを選んでください。", "The file is empty.": "ファイルが空です。", "Files can be at most 4 GB.": "ファイルは4 GBまでです。", "The upload is incomplete. Delete it and try again.": "アップロードが完了していません。削除してやり直してください。",
   "This meeting is already being processed.": "この記録はすでに処理中です。", "This meeting does not exist.": "この記録は存在しません。", "Set OPENAI_API_KEY on the server to generate minutes.": "議事録を生成するには、サーバーに OPENAI_API_KEY を設定してください。",
