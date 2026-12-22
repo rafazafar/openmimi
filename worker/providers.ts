@@ -1,3 +1,4 @@
+import { NonRetryableError } from "cloudflare:workflows";
 import type { Word } from "../shared/transcript";
 import type { Language } from "../shared/types";
 import { failure } from "./ai";
@@ -37,6 +38,7 @@ export async function transcribe(env: Env, from: (() => Promise<R2ObjectBody>) |
     const e = await failure("ElevenLabs", res);
     // One word it cannot take must not cost the whole transcript.
     if (words.length && /keyterm|keyword/i.test(e.message)) { console.warn("Transcribing without the vocabulary:", e.message); return transcribe(env, from, filename, language); }
+    if (typeof from === "string" && /download the file/i.test(e.message)) throw new NonRetryableError("No audio or video was found behind this link. Check that anyone can open it without signing in.");
     throw e;
   }
   return res.text();
