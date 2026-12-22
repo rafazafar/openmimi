@@ -134,7 +134,7 @@ OpenMimi can email people when a recording is finished, when something is shared
 
 ## Chrome extension
 
-The extension records a meeting in a browser tab together with your microphone, and sends it to your OpenMimi. You start it from the toolbar, and it keeps recording while you use other tabs.
+The extension records a meeting in a browser tab together with your microphone, and sends it to your OpenMimi. You start it from the toolbar, and it keeps recording while you use other tabs. If your OpenMimi uses ElevenLabs, you can also read a live transcript next to the meeting, or send a YouTube or TikTok page to be transcribed without playing it.
 
 It is not in the Chrome Web Store yet. To install it yourself, you need Node 22 or later:
 

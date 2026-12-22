@@ -11,7 +11,7 @@ export type State =
 
 /** What the toolbar button shows. "alert" means that something needs a look. */
 export type Badge = "recording" | "paused" | "uploading" | "alert" | "idle";
-type ToRecorder = { to: "recorder" } & ({ do: "start"; stream: string; choice: Choice } | { do: "send"; id: string } | { do: "state" | "unsent" | "pause" | "resume" | "finish" | "discard" | "dismiss" });
+type ToRecorder = { to: "recorder" } & ({ do: "start"; stream: string; choice: Choice } | { do: "send"; id: string } | { do: "state" | "listen" | "words" | "unsent" | "pause" | "resume" | "finish" | "discard" | "dismiss" });
 type ToBackground = { to: "background" } & ({ do: "start"; tab: number; choice: Choice } | { do: "send"; id: string } | { do: "badge"; at: Badge } | { do: "done"; /** The page to show. */ open?: string; /** Recordings that are still only in this browser. */ unsent: number } | { do: "later" });
 export type Message = ToRecorder | ToBackground;
 /** A problem to show, or nothing when it worked. */

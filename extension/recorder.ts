@@ -1,4 +1,5 @@
 import { setServer, upload } from "../src/api";
+import { setWorklet } from "../src/live";
 import { message, T } from "../src/prefs";
 import { discard, handOver, record, type Recorder, unsaved } from "../src/recorder";
 import { answer, type Badge, type Choice, type Reply, type State, tell } from "./messages";
@@ -68,9 +69,12 @@ function state(): State {
   return { at: "recording", name, seconds: r.seconds(), level: r.level(), paused: r.paused, warnings, silent: !heard() && r.seconds() > 15 };
 }
 
+setWorklet("/pcm.js");
 answer("recorder", async (m) => {
   switch (m.do) {
     case "state": return state();
+    case "listen": if (now.at === "recording") { setServer(savedServer()!); await now.recorder.listen(); } return {};
+    case "words": return now.at === "recording" ? now.recorder.listener?.read() ?? null : null;
     case "unsent": return (await unsaved()).length;
     case "start": return start(m.stream, m.choice).catch((e: unknown) => ({ problem: message(e) }));
     case "send": if (now.at === "idle" || now.at === "failed") void send(m.id); return {};

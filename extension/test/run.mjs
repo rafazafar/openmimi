@@ -8,6 +8,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { WebSocketServer } from "ws";
 
 const work = mkdtempSync(path.join(tmpdir(), "openmimi-extension-")), dist = path.join(work, "dist"), shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -27,12 +28,14 @@ const app = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost"), [, api, kind, rec, what, n] = url.pathname.split("/");
   if (api !== "api") { res.writeHead(200, { "content-type": "text/html", ...(server.signedIn ? { "set-cookie": "openmimi=yes; HttpOnly; SameSite=Strict; Path=/" } : {}) }); return res.end("<title>OpenMimi</title>"); }
   const known = server.signedIn && /openmimi=yes/.test(req.headers.cookie ?? "");
-  if (kind === "session") return send(200, { signedIn: known, missing: [] });
+  if (kind === "session") return send(200, { signedIn: known, missing: [], speech: "elevenlabs" });
   if (!req.headers["x-requested-with"]) return send(400, { error: "Missing X-Requested-With header." });
   if (!known) return send(401, { error: "Sign in first." });
   if (server.stuck && req.method !== "GET") return;
   if (server.broken) return send(403, { error: "Not today." });
   if (kind === "folders") return send(200, [folder("f1", "Clients", null), folder("f2", "Acme", "f1"), folder("f3", "Only to read", null, 1)]);
+  if (kind === "live") return send(200, { url: `ws://localhost:${app.address().port}/words` });
+  if (kind === "links") { const id = `r${server.records.size + 1}`; server.records.set(id, { ...JSON.parse(await read(req)), done: true }); return send(201, { id }); }
   if (req.method === "POST" && !rec) { const id = `r${server.records.size + 1}`, body = JSON.parse(await read(req)); server.records.set(id, { ...body, parts: [], done: false }); return send(201, { id }); }
   const r = server.records.get(rec);
   if (what === "parts") { r.parts[n - 1] = await read(req); return send(200, { partNumber: Number(n), etag: `e${n}` }); }
@@ -40,6 +43,8 @@ const app = http.createServer(async (req, res) => {
   if (req.method === "DELETE") { server.records.delete(rec); return send(204); }
   send(404, { error: "Not found." });
 }).listen(0);
+/** Stands in for the service that writes along. It answers every second of sound. */
+new WebSocketServer({ server: app }).on("connection", (ws) => { let got = 0, loud = false; ws.on("message", (m) => { const pcm = Buffer.from(JSON.parse(m).audio_base_64, "base64"); for (let i = 0; i + 1 < pcm.length; i += 2) loud ||= Math.abs(pcm.readInt16LE(i)) > 100; if (++got % 4 === 0) ws.send(JSON.stringify({ message_type: got % 8 ? "partial_transcript" : "committed_transcript", text: loud ? `Heard ${got / 4} s` : "Silence" })); }); });
 // Quiet, because it can be heard. A tab without any sound is a separate page.
 const call = http.createServer((req, res) => { res.setHeader("content-type", "text/html; charset=utf-8"); res.end(req.url === "/quiet" ? "<title>Quiet</title>" : `<title>Weekly sync / 週次</title><script>const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();o.frequency.value=440;g.gain.value=.01;o.connect(g).connect(c.destination);o.start()</script>`); }).listen(0);
 const origin = `http://localhost:${app.address().port}`, meeting = `http://127.0.0.1:${call.address().port}/`;
@@ -58,10 +63,10 @@ let failed = 0;
 const step = async (name, run) => { try { await run(); console.log("✓", name); } catch (e) { failed++; console.log("✗", name, "\n ", e.message.split("\n").slice(0, 6).join("\n  ")); } };
 const worker = async () => context.serviceWorkers().find((w) => w.url().includes(id)) ?? context.waitForEvent("serviceworker");
 /** Playwright cannot reach the small window behind the toolbar button, so its page opens in a tab and is told which tab it belongs to. */
-async function popup(tab) {
+async function popup(tab, change = {}) {
   await tab.bringToFront();
   const [on] = await (await worker()).evaluate(() => chrome.tabs.query({ active: true, currentWindow: true })), page = await context.newPage();
-  await page.addInitScript((t) => { chrome.tabs.query = async () => [t]; }, on);
+  await page.addInitScript((t) => { chrome.tabs.query = async () => [t]; }, { ...on, ...change });
   await page.setViewportSize({ width: 340, height: 560 }); await page.goto(`chrome-extension://${id}/popup.html`); return page;
 }
 /** How loud the test tone is, and everything else, in decibels. */
@@ -143,6 +148,18 @@ try {
     // This browser forgets a sign-in that has no end date.
     const site = await context.newPage(); await site.goto(origin); await site.close(); tab = await context.newPage(); await tab.goto(meeting); await wait(500);
     const before = server.records.size; p = await popup(tab); await p.getByRole("button", { name: say("Upload", "アップロード"), exact: true }).click(); await until(() => server.records.size > before && record().done); await until(async () => (await badge()) === ""); await p.close().catch(() => {});
+  });
+  await step("shows the words while recording, and sends them nowhere before being asked", async () => {
+    const p = await popup(tab); await p.getByRole("button", { name: say("Start recording", "録音を開始") }).click(); await p.getByRole("timer").waitFor(); const panel = await context.newPage(); await panel.setViewportSize({ width: 380, height: 700 }); await panel.goto(`chrome-extension://${id}/panel.html`);
+    await wait(1500); assert.equal(await setup.evaluate(() => chrome.runtime.sendMessage({ to: "recorder", do: "words" })), null);
+    await p.bringToFront(); await p.getByRole("button", { name: say("Live transcript", "リアルタイム文字起こし") }).click(); await panel.getByText("Heard 4 s").waitFor({ timeout: 12_000 }); await snap(panel, "panel"); await until(() => setup.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ["SIDE_PANEL"] })).length > 0));
+    const before = server.records.size; await panel.getByRole("button", { name: say("Finish and transcribe", "終了して文字起こし") }).click(); await until(() => server.records.size > before && record().done); await panel.getByText(say("Start a recording with", "ツールバーの OpenMimi")).waitFor(); await panel.close(); await p.close().catch(() => {});
+  });
+  await step("takes a video from its address, and can still record the page instead", async () => {
+    let p = await popup(tab, { url: "https://www.youtube.com/watch?v=abcdefghijk&list=x", title: "A talk" }); await p.getByRole("button", { name: say("Record the sound instead", "代わりに音声を録音") }).waitFor(); await wait(200); await snap(p, "popup-video"); await p.getByRole("combobox").nth(1).selectOption("f2");
+    await p.getByRole("button", { name: say("Transcribe this video", "この動画を文字起こし") }).click(); await until(() => record().url); assert.deepEqual([record().url, record().folderId], ["https://www.youtube.com/watch?v=abcdefghijk", "f2"]); await until(() => context.pages().some((x) => x.url() === `${origin}/m/r${server.records.size}`)); await p.close().catch(() => {});
+    p = await popup(tab, { url: "https://www.youtube.com/watch?v=abcdefghijk" }); await p.getByRole("button", { name: say("Record the sound instead", "代わりに音声を録音") }).click(); await p.getByRole("button", { name: say("Start recording", "録音を開始") }).waitFor(); await p.close();
+    p = await popup(tab, { url: "https://www.youtube.com/feed/you" }); await p.getByRole("button", { name: say("Start recording", "録音を開始") }).waitFor(); await p.close();
   });
   await step("says so when nobody is signed in, and when Chrome does not allow recording a page", async () => {
     server.signedIn = false; let p = await popup(tab); await p.getByRole("button", { name: say("Sign in", "サインイン"), exact: true }).waitFor(); await snap(p, "popup-signed-out"); await p.close(); server.signedIn = true;

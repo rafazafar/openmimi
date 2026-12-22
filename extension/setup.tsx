@@ -42,7 +42,7 @@ function Setup() {
     <>
       <Brand />
       <h1>{T("Record meetings from Chrome", "Chrome から会議を録音")}</h1>
-      <p>{T("Records what you hear in a browser tab together with your microphone, and sends it to your own OpenMimi. Nothing goes anywhere else.", "ブラウザのタブの音声とマイクを一緒に録音し、自分の OpenMimi に送信します。他の場所には送信されません。")}</p>
+      <p>{T("Records what you hear in a browser tab together with your microphone, and sends it to your own OpenMimi. Nothing goes anywhere else, unless you turn on the live transcript, which uses ElevenLabs.", "ブラウザのタブの音声とマイクを一緒に録音し、自分の OpenMimi に送信します。他の場所には送信されません。ただし、リアルタイム文字起こしをオンにした場合は、ElevenLabs にも送信されます。")}</p>
       <ol>
         <Step n={1} done={connected} title={T("Connect your OpenMimi", "OpenMimi に接続")}>
           <form onSubmit={(e) => void connect(e)}><input type="text" inputMode="url" autoFocus={!server} spellCheck={false} autoComplete="url" aria-label={T("Address", "アドレス")} placeholder="mimi.example.com" value={typed} onChange={(e) => setTyped(e.target.value)} /><button className={`button ${connected ? "" : "primary"}`} disabled={busy || !typed.trim() || (connected && typed === server)}>{busy && <span className="spin" aria-hidden="true" />}{connected ? T("Change", "変更") : T("Connect", "接続")}</button></form>
