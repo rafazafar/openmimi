@@ -8,7 +8,11 @@ export type Transcription = { words: Word[]; audio_duration_secs?: number; speak
 
 export const speechEngine = (env: Env): SpeechEngine => (env.ELEVENLABS_API_KEY ? "elevenlabs" : "cloudflare");
 export const transcribe = (env: Env, ...rest: Rest): Promise<string> => (speechEngine(env) === "elevenlabs" ? transcribeElevenLabs : transcribeCloudflare)(env, ...rest);
-type Rest = [from: (() => Promise<R2ObjectBody>) | string, filename: string, language: Language, words?: string[]];
+/** A recording in storage. `address` is where the provider can fetch it, if it can be reached from outside. */
+export type Stored = { size: number; open: () => Promise<R2ObjectBody>; address: string | null };
+type Rest = [from: Stored | string, filename: string, language: Language, words?: string[]];
+/** Cloudflare drops a request from a Workflow that is larger than 100 MiB, with "Network connection lost." The rest of the form needs some of it. */
+const MAX_SENT = 99 * 1024 ** 2;
 
 type NovaWord = { word?: string; punctuated_word?: string; start?: number; end?: number; speaker?: number };
 type Nova = { metadata?: { duration?: number }; results?: { channels?: { alternatives?: { words?: NovaWord[] }[] }[] } };
@@ -36,15 +40,16 @@ export function fromNova(reply: Nova): Transcription {
 }
 async function transcribeCloudflare(env: Env, ...[from, , language]: Rest): Promise<string> {
   if (typeof from === "string") throw new NonRetryableError("Links to web pages and videos need an ElevenLabs API key on the server. Download the video and upload the file instead.");
-  const audio = await from();
+  const audio = await from.open();
   const res = await env.AI.run("@cf/deepgram/nova-3", { audio: { body: audio.body, contentType: audio.httpMetadata?.contentType ?? "application/octet-stream" }, language: NOVA_LANGUAGE[language], diarize: true, punctuate: true, smart_format: true }, { returnRawResponse: true });
   if (!res.ok) throw await failure("Cloudflare Workers AI", res);
   return JSON.stringify(fromNova((await res.json()) as Nova));
 }
 
-/** Streams the recording from storage to ElevenLabs without holding it in memory, or tells it which link to read. Returns the raw JSON text. */
+/** Streams the recording from storage to ElevenLabs without holding it in memory, or tells it which link to read. A recording too large to send is read from its address. Returns the raw JSON text. */
 async function transcribeElevenLabs(env: Env, ...[from, filename, language, words = []]: Rest): Promise<string> {
-  const audio = typeof from === "string" ? null : await from();
+  const link = typeof from === "string" ? from : from.size > MAX_SENT ? from.address : null;
+  const audio = link === null ? await (from as Stored).open() : null;
   const boundary = `openmimi-${crypto.randomUUID()}`;
   const fields: [string, string][] = [["model_id", "scribe_v3"], ["diarize", "true"], ["timestamps_granularity", "word"], ["tag_audio_events", "false"]];
   // Data-residency regions reject name inference.
@@ -52,7 +57,7 @@ async function transcribeElevenLabs(env: Env, ...[from, filename, language, word
   if (language !== "auto") fields.push(["language_code", language === "en" ? "en" : "ja"]);
   if (language === "ja+en") fields.push(["secondary_language_codes", "en"]);
   fields.push(...words.map((w): [string, string] => ["keyterms", w]));
-  if (typeof from === "string") fields.push(["source_url", from]);
+  if (link !== null) fields.push(["source_url", link]);
   const enc = new TextEncoder(), safeName = filename.replace(/["\r\n\\]/g, "_");
   const head = enc.encode(fields.map(([k, v]) => `--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join("")
     + (audio ? `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${safeName}"\r\nContent-Type: application/octet-stream\r\n\r\n` : ""));
@@ -75,7 +80,8 @@ async function transcribeElevenLabs(env: Env, ...[from, filename, language, word
     const e = await failure("ElevenLabs", res);
     // One word it cannot take must not cost the whole transcript.
     if (words.length && /keyterm|keyword/i.test(e.message)) { console.warn("Transcribing without the vocabulary:", e.message); return transcribeElevenLabs(env, from, filename, language); }
-    if (typeof from === "string" && /download the file/i.test(e.message)) {
+    if (link !== null && /download the file/i.test(e.message)) {
+      if (typeof from !== "string") throw new Error("ElevenLabs could not fetch this recording. Recordings over 99 MB need the path /p of this site to open without signing in. The README explains how to set this up in Cloudflare Access.");
       // Fetching a good YouTube video fails now and then and works a moment later. A web page without a video never will.
       const why = "No audio or video was found behind this link. Check that anyone can open it without signing in.";
       throw readLink(from)?.kind === "file" ? new NonRetryableError(why) : new Error(why);

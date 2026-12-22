@@ -13,6 +13,11 @@ export async function providers(request: Request): Promise<Response> {
     if (link?.includes("private")) return Response.json({ detail: { message: "Failed to download the file from the provided URL" } }, { status: 400 });
     if (Boolean(link) === form.has("file")) return Response.json({ detail: { message: "Exactly one of file and source_url must be given" } }, { status: 400 });
     const audio = link ?? (await (form.get("file") as unknown as Blob).text());
+    // Stands in for a server whose /p is behind a sign-in page.
+    if (link?.startsWith("https://closed.test/")) return Response.json({ detail: { message: "Failed to download the file from the provided URL" } }, { status: 400 });
+    // Slow enough to visit the address meanwhile.
+    if (link?.includes("/p/recording/")) await new Promise((done) => setTimeout(done, 1500));
+    if (link?.includes("/p/recording/")) return Response.json({ audio_duration_secs: 1440, words: say(link, "speaker_0", 0) });
     if (audio.startsWith("REJECT")) return Response.json({ detail: { message: "Unsupported audio" } }, { status: 400 });
     if (audio.startsWith("SILENT")) return Response.json({ words: [], audio_duration_secs: 5 });
     const terms = form.getAll("keyterms") as string[];

@@ -73,7 +73,7 @@ meetings.post("/links", async (c) => {
   if (!link) throw bad("This is not a link that can be opened. Paste the full address, starting with https://.");
   if (link.kind !== "file" && speechEngine(c.env) !== "elevenlabs") throw bad("YouTube and TikTok links need an ElevenLabs API key on the server. Download the video and upload the file instead.", 503);
   await insert(c, { id, filename: (await linkTitle(link)) ?? linkName(link), language: b.language, contentType: link.kind === "file" ? typeByName(new URL(link.url).pathname) ?? "video/link" : "video/link", size: 0, folderId: b.folderId, uploadId: "", url: link.url });
-  await startRun(c.env, c.var.user.id, id, "audio", "'uploading'");
+  await startRun(c.env, c.var.user.id, id, "audio", "'uploading'", { origin: new URL(c.req.url).origin });
   return c.json({ id }, 201);
 });
 type New = { id: string; filename: string; language: Language; contentType: string; size: number; folderId: unknown; uploadId: string; url: string | null };
@@ -110,7 +110,7 @@ meetings.post("/meetings/:id/complete", async (c) => {
   // The browser repeats this call when a reply gets lost, and by then the work may have started.
   if (await c.env.DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND status <> 'uploading'").bind(id).first()) return c.body(null, 202);
   await joinParts(c.env, id, parts);
-  await startRun(c.env, c.var.user.id, id, "audio", "'uploading'");
+  await startRun(c.env, c.var.user.id, id, "audio", "'uploading'", { origin: new URL(c.req.url).origin });
   return c.body(null, 202);
 });
 
@@ -156,7 +156,7 @@ function readTranscript(b: Record<string, unknown>) {
 meetings.post("/meetings/:id/transcribe", async (c) => {
   const { language } = await json(c), id = c.req.param("id");
   if (!isLanguage(language)) throw bad("Unknown language.");
-  await startRun(c.env, c.var.user.id, id, "audio", "'ready','failed'", language);
+  await startRun(c.env, c.var.user.id, id, "audio", "'ready','failed'", { language, origin: new URL(c.req.url).origin });
   return c.body(null, 202);
 });
 meetings.post("/meetings/:id/summarize", async (c) => {

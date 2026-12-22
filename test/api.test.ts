@@ -84,6 +84,33 @@ test("an uploaded recording becomes a transcript and a summary, and can be corre
   expect(m.name).toBe("週次");
 });
 
+test("a recording too large to send is fetched by ElevenLabs, from an address that closes when the run ends", async () => {
+  const { id } = await upload("some audio"), again = (origin: string) => exports.default.fetch(new Request(`${origin}/api/meetings/${id}/transcribe`, { method: "POST", headers: { cookie, "x-requested-with": "test" }, body: JSON.stringify({ language: "ja" }) }));
+  await settled(id);
+  // The size of a real recording that Cloudflare would not send.
+  await env.DB.prepare("UPDATE meetings SET size = 424704473 WHERE id = ?").bind(id).run();
+  expect((await again("https://mimi.test")).status).toBe(202);
+  const { run } = (await env.DB.prepare("SELECT run_id AS run FROM meetings WHERE id = ?").bind(id).first<{ run: string }>())!, address = `https://mimi.test/p/recording/${id}/${run}`;
+  const visit = (headers = {}, method = "GET", url = address) => exports.default.fetch(new Request(url, { method, headers }));
+  const open = await vi.waitFor(async () => { const r = await visit(); expect(r.status).toBe(200); return r; }, { timeout: 1000, interval: 50 }), part = await visit({ range: "bytes=5-" });
+  expect([open.headers.get("content-type"), open.headers.get("cache-control"), await open.text()]).toEqual(["audio/mpeg", "private, no-store", "some audio"]);
+  expect([part.status, await part.text()]).toEqual([206, "audio"]);
+  expect((await visit({}, "HEAD")).headers.get("content-length")).toBe("10");
+  expect((await visit({}, "GET", `https://mimi.test/p/recording/${id}/${crypto.randomUUID()}`)).status).toBe(404);
+
+  const m = await settled(id);
+  expect(m).toMatchObject({ status: "ready", error: null, duration: 1440 });
+  expect(m.segments.map((s) => s.text).join("")).toBe(address);
+  expect((await visit()).status).toBe(404);
+  // A run that ended without reporting back must not leave the recording open.
+  await env.DB.prepare("UPDATE meetings SET status = 'transcribing' WHERE id = ?").bind(id).run();
+  expect((await visit()).status).toBe(404);
+  await env.DB.prepare("UPDATE meetings SET status = 'ready' WHERE id = ?").bind(id).run();
+
+  // Without https there is no address to fetch from. This is `npm run dev`, which has no limit either.
+  await again("http://localhost");
+  expect((await settled(id)).segments.at(-1)!.text).toBe("ja//10");
+});
 test("search finds words inside transcripts and treats % as a plain character", async () => {
   const { id } = await upload("find me", { filename: "100%.mp3" });
   await settled(id);
