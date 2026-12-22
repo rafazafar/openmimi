@@ -1,38 +1,25 @@
 import type { Session } from "../shared/types";
-import { api, ApiError, setServer } from "../src/api";
+import { accessTo } from "./address";
 
 const KEY = "openmimi-server";
 /** The OpenMimi this browser sends recordings to. Every page of the extension shares this. */
 export const savedServer = () => localStorage.getItem(KEY);
 export const saveServer = (origin: string) => localStorage.setItem(KEY, origin);
 
-/** Reads an address the way people type or paste it. null: this cannot be one. */
-export function readAddress(typed: string): string | null {
-  const text = typed.trim(), full = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : /^localhost(:|\/|$)/i.test(text) ? `http://${text}` : `https://${text}`;
-  if (!URL.canParse(full)) return null;
-  const url = new URL(full);
-  if (url.username || url.password) return null;
-  const local = url.hostname === "localhost";
-  return (url.protocol === "https:" && (local || url.hostname.includes("."))) || (url.protocol === "http:" && local) ? url.origin : null;
+export const mayReach = (origin: string) => chrome.permissions.contains({ origins: [accessTo(origin)] });
+export const askToReach = (origin: string) => chrome.permissions.request({ origins: [accessTo(origin)] });
+/** Gives back access to an address, unless the one that stays in use needs the same. */
+export async function giveUp(origin: string | null, stays: string | null) {
+  if (origin && (!stays || accessTo(origin) !== accessTo(stays))) await chrome.permissions.remove({ origins: [accessTo(origin)] }).catch(() => false);
 }
-/** Chrome gives access to a host, whatever the port. */
-const pattern = (origin: string) => { const u = new URL(origin); return `${u.protocol}//${u.hostname}/*`; };
-export const mayReach = (origin: string) => chrome.permissions.contains({ origins: [pattern(origin)] });
-export const askToReach = (origin: string) => chrome.permissions.request({ origins: [pattern(origin)] });
-export const giveUp = (origin: string) => chrome.permissions.remove({ origins: [pattern(origin)] }).catch(() => false);
 
-export type Found = { is: "ready"; session: Session } | { is: "signed-out" } | { is: "something else" };
+export type Found = { is: "ready" } | { is: "signed-out" } | { is: "something else" };
 /** What answers at an address. Throws when nothing does. */
 export async function look(origin: string): Promise<Found> {
-  setServer(origin);
-  try {
-    const s = await api.session() as Partial<Session> | null;
-    if (typeof s?.signedIn !== "boolean" || !Array.isArray(s.missing)) return { is: "something else" };
-    return s.signedIn ? { is: "ready", session: s as Session } : { is: "signed-out" };
-  } catch (e) {
-    // Cloudflare Access answers for the server when nobody is signed in.
-    if (e instanceof ApiError && e.status === 401) return { is: "signed-out" };
-    if (e instanceof ApiError && e.status >= 400) return { is: "something else" };
-    throw e;
-  }
+  const res = await fetch(`${origin}/api/session`, { credentials: "include", headers: { "x-requested-with": "XMLHttpRequest" }, signal: AbortSignal.timeout(10_000) }).catch(() => { throw new Error("Could not reach the server. Check your connection."); });
+  // Cloudflare Access answers for the server when nobody is signed in.
+  if (res.status === 401) return { is: "signed-out" };
+  const s = await res.json().catch(() => null) as Partial<Session> | null;
+  if (!res.ok || typeof s?.signedIn !== "boolean" || !Array.isArray(s.missing)) return { is: "something else" };
+  return { is: s.signedIn ? "ready" : "signed-out" };
 }

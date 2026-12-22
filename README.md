@@ -147,7 +147,7 @@ npm run build:extension
 2. Select **Load unpacked**, and choose the `extension/dist` folder.
 3. Enter the address of your OpenMimi on the page that opens, then sign in and allow the microphone.
 
-It hears browser tabs only, not the desktop apps of Zoom or Teams. It needs Chrome 120 or later. See its [privacy policy](https://openmimi.zafar.dev/privacy).
+It hears browser tabs only, not the desktop apps of Zoom or Teams. It needs Chrome 123 or later. See its [privacy policy](https://openmimi.zafar.dev/privacy).
 
 ## What leaves your account
 

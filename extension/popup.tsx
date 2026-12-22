@@ -2,7 +2,7 @@ import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Folder, folderPath, type Language, LANGUAGES } from "../shared/types";
 import { clock } from "../shared/transcript";
-import { api } from "../src/api";
+import { api, setServer } from "../src/api";
 import { message, setPref, spokenName, T, usePrefs, when } from "../src/prefs";
 import { discard, type Saved, unsaved } from "../src/recorder";
 import { Icon, IconButton, Select } from "../src/ui";
@@ -77,17 +77,21 @@ function Leftovers({ list, onChange }: { list: Saved[]; onChange: () => void }) 
 }
 
 function Popup() {
-  const [now, setNow] = useState<State | null>(null), [left, setLeft] = useState<Saved[]>([]), [tab, setTab] = useState<Tab | null>(null), [found, setFound] = useState<Found | { is: "unreachable"; problem: string } | null>(null), [folders, setFolders] = useState<Folder[]>([]), at = useRef("");
+  const [now, setNow] = useState<State | null>(null), [left, setLeft] = useState<Saved[]>([]), [tab, setTab] = useState<Tab | null>(null), [found, setFound] = useState<Found | { is: "unreachable"; problem: string } | { is: "no access" } | null>(null), [folders, setFolders] = useState<Folder[]>([]), at = useRef("");
   const ask = useCallback(async () => {
     const s = (await tell<State>({ to: "recorder", do: "state" })) ?? { at: "idle" };
     setNow(s);
-    if (at.current !== s.at) { at.current = s.at; setLeft(await unsaved()); }
+    if (at.current === s.at) return;
+    at.current = s.at;
+    const list = await unsaved(); setLeft(list);
+    if (s.at === "idle") void tell({ to: "background", do: "badge", at: list.length ? "alert" : "idle" });
   }, []);
   const changed = () => { at.current = ""; void ask(); };
   const find = useCallback(async () => {
     const server = savedServer()!;
     setFound(null);
-    if (!(await mayReach(server))) return setUp();
+    if (!(await mayReach(server))) return setFound({ is: "no access" });
+    setServer(server);
     try { const f = await look(server); if (f.is === "ready") setFolders(await api.folders()); setFound(f); } catch (e) { setFound({ is: "unreachable", problem: message(e) }); }
   }, []);
   useEffect(() => { void ask(); void thisTab().then(setTab); void find(); const t = setInterval(() => void ask(), 200); return () => clearInterval(t); }, [ask, find]);
@@ -97,13 +101,13 @@ function Popup() {
       <header><Brand /><IconButton icon="home" label={T("Open OpenMimi", "OpenMimi を開く")} onClick={() => visit()} /><IconButton icon="gear" label={T("Settings", "設定")} onClick={setUp} /></header>
       <main>
         {now?.at === "recording" && <Recording now={now} onChange={changed} />}
-        {now?.at === "uploading" && <section className="live"><p className="name" title={now.name}>{now.name}</p><p>{T("Uploading…", "アップロード中…")} {Math.round(now.fraction * 100)}%</p><progress max={1} value={now.fraction} aria-label={T("Upload", "アップロード")} /><p className="hint">{T("The record opens when it is done. You can close this window, but keep Chrome open.", "完了すると記録が開きます。このウィンドウは閉じてもかまいませんが、Chrome は開いたままにしてください。")}</p></section>}
+        {now?.at === "uploading" && <section className="live"><p className="name" title={now.name}>{now.name}</p><p>{T("Uploading…", "アップロード中…")} {Math.round(now.fraction * 100)}%</p><progress max={1} value={now.fraction} aria-label={T("Upload", "アップロード")} /><p className="hint">{T("The record opens when it is done. You can close this window, but keep Chrome open.", "完了すると記録が開きます。このウィンドウは閉じてもかまいませんが、Chrome は開いたままにしてください。")}</p><button type="button" className="button" onClick={() => void tell({ to: "background", do: "later" }).then(changed)}>{T("Upload later", "後でアップロード")}</button></section>}
         {now?.at === "failed" && <Problem>{`${T("The recording was not uploaded, but it is safe in this browser.", "録音をアップロードできませんでしたが、このブラウザに保存されています。")} ${now.problem}`}</Problem>}
         {idle && <Leftovers list={left} onChange={() => { if (now?.at === "failed") void tell({ to: "recorder", do: "dismiss" }).then(changed); else changed(); }} />}
         {idle && (!found || !tab ? <p className="wait"><span className="spin" />{T("Connecting…", "接続しています…")}</p>
           : found.is === "ready" ? <Start tab={tab} folders={folders} onStart={changed} />
           : found.is === "signed-out" ? <><p>{T("Sign in to OpenMimi in this browser first.", "先に、このブラウザで OpenMimi にサインインしてください。")}</p><button type="button" className="button primary" onClick={() => visit()}>{T("Sign in", "サインイン")}</button></>
-          : <><Problem>{found.is === "unreachable" ? found.problem : T("There is no OpenMimi at the saved address.", "保存されているアドレスに OpenMimi が見つかりません。")}</Problem><div className="pair"><button type="button" className="button" onClick={() => void find()}>{T("Try again", "再試行")}</button><button type="button" className="button" onClick={setUp}>{T("Change address", "アドレスを変更")}</button></div></>)}
+          : <><Problem>{found.is === "unreachable" ? found.problem : found.is === "no access" ? T("Chrome no longer lets the extension use the address of your OpenMimi. Connect it again.", "Chrome で OpenMimi のアドレスへのアクセスが許可されていません。もう一度接続してください。") : T("There is no OpenMimi at the saved address.", "保存されているアドレスに OpenMimi が見つかりません。")}</Problem><div className="pair"><button type="button" className="button" onClick={() => void find()}>{T("Try again", "再試行")}</button><button type="button" className="button" onClick={setUp}>{T("Change address", "アドレスを変更")}</button></div></>)}
       </main>
     </>
   );

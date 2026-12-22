@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { message, setPref, T } from "../src/prefs";
 import { Icon } from "../src/ui";
 import { Brand } from "./parts";
-import { askToReach, type Found, giveUp, look, mayReach, readAddress, savedServer, saveServer } from "./server";
+import { readAddress } from "./address";
+import { askToReach, type Found, giveUp, look, mayReach, savedServer, saveServer } from "./server";
 import "../src/styles.css";
 import "./style.css";
 
@@ -12,7 +13,7 @@ const Step = ({ n, done, title, children }: { n: number; done: boolean; title: s
 function Setup() {
   const [server, setServer] = useState(savedServer()), [typed, setTyped] = useState(server ?? ""), [found, setFound] = useState<Found | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   const [mic, setMic] = useState<PermissionState>("prompt"), [micProblem, setMicProblem] = useState("");
-  const check = useCallback(async (origin: string) => { if (await mayReach(origin)) await look(origin).then(setFound, () => undefined); }, []);
+  const check = useCallback(async (origin: string) => { if (await mayReach(origin)) await look(origin).then(setFound, () => undefined); else setFound(null); }, []);
   // People sign in on another tab and come back.
   useEffect(() => { if (!server) return; void check(server); const again = () => void check(server); addEventListener("focus", again); return () => removeEventListener("focus", again); }, [server, check]);
   useEffect(() => { let p: PermissionStatus | undefined; void navigator.permissions.query({ name: "microphone" as PermissionName }).then((s) => { p = s; setMic(s.state); s.onchange = () => setMic(s.state); }); return () => { if (p) p.onchange = null; }; }, []);
@@ -26,10 +27,10 @@ function Setup() {
     setBusy(true);
     try {
       const f = await look(origin);
-      if (f.is === "something else") { if (origin !== server) await giveUp(origin); return setProblem(T("This address opens, but it is not OpenMimi. Check the address, or update your OpenMimi.", "このアドレスは OpenMimi ではないようです。アドレスを確認するか、OpenMimi を更新してください。")); }
-      if (server && server !== origin) await giveUp(server);
+      if (f.is === "something else") { await giveUp(origin, server); return setProblem(T("This address opens, but it is not OpenMimi. Check the address, or update your OpenMimi.", "このアドレスは OpenMimi ではないようです。アドレスを確認するか、OpenMimi を更新してください。")); }
+      await giveUp(server, origin);
       saveServer(origin); setServer(origin); setTyped(origin); setFound(f);
-    } catch (x) { if (origin !== server) await giveUp(origin); setProblem(message(x)); } finally { setBusy(false); }
+    } catch (x) { await giveUp(origin, server); setProblem(message(x)); } finally { setBusy(false); }
   };
   const allow = async () => {
     setMicProblem("");

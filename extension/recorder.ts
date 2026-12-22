@@ -1,12 +1,15 @@
 import { setServer, upload } from "../src/api";
 import { message, T } from "../src/prefs";
 import { discard, handOver, record, type Recorder, unsaved } from "../src/recorder";
-import { answer, type Choice, type Reply, type State, tell } from "./messages";
+import { answer, type Badge, type Choice, type Reply, type State, tell } from "./messages";
 import { savedServer } from "./server";
 
 type Recording = { recorder: Recorder; name: string; warnings: string[]; heard: () => boolean; close: () => void };
 let now: { at: "idle" } | ({ at: "recording" } & Recording) | Extract<State, { at: "uploading" | "failed" }> = { at: "idle" };
-const badge = (at: "recording" | "paused" | "uploading" | "failed" | "idle") => tell({ to: "background", do: "badge", at });
+const badge = (at: Badge) => tell({ to: "background", do: "badge", at });
+const mark = () => { if (now.at === "recording") return badge(now.warnings.length ? "alert" : now.recorder.paused ? "paused" : "recording"); };
+/** Nothing is going on any more. */
+const rest = async (open?: string) => { now = { at: "idle" }; await tell({ to: "background", do: "done", open, unsent: (await unsaved().catch(() => [])).length }); };
 
 /** Chrome silences a tab while it is captured, so the sound is played back here. */
 function playBack(tab: MediaStream) {
@@ -22,37 +25,41 @@ async function start(stream: string, { name, language, folder, mic }: Choice): P
   const tab = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: stream } } } as unknown as MediaStreamConstraints), played = playBack(tab);
   const warnings: string[] = [];
   try {
-    const recorder = await record({ tab: true, opened: tab, mic, name, language, folder, camera: false, picture: false, screen: false, live: false }, (w) => warnings.push(w), () => undefined);
+    const recorder = await record({ tab: true, opened: tab, mic, name, language, folder, camera: false, picture: false, screen: false, live: false }, (w) => { warnings.push(w); void mark(); }, () => undefined);
     now = { at: "recording", recorder, name, warnings, ...played };
-    // Closing the tab ends the meeting.
-    tab.getAudioTracks()[0]!.addEventListener("ended", () => void finish());
+    // Closing the tab ends the meeting. It may have closed while the microphone was opening.
+    const sound = tab.getAudioTracks()[0]!;
+    sound.addEventListener("ended", () => void finish());
+    await mark();
+    if (sound.readyState === "ended") void finish();
   } catch (e) { tab.getTracks().forEach((t) => t.stop()); played.close(); throw e; }
-  await badge("recording");
   return {};
 }
 
+const fail = (e: unknown) => { now = { at: "failed", problem: message(e) }; void badge("alert"); };
 async function finish() {
   if (now.at !== "recording") return;
   const { recorder, name, close } = now;
   now = { at: "uploading", name, fraction: 0 };
-  await recorder.stop(); close();
+  try { await recorder.stop(); close(); } catch (e) { return fail(e); }
   await send(recorder.saved.id);
 }
 
 /** Uploads a stored recording. It stays stored until the server has all of it. */
 async function send(id: string) {
   now = { at: "uploading", name: now.at === "uploading" ? now.name : "", fraction: 0 };
-  const saved = (await unsaved()).find((r) => r.id === id), server = savedServer();
-  if (!saved || !server) { now = { at: "idle" }; return void tell({ to: "background", do: "done" }); }
-  const name = saved.name ?? "OpenMimi";
-  now = { at: "uploading", name, fraction: 0 }; setServer(server); await badge("uploading");
-  let made = "", problem = "";
-  await handOver(saved, async (file) => {
-    try { made = await upload(file, file.name, saved.language ?? "ja+en", saved.folder ?? null, (fraction) => { now = { at: "uploading", name, fraction }; }); return true; }
-    catch (e) { problem = message(e); return false; }
-  }).catch((e: unknown) => { problem ||= message(e); });
-  if (made) { now = { at: "idle" }; void tell({ to: "background", do: "done", open: `${server}/m/${made}` }); }
-  else { now = { at: "failed", problem }; void badge("failed"); }
+  try {
+    const saved = (await unsaved()).find((r) => r.id === id), server = savedServer();
+    if (!saved || !server) return void rest();
+    const name = saved.name ?? "";
+    let made = "", problem: unknown;
+    now = { at: "uploading", name, fraction: 0 }; setServer(server); await badge("uploading");
+    await handOver(saved, async (file) => {
+      try { made = await upload(file, file.name, saved.language ?? "ja+en", saved.folder ?? null, (fraction) => { now = { at: "uploading", name, fraction }; }); return true; }
+      catch (e) { problem = e; return false; }
+    });
+    if (made) void rest(`${server}/m/${made}`); else if (problem) fail(problem); else void rest();
+  } catch (e) { fail(e); }
 }
 
 function state(): State {
@@ -64,13 +71,14 @@ function state(): State {
 answer("recorder", async (m) => {
   switch (m.do) {
     case "state": return state();
+    case "unsent": return (await unsaved()).length;
     case "start": return start(m.stream, m.choice).catch((e: unknown) => ({ problem: message(e) }));
     case "send": if (now.at === "idle" || now.at === "failed") void send(m.id); return {};
     case "finish": void finish(); return {};
-    case "pause": case "resume": if (now.at === "recording") { now.recorder[m.do](); await badge(m.do === "pause" ? "paused" : "recording"); } return {};
+    case "pause": case "resume": if (now.at === "recording") { now.recorder[m.do](); await mark(); } return {};
     case "discard":
-      if (now.at === "recording") { const { recorder, close } = now; await recorder.stop(); close(); await discard(recorder.saved.id); now = { at: "idle" }; void tell({ to: "background", do: "done" }); }
+      if (now.at === "recording") { const { recorder, close } = now; await recorder.stop(); close(); await discard(recorder.saved.id); void rest(); }
       return {};
-    case "dismiss": if (now.at === "failed") { now = { at: "idle" }; void tell({ to: "background", do: "done" }); } return {};
+    case "dismiss": if (now.at === "failed") void rest(); return {};
   }
 });
