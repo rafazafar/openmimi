@@ -114,10 +114,13 @@ npx wrangler secret put ACCESS_AUD
 npx wrangler secret put ACCESS_TEAM_DOMAIN
 ```
 
-Two more settings are optional:
+These settings are optional:
 
 - **`ADMIN_EMAIL`**: the address of the first admin. Admins change the workspace settings, see everyone's usage and make others admins under **Workspace settings > Members**. Without it, everyone who signs in can change the workspace settings.
-- **Public links**: an admin turns them on under **Workspace settings > Security**. The owner of a record can then make a link that opens it without signing in. They choose whether it shows the transcript, the minutes and the recording, when it expires, and whether it asks for a password. In **Zero Trust**, also add an Access application for the path `/p` of your address, with a **Bypass** policy for everyone. Nothing else opens without signing in.
+- **Recordings over 99 MB**: Cloudflare does not let a Workflow send more than 100 MB at once, so ElevenLabs fetches larger recordings from your address instead. In **Zero Trust**, add an Access application for the path `/p` of your address, with a **Bypass** policy for everyone. Each recording gets a random address there that works only while it is being transcribed. Without this, larger recordings cannot be transcribed.
+- **Public links**: an admin turns them on under **Workspace settings > Security**. The owner of a record can then make a link that opens it without signing in. They choose whether it shows the transcript, the minutes and the recording, when it expires, and whether it asks for a password. They need the same **Bypass** policy for `/p`.
+
+Nothing outside `/p` opens without signing in.
 
 OpenMimi then ignores `APP_PASSWORD` and checks the signature of every Access sign-in, so it stays locked even if the Access rule is removed.
 
@@ -138,7 +141,7 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 
 | What | Goes to | When |
 | --- | --- | --- |
-| Audio, and the words in My Vocabulary | ElevenLabs | For every transcription, if you set `ELEVENLABS_API_KEY` |
+| Audio, and the words in My Vocabulary | ElevenLabs | For every transcription, if you set `ELEVENLABS_API_KEY`. It fetches recordings over 99 MB from your address |
 | Live sound from the browser | ElevenLabs | While you record with real-time transcription on |
 | A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
 | Names of records, projects and folders, comments, and the address of the person notified | Resend | If you set up emails |

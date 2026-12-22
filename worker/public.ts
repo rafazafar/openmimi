@@ -64,7 +64,7 @@ const DAY = 86_400, COOKIE = "openmimi-link";
 const unlocked = async (c: Context<Public>, m: Open) => !m.password || Number(await getSignedCookie(c, `${c.req.param("token")}/${m.password}`, COOKIE)) > Date.now();
 const gone = () => bad("This link is not available.", 404);
 
-/** Everything under /p opens without signing in, so nothing here may show more than what the owner of one record chose to share. */
+/** Everything under /p opens without signing in, so nothing here may show more than what the owner of one record chose to share. The one exception is a recording that is being transcribed. */
 export const publicPages = new Hono<Public>();
 publicPages.use(async (c, next) => {
   await next();
@@ -80,6 +80,14 @@ publicPages.get("/:token", async (c) => {
     "content-type": "text/html; charset=utf-8",
     "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://www.tiktok.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   } });
+});
+/** Where ElevenLabs fetches a recording that is too large to send. The run's id is random, never shown to anyone, and opens nothing once the run has ended, even if it crashed. */
+publicPages.get("/recording/:id/:run", async (c) => {
+  const { id, run } = c.req.param();
+  if (!(await c.env.DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND run_id = ? AND status = 'transcribing'").bind(id, run).first())) throw gone();
+  const state = await c.env.PROCESS.get(run).then((i) => i.status()).catch(() => null);
+  if (state?.status !== "running") throw gone();
+  return sendRecording(c.env, audioKey(id), c.req.raw.headers);
 });
 publicPages.get("/:token/data", async (c) => {
   const { DB } = c.env, m = await open(DB, c.req.param("token"));
