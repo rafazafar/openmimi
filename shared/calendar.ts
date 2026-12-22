@@ -1,4 +1,4 @@
-export const CALENDARS = { google: "Google Calendar" } as const;
+export const CALENDARS = { google: "Google Calendar", microsoft: "Outlook Calendar" } as const;
 export type CalendarProvider = keyof typeof CALENDARS;
 export const isCalendar = (v: unknown): v is CalendarProvider => typeof v === "string" && Object.hasOwn(CALENDARS, v);
 

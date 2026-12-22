@@ -31,6 +31,11 @@ type GoogleEvent = {
   id: string; status?: string; summary?: string; start?: { dateTime?: string }; end?: { dateTime?: string }; htmlLink?: string; hangoutLink?: string; location?: string; description?: string;
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] }; attendees?: { self?: boolean; responseStatus?: string }[];
 };
+type GraphEvent = {
+  id: string; subject?: string; start: { dateTime: string }; end: { dateTime: string }; isAllDay?: boolean; isCancelled?: boolean; responseStatus?: { response?: string }; webLink?: string;
+  location?: { displayName?: string }; onlineMeeting?: { joinUrl?: string } | null; onlineMeetingUrl?: string | null;
+};
+const tenant = (env: Env) => `https://login.microsoftonline.com/${encodeURIComponent(env.MICROSOFT_TENANT || "common")}/oauth2/v2.0`;
 const PROVIDERS: Record<CalendarProvider, Provider> = {
   google: {
     app: (env) => (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET } : null),
@@ -47,6 +52,21 @@ const PROVIDERS: Record<CalendarProvider, Provider> = {
         : [event("google", e.id, e.summary, e.start.dateTime, e.end.dateTime, safeLink(e.conferenceData?.entryPoints?.find((p) => p.entryPointType === "video")?.uri) ?? safeLink(e.hangoutLink) ?? findCall([e.location, e.description]), e.htmlLink)]));
     },
     revoke: (refreshToken) => ask("https://oauth2.googleapis.com/revoke", { method: "POST", body: new URLSearchParams({ token: refreshToken }) }),
+  },
+  microsoft: {
+    app: (env) => (env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET ? { id: env.MICROSOFT_CLIENT_ID, secret: env.MICROSOFT_CLIENT_SECRET } : null),
+    authorize: (env) => `${tenant(env)}/authorize`,
+    token: (env) => `${tenant(env)}/token`,
+    scope: "openid email profile offline_access Calendars.ReadBasic",
+    needs: "Calendars.ReadBasic",
+    extra: { prompt: "select_account" },
+    events: async (accessToken, from, to) => {
+      const query = new URLSearchParams({ startDateTime: new Date(from).toISOString(), endDateTime: new Date(to).toISOString(), $top: "500", $orderby: "start/dateTime", $select: "id,subject,start,end,isAllDay,isCancelled,responseStatus,webLink,location,onlineMeeting,onlineMeetingUrl" });
+      const { value = [] } = await get<{ value?: GraphEvent[] }>(`https://graph.microsoft.com/v1.0/me/calendarView?${query}`, accessToken, { prefer: 'outlook.timezone="UTC"' });
+      // Graph leaves the zone off the times it gives in UTC.
+      return value.flatMap((e) => (e.isAllDay || e.isCancelled || e.responseStatus?.response === "declined" ? []
+        : [event("microsoft", e.id, e.subject, `${e.start.dateTime}Z`, `${e.end.dateTime}Z`, safeLink(e.onlineMeeting?.joinUrl) ?? safeLink(e.onlineMeetingUrl) ?? findCall([e.location?.displayName]), e.webLink)]));
+    },
   },
 };
 /** The calendars this server can connect. */

@@ -7,7 +7,7 @@ import { access, ask, idOf, person, serveKeys, type Someone } from "./people";
 /** A stand-in for the provider. Each test says what it answers. */
 type Form = Record<string, string>;
 const asked: { url: string; form: Form }[] = [];
-let grant: (form: Form) => Response, listed: () => Response;
+let grant: (form: Form) => Response, listed: () => Response, outlook: { grant: () => Response; listed: () => Response; prefer?: string | null };
 const SCOPE = "https://www.googleapis.com/auth/userinfo.email openid https://www.googleapis.com/auth/calendar.events.owned.readonly";
 const idToken = (claims: object) => `h.${btoa(JSON.stringify(claims)).replaceAll("=", "")}.s`;
 const granted = (more: object = {}) => Response.json({ access_token: "access-1", refresh_token: "refresh-1", scope: SCOPE, id_token: idToken({ email: "ann@work.test" }), ...more });
@@ -19,13 +19,18 @@ beforeAll(() => {
     if (url === "https://oauth2.googleapis.com/token") { asked.push({ url, form }); return grant(form); }
     if (url === "https://oauth2.googleapis.com/revoke") { asked.push({ url, form }); return new Response(); }
     if (url.startsWith("https://www.googleapis.com/calendar/v3/calendars/primary/events?")) { asked.push({ url, form: { authorization: new Headers(init?.headers).get("authorization")! } }); return listed(); }
+    if (/^https:\/\/login\.microsoftonline\.com\/[^/]+\/oauth2\/v2\.0\/token$/.test(url)) { asked.push({ url, form }); return outlook.grant(); }
+    if (url.startsWith("https://graph.microsoft.com/v1.0/me/calendarView?")) { outlook.prefer = new Headers(init?.headers).get("prefer"); return outlook.listed(); }
     return others(url, init);
   });
 });
 afterAll(() => vi.unstubAllGlobals());
-beforeEach(() => { asked.length = 0; grant = () => granted(); listed = () => Response.json({ items: [] }); });
+beforeEach(() => {
+  asked.length = 0; grant = () => granted(); listed = () => Response.json({ items: [] });
+  outlook = { grant: () => granted({ scope: "openid https://graph.microsoft.com/calendars.readbasic", id_token: idToken({ preferred_username: "ann@outlook.test" }) }), listed: () => Response.json({ value: [] }) };
+});
 
-const server = { ...access, GOOGLE_CLIENT_ID: "gid", GOOGLE_CLIENT_SECRET: "gsecret" };
+const server = { ...access, GOOGLE_CLIENT_ID: "gid", GOOGLE_CLIENT_SECRET: "gsecret", MICROSOFT_CLIENT_ID: "mid", MICROSOFT_CLIENT_SECRET: "msecret" };
 const someone = (name: string, e: Env = server) => person(`${name}@example.com`, e);
 /** Starts connecting, as the button does. */
 async function begin(who: Someone, provider = "google") {
@@ -170,9 +175,9 @@ test("a shared password connects no calendar", async () => {
 });
 test("only calendars the server has an app for are offered", async () => {
   const offered = async (who: Someone) => ((await (await who("/session")).json()) as Session).calendars;
-  expect(await offered(someone("offer"))).toEqual(["google"]);
+  expect(await offered(someone("offer"))).toEqual(["google", "microsoft"]);
   const without = someone("offer", { ...server, GOOGLE_CLIENT_SECRET: undefined } as unknown as Env);
-  expect(await offered(without)).toEqual([]);
+  expect(await offered(without)).toEqual(["microsoft"]);
   expect((await without("/calendar/google/connect", "POST")).status).toBe(503);
   expect((await someone("offer")("/calendar/yahoo/connect", "POST")).status).toBe(404);
   await connect(someone("offer"));
@@ -190,6 +195,44 @@ test("disconnecting forgets the calendar and takes back the grant", async () => 
   await vi.waitFor(() => expect(asked).toEqual([{ url: "https://oauth2.googleapis.com/revoke", form: { token: "refresh-1" } }]));
   expect(await env.DB.prepare("SELECT count(*) AS n FROM calendars WHERE user_id = ?").bind(await idOf(who)).first("n")).toBe(0);
   expect((await view(who)).accounts).toEqual([]);
+});
+
+const graphTime = (hour: number) => ({ dateTime: `${new Date(T0 + hour * HOUR).toISOString().slice(0, -1)}0000`, timeZone: "UTC" });
+const appointment = (id: string, hour: number, more: object = {}) => ({ id, subject: id, start: graphTime(hour), end: graphTime(hour + 1), ...more });
+test("Outlook signs in at the server's tenant and keeps the grant without a revoke address", async () => {
+  const who = someone("tenant", { ...server, MICROSOFT_TENANT: "contoso-id" } as Env), { url } = await begin(who, "microsoft"), q = Object.fromEntries(url.searchParams);
+  expect(url.origin + url.pathname).toBe("https://login.microsoftonline.com/contoso-id/oauth2/v2.0/authorize");
+  expect(q).toMatchObject({ client_id: "mid", redirect_uri: "https://mimi.test/api/calendar/microsoft/callback", prompt: "select_account", code_challenge_method: "S256" });
+  expect(q.scope!.split(" ")).toEqual(["openid", "email", "profile", "offline_access", "Calendars.ReadBasic"]);
+  expect((await begin(someone("tenant"), "microsoft")).url.pathname).toBe("/common/oauth2/v2.0/authorize");
+  await connect(who, "microsoft");
+  expect(asked.at(-1)!.url).toBe("https://login.microsoftonline.com/contoso-id/oauth2/v2.0/token");
+  expect((await view(who)).accounts).toEqual([{ provider: "microsoft", email: "ann@outlook.test", state: "ok" }]);
+  expect((await who("/calendar/microsoft", "DELETE")).status).toBe(204);
+  expect((await view(who)).accounts).toEqual([]);
+});
+test("Outlook events read the same as Google's", async () => {
+  const who = someone("outlook");
+  await connect(who, "microsoft"); await connect(who);
+  listed = () => Response.json({ items: [meeting("google-one", 2)] });
+  outlook.listed = () => Response.json({ value: [
+    appointment("teams", 1, { onlineMeeting: { joinUrl: "https://teams.microsoft.com/l/meetup-join/1" }, webLink: "https://outlook.office365.com/owa/?itemid=1" }),
+    appointment("room", 3, { onlineMeeting: null, location: { displayName: "Room 1, https://zoom.us/j/5" } }),
+    appointment("allday", 4, { isAllDay: true }), appointment("cancelled", 4, { isCancelled: true }), appointment("declined", 4, { responseStatus: { response: "declined" } }),
+  ] });
+  const { events } = await view(who);
+  expect(events.map((e) => [e.id, e.start, e.service])).toEqual([["microsoft:teams", T0 + HOUR, "Microsoft Teams"], ["google:google-one", T0 + 2 * HOUR, null], ["microsoft:room", T0 + 3 * HOUR, "Zoom"]]);
+  expect(events[0]).toMatchObject({ title: "teams", end: T0 + 2 * HOUR, page: "https://outlook.office365.com/owa/?itemid=1" });
+  expect(outlook.prefer).toBe('outlook.timezone="UTC"');
+});
+test("one calendar failing does not hide the other", async () => {
+  const who = someone("both");
+  await connect(who); await connect(who, "microsoft");
+  outlook.listed = () => Response.json({ value: [appointment("still-here", 1)] });
+  grant = () => Response.json({ error: "invalid_grant" }, { status: 400 });
+  const { accounts, events } = await view(who);
+  expect(accounts.map((a) => [a.provider, a.state])).toEqual([["google", "expired"], ["microsoft", "ok"]]);
+  expect(events.map((e) => e.id)).toEqual(["microsoft:still-here"]);
 });
 
 const create = async (who: Someone, event: unknown) => {
