@@ -133,16 +133,7 @@ npm test
 
 ## How it works
 
-```mermaid
-flowchart LR
-  A[Recording] --> B[(R2)]
-  B --> C[ElevenLabs<br>Scribe v3]
-  C --> D[(D1<br>transcript)]
-  D --> E[AI server]
-  E --> F[Minutes]
-```
-
-An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs, saves the transcript, and asks the AI server for the minutes. If the minutes fail, the transcript is still kept. Once a day, a scheduled job runs the auto-deletion rules, if there are any.
+An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs Scribe v3, saves the transcript, and asks the AI server for the minutes. If the minutes fail, the transcript is still kept. Once a day, a scheduled job runs the auto-deletion rules, if there are any.
 
 | Folder | Contents |
 | --- | --- |
