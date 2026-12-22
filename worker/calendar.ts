@@ -76,7 +76,8 @@ type Tokens = { access_token: string; refresh_token?: string; scope?: string; id
 async function requestTokens(env: Env, p: Provider, client: Client, grant: Record<string, string>): Promise<Tokens> {
   const res = await ask(p.token(env), { method: "POST", body: new URLSearchParams({ client_id: client.id, client_secret: client.secret, ...grant }) });
   const got = (await res.json().catch(() => null)) as (Partial<Tokens> & { error?: string }) | null;
-  if (got?.error === "invalid_grant") throw new Expired();
+  // Microsoft asks for the second when an organization's sign-in rules have changed.
+  if (got?.error === "invalid_grant" || got?.error === "interaction_required") throw new Expired();
   if (!res.ok || !got?.access_token) throw new Error(`The token request returned ${res.status}`);
   return got as Tokens;
 }

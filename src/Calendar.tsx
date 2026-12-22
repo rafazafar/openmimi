@@ -74,13 +74,13 @@ function EventRow({ event: e, now, tag, full }: { event: CalendarEvent; now: num
         {!over && e.join && <a className={`button ${tag && !e.record ? "primary" : ""}`} href={e.join} target="_blank" rel="noopener noreferrer">{T("Join", "参加")}</a>}
         {e.record ? <Link className="button" to={`/m/${e.record}`}>{T("Open record", "記録を開く")}</Link>
           : !over && <button type="button" className="button" disabled={busy} title={busy ? finishFirst() : undefined} onClick={() => show(<RecordDialog event={{ id: e.id, title }} sound={canShareSound && e.join ? "both" : "mic"} />)}><Icon n="mic" />{T("Record", "録音")}</button>}
-        {full && <span className="auto off" title={later()}>{T("Auto-join", "自動参加")}<Toggle on={false} label={T("Auto-join", "自動参加")} /></span>}
+        {full && !over && <span className="auto off" title={later()}>{T("Auto-join", "自動参加")}<Toggle on={false} label={T("Auto-join", "自動参加")} /></span>}
       </div>
     </li>
   );
 }
-/** Sorted by start, so the first that has not ended is happening now or comes next. */
-const currentOf = (events: CalendarEvent[], now: number) => events.find((e) => e.end > now)?.id;
+/** What began last of everything happening now, so that a block over the whole day does not hide the meeting in it. Otherwise what comes next. */
+const currentOf = (events: CalendarEvent[], now: number) => (events.findLast((e) => e.start <= now && e.end > now) ?? events.find((e) => e.start > now))?.id;
 function EventList({ events, now, current, full }: { events: CalendarEvent[]; now: number; current?: string; full?: boolean }) {
   return <ul className="event-list">{events.map((e) => <EventRow key={e.id} event={e} now={now} tag={e.id === current} full={full} />)}</ul>;
 }
@@ -127,7 +127,7 @@ export function EventsPage() {
       {!view.events.length && view.accounts.some((a) => a.state === "ok") && <Empty art="calendar" title={T("Nothing coming up", "今後の予定はありません")}>{T(`Events in the next ${CALENDAR_DAYS} days appear here. All-day events are left out.`, `今後${CALENDAR_DAYS}日間の予定がここに表示されます。終日の予定は表示されません。`)}</Empty>}
     </>;
   };
-  return <div className="card agenda"><h1>{title}</h1>{body()}</div>;
+  return <div className="card agenda"><header><h1>{title}</h1>{view && view.accounts.length > 0 && <Link className="button" to="/integrations">{T("Manage calendars", "カレンダーを管理")}</Link>}</header>{body()}</div>;
 }
 
 /** Today's events on the homepage. */
@@ -165,7 +165,7 @@ export function IntegrationsPage() {
   };
   return (
     <div className="card agenda apps">
-      <h1>{title}</h1>
+      <header><h1>{title}</h1></header>
       {problem && <Troubles view={null} problem={problem} retry={retry} />}
       {(Object.keys(CALENDARS) as CalendarProvider[]).map(calendarRow)}
       {["Slack", "Notion", "Google Drive", "Zapier"].map((name) => <Row key={name} name={name} off><Off className="button" label={T("Connect", "接続")}>{T("Connect", "接続")}</Off></Row>)}

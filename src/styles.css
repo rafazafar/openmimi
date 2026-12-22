@@ -224,7 +224,7 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .today .notice { margin: 0; }
 
 /* calendar */
-.agenda { overflow-y: auto; padding: 20px; } .agenda > :not(.empty) { max-width: 800px; } .agenda h1 { margin-bottom: 16px; font-size: 24px; line-height: 28px; }
+.agenda { overflow-y: auto; padding: 20px; } .agenda > :not(.empty) { max-width: 800px; } .agenda > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 12px; } .agenda h1 { font-size: 24px; line-height: 28px; }
 .agenda section > h2 { margin: 20px 0 4px; font-size: 14px; line-height: 22px; color: var(--muted); }
 .connects { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
 .event { border-bottom: 1px solid var(--line); border-radius: 6px; } .event.current { background: var(--blue-pale); }

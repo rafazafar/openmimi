@@ -136,6 +136,8 @@ test("a grant that was withdrawn reads as expired, and other trouble as unreacha
   const state = async () => (await view(who)).accounts[0]!.state;
   grant = () => Response.json({ error: "invalid_grant" }, { status: 400 });
   expect(await state()).toBe("expired");
+  grant = () => Response.json({ error: "interaction_required" }, { status: 400 });
+  expect(await state()).toBe("expired");
   grant = () => new Response("busy", { status: 503 });
   expect(await state()).toBe("unreachable");
   grant = () => granted();
