@@ -44,7 +44,7 @@ export const noProject = () => T("Not in a project", "プロジェクトなし")
 const becomesFolder = () => T("The project becomes a folder there. Its brief and terms are deleted.", "移動先ではフォルダになります。プロジェクトの概要と用語は削除されます。");
 function MoveDialog({ title, from, moving, onMove }: { title: string; from: string | null | undefined; moving?: string; onMove: (to: string | null) => void }) {
   const { show, folders } = useApp(), all = folders ?? [], [to, setTo] = useState<string | null | undefined>(from), project = all.some((f) => f.id === moving && f.root), height = moving ? folderHeight(all, moving) : 0;
-  const blocked = (id: string) => moving !== undefined && (folderPath(all, id).some((f) => f.id === moving) || folderPath(all, id).length + height > MAX_FOLDER_DEPTH);
+  const blocked = (id: string) => moving !== undefined && folderPath(all, id).length + height > MAX_FOLDER_DEPTH;
   const open = (id: string | null) => openness(all, id), exposes = to !== undefined && from !== undefined && open(to) > open(from);
   const row = (id: string | null, name: string, depth: number) => (
     <label key={id ?? ""} style={{ paddingLeft: 12 + depth * 20 }}><input type="radio" name="to" checked={to === id} disabled={id !== null && (blocked(id) || all.find((f) => f.id === id)!.level < 2)} onChange={() => setTo(id)} /><Icon n={id === null ? "list" : open(id) === 0 ? "lock" : all.find((f) => f.id === id)!.root ? "project" : "folder"} /><span>{name}</span>{id === from && <small>{T("Current location", "現在の場所")}</small>}</label>
@@ -52,7 +52,7 @@ function MoveDialog({ title, from, moving, onMove }: { title: string; from: stri
   return (
     <Dialog title={title} onClose={() => show(null)} onSubmit={() => { if (to === undefined) return; show(null); onMove(to); }}
       actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={to === undefined || to === from}>{T("Move", "移動")}</button></>}>
-      <fieldset className="pick"><legend className="sr">{T("Move to", "移動先")}</legend>{moving === undefined && row(null, noProject(), 0)}{inOrder(all).filter(({ f }) => f.id !== moving).map(({ f, depth }) => row(f.id, f.name, depth))}</fieldset>
+      <fieldset className="pick"><legend className="sr">{T("Move to", "移動先")}</legend>{moving === undefined && row(null, noProject(), 0)}{inOrder(all).filter(({ f }) => !folderPath(all, f.id).some((x) => x.id === moving)).map(({ f, depth }) => row(f.id, f.name, depth))}</fieldset>
       {project && <p className="hint">{becomesFolder()}</p>}
       {exposes && <p className="hint">{T("More people will be able to open it there.", "移動先では、より多くのユーザーがアクセスできるようになります。")}</p>}
       {!all.length && <p className="hint">{T("There are no projects yet.", "プロジェクトはまだありません。")}</p>}
