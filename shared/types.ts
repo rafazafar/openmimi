@@ -1,3 +1,4 @@
+import type { CalendarProvider } from "./calendar";
 import type { Insight } from "./insights";
 import type { Written } from "./languages";
 import type { Summary } from "./minutes";
@@ -69,7 +70,7 @@ export type SharedRecord = { locked: true } | { locked: false; name: string; /**
 export const ENGINES = { elevenlabs: "ElevenLabs Scribe v3", cloudflare: "Deepgram Nova-3" } as const;
 export type SpeechEngine = keyof typeof ENGINES;
 /** `accounts` is false with a shared password, where nobody can be told apart. */
-export type Session = { signedIn: boolean; missing: string[]; summaries: boolean; /** What the AI features run on. null until someone signs in. */ model: string | null; /** Who transcribes. Only ElevenLabs reads video pages, My Vocabulary and live sound. */ speech: SpeechEngine; /** The server can send emails. */ mail: boolean; access: boolean; accounts: boolean; /** May change the workspace settings. */ admin: boolean; /** ADMIN_EMAIL is set. Without it every account counts as an admin. */ firstAdmin: boolean; me: (Person & { settings: UserSettings }) | null; workspace: WorkspaceSettings | null };
+export type Session = { signedIn: boolean; missing: string[]; summaries: boolean; /** What the AI features run on. null until someone signs in. */ model: string | null; /** Who transcribes. Only ElevenLabs reads video pages, My Vocabulary and live sound. */ speech: SpeechEngine; /** The server can send emails. */ mail: boolean; /** The calendars the server has an app for. Empty without personal accounts. */ calendars: CalendarProvider[]; access: boolean; accounts: boolean; /** May change the workspace settings. */ admin: boolean; /** ADMIN_EMAIL is set. Without it every account counts as an admin. */ firstAdmin: boolean; me: (Person & { settings: UserSettings }) | null; workspace: WorkspaceSettings | null };
 /** Who can open one folder or record. `inherited` people get in through a folder above it. */
 export type Sharing = { everyone: Level; /** The most `everyone` can have here, because of the folders above. */ ceiling: Level; ownerId: string | null; people: { id: string; level: Level; inherited: boolean }[] };
 

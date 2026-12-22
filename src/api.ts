@@ -1,5 +1,6 @@
 import type { Analytics, Period } from "../shared/analytics";
 import type { AskEvent, Chat, ChatItem } from "../shared/ask";
+import type { CalendarProvider, CalendarView } from "../shared/calendar";
 import type { Copied, Event, Group } from "../shared/events";
 import type { Summary } from "../shared/minutes";
 import type { BookmarkKind, Color } from "../shared/notes";
@@ -34,8 +35,8 @@ async function call(path: string, method = "GET", body?: unknown, signal?: Abort
   throw new ApiError(reply?.error ?? `The server replied with an error (${res.status}).`, res.status);
 }
 /** Reading is safe to repeat, so a stalled connection gets a second try before anyone sees an error. */
-async function read<T>(path: string): Promise<T> {
-  const once = async () => { const res = await call(path); return (await res.json().catch(() => { throw unreachable(); })) as T; };
+async function read<T>(path: string, wait?: number): Promise<T> {
+  const once = async () => { const res = await call(path, "GET", undefined, wait ? AbortSignal.timeout(wait) : undefined); return (await res.json().catch(() => { throw unreachable(); })) as T; };
   return once().catch((e) => { if (e instanceof ApiError && e.status === 0) return once(); throw e; });
 }
 
@@ -49,6 +50,11 @@ export const api = {
   login: (password: string) => call("/login", "POST", { password }),
   logout: () => call("/logout", "POST"),
   usage: () => read<Usage>("/usage"),
+  /** The server waits for each provider, so this may take longer than other reads. */
+  calendar: (from: number, to: number) => read<CalendarView>(`/calendar?from=${from}&to=${to}`, 25_000),
+  /** Where to go to allow access to a calendar. */
+  connectCalendar: async (provider: CalendarProvider) => ((await (await call(`/calendar/${provider}/connect`, "POST")).json()) as { url: string }).url,
+  disconnectCalendar: (provider: CalendarProvider) => call(`/calendar/${provider}`, "DELETE"),
   /** Where to send sound for a live transcript. Works once. */
   live: async (language: Language) => ((await (await call("/live", "POST", { language })).json()) as { url: string }).url,
   /** Makes a record from a link. */
@@ -166,8 +172,8 @@ async function persist<T>(job: () => Promise<T>): Promise<T> {
 }
 
 /** Uploads in 8 MB parts, three at a time, so a dropped connection costs one part and not the whole file. */
-export async function upload(file: Blob, filename: string, language: Language, folderId: string | null, onProgress: (fraction: number) => void, onMade?: (id: string) => void): Promise<string> {
-  const { id } = (await (await call("/meetings", "POST", { filename, contentType: file.type, size: file.size, language, folderId })).json()) as { id: string };
+export async function upload(file: Blob, filename: string, language: Language, folderId: string | null, onProgress: (fraction: number) => void, onMade?: (id: string) => void, event?: { id: string; title: string }): Promise<string> {
+  const { id } = (await (await call("/meetings", "POST", { filename, contentType: file.type, size: file.size, language, folderId, event })).json()) as { id: string };
   onMade?.(id);
   try {
     const count = Math.ceil(file.size / PART_SIZE), parts: UploadedPart[] = [];

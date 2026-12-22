@@ -25,7 +25,8 @@ function Where({ place, onChange }: { place: Place; onChange: (p: Place) => void
 }
 
 type Sound = "mic" | "both" | "tab";
-export function RecordDialog({ folder = null, sound = "mic" }: { folder?: string | null; sound?: Sound }) {
+/** `event` is the calendar event being recorded, whose title the record takes. */
+export function RecordDialog({ folder = null, sound = "mic", event }: { folder?: string | null; sound?: Sound; event?: Place["event"] }) {
   const { show, start, session } = useApp(), { spoken } = usePrefs(), [picture, setPicture] = useState(session.workspace?.recordVideo ?? false);
   const [place, setPlace] = useState<Place>({ language: spoken, folder }), [from, setFrom] = useState<Sound>(sound), [starting, setStarting] = useState(false), [problem, setProblem] = useState("");
   const ways: [Sound, string, string][] = [
@@ -34,8 +35,9 @@ export function RecordDialog({ folder = null, sound = "mic" }: { folder?: string
   ];
   return (
     <Dialog title={sound === "mic" ? T("Instant record", "すぐに録音") : T("Record online meeting", "オンライン会議を録音")} onClose={() => { if (!starting) show(null); }}
-      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic: from !== "tab", tab: from !== "mic", picture: picture && from !== "mic", camera: false, screen: false, live: session.speech === "elevenlabs" && (session.me?.settings.live ?? false), ...place }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
+      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic: from !== "tab", tab: from !== "mic", picture: picture && from !== "mic", camera: false, screen: false, live: session.speech === "elevenlabs" && (session.me?.settings.live ?? false), ...place, event }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
       actions={<><button type="button" className="button" disabled={starting} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={starting}>{T("Start recording", "録音を開始")}</button></>}>
+      {event && <p className="for-event"><Icon n="calendar" />{event.title}</p>}
       <fieldset className="ways" disabled={starting}>
         <legend>{T("Audio source", "録音する音声")}</legend>
         {ways.map(([k, title, hint]) => <label key={k}><input type="radio" name="sound" checked={from === k} onChange={() => setFrom(k)} /><span>{title}<small>{hint}</small></span></label>)}

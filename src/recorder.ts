@@ -5,7 +5,7 @@ export { canCombine };
 import { T } from "./prefs";
 
 /** Records to IndexedDB as it goes, so a crash or closed tab loses at most a few seconds. */
-export type Saved = { id: string; startedAt: number; type: string; language?: Language; folder?: string | null; /** What to call the file. Missing: the time it was made. */ name?: string };
+export type Saved = { id: string; startedAt: number; type: string; language?: Language; folder?: string | null; /** The calendar event it is of. */ event?: { id: string; title: string }; /** What to call the file. Missing: the time it was made. */ name?: string };
 
 const lockName = (id: string) => `openmimi-recording-${id}`;
 let opened: Promise<IDBDatabase> | undefined;
@@ -32,7 +32,8 @@ export async function unsaved(): Promise<Saved[]> {
 async function load(r: Saved): Promise<File> {
   const chunks = await tx<{ data: Blob }[]>("readonly", (t) => t.objectStore("chunks").index("id").getAll(r.id));
   const at = new Date(r.startedAt), p = (n: number) => String(n).padStart(2, "0");
-  const name = `${r.name || `Recording ${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}.${p(at.getMinutes())}`}.${r.type.includes("mp4") ? (r.type.startsWith("video/") ? "mp4" : "m4a") : "webm"}`;
+  // The server takes 300 characters, and an event's title can be longer.
+  const name = `${r.name?.slice(0, 200) || `Recording ${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}.${p(at.getMinutes())}`}.${r.type.includes("mp4") ? (r.type.startsWith("video/") ? "mp4" : "m4a") : "webm"}`;
   return new File(chunks.map((c) => c.data), name, { type: r.type.split(";")[0] });
 }
 /** Uploads a stored recording, then deletes it here. Does nothing if another tab is already uploading it. */
@@ -60,7 +61,7 @@ export type Recorder = {
 };
 export const canShareSound = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && !/Android|iPhone|iPad/.test(navigator.userAgent);
 
-export type Source = { mic: boolean; /** Which microphone and camera. Missing: the usual one. */ micId?: string; cameraId?: string; tab: boolean; /** A tab that is captured already, so nobody is asked to pick one. */ opened?: MediaStream; name?: string; /** Films the camera: alone, or in a corner of what is shared. */ camera: boolean; /** Waits a moment once everything is allowed, such as for a countdown. */ ready?: () => Promise<void>; /** Records the picture of what is shared too. */ picture: boolean; /** The recording is about the screen, so it ends when sharing does. */ screen: boolean; live: boolean; language: Language; folder: string | null };
+export type Source = { mic: boolean; /** Which microphone and camera. Missing: the usual one. */ micId?: string; cameraId?: string; tab: boolean; /** A tab that is captured already, so nobody is asked to pick one. */ opened?: MediaStream; name?: string; /** Films the camera: alone, or in a corner of what is shared. */ camera: boolean; /** Waits a moment once everything is allowed, such as for a countdown. */ ready?: () => Promise<void>; /** Records the picture of what is shared too. */ picture: boolean; /** The recording is about the screen, so it ends when sharing does. */ screen: boolean; live: boolean; language: Language; folder: string | null; event?: Saved["event"] };
 export async function record(source: Source, onError: (message: string) => void, onEnd: () => void): Promise<Recorder> {
   const streams: MediaStream[] = [], release = () => streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
   let context: AudioContext | undefined;
@@ -86,7 +87,7 @@ export async function record(source: Source, onError: (message: string) => void,
     const type = (filmed.length ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"] : ["audio/webm;codecs=opus", "audio/mp4"]).find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
     // About 700 MB an hour with picture, which is plenty for slides and faces.
     const media = new MediaRecorder(filmed.length ? new MediaStream([...filmed, ...out.stream.getAudioTracks()]) : out.stream, { mimeType: type, audioBitsPerSecond: 64000, ...(filmed.length ? { videoBitsPerSecond: 1_500_000 } : {}) });
-    const saved: Saved = { id: crypto.randomUUID(), startedAt: Date.now(), type: media.mimeType || type, language: source.language, folder: source.folder, name: source.name };
+    const saved: Saved = { id: crypto.randomUUID(), startedAt: Date.now(), type: media.mimeType || type, language: source.language, folder: source.folder, event: source.event, name: source.name ?? source.event?.title };
     await tx("readwrite", (t) => { t.objectStore("recordings").put(saved); });
 
     let unlock = () => {}, writes: Promise<unknown> = Promise.resolve(), awake: WakeLockSentinel | undefined;

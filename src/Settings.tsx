@@ -144,7 +144,7 @@ export function Settings({ page }: { page: string }) {
         {groups.map(([head, list]) => <div key={head}><p>{head}</p>{list.map((p) => p.body
           ? <Link key={p.id} to={`/settings${p.id && `/${p.id}`}`} className="nav-item" aria-current={p === now || p.id === now?.id ? "page" : undefined}><Icon n={p.icon} /><span>{p.name}</span></Link>
           : <Off key={p.id} className="nav-item" label={p.name} why={p.why}><Icon n={p.icon} /><span>{p.name}</span></Off>)}</div>)}
-        <Off className="nav-item push" label={T("Integrations & Apps", "連携とアプリ")}><Icon n="apps" /><span>{T("Integrations & Apps", "連携とアプリ")}</span></Off>
+        <Link to="/integrations" className="nav-item push"><Icon n="apps" /><span>{T("Integrations & Apps", "連携とアプリ")}</span></Link>
       </nav>
       <header><IconButton className="hamburger" icon="menu" label={T("Menu", "メニュー")} onClick={() => setOpen(true)} /><h1>{title}</h1><AccountBar /></header>
       <main>{Body ? <Body key={page} /> : <Empty art="gear" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/settings">{T("Open Settings", "設定を開く")}</Link>} />}</main>
