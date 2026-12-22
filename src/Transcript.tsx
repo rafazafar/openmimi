@@ -5,6 +5,7 @@ import { clock, speakerName } from "../shared/transcript";
 import type { Meeting, Segment } from "../shared/types";
 import { type Kinds, kindItems, Swatches, type Target } from "./Notes";
 import { T, words } from "./prefs";
+import type { Shown } from "./Translate";
 import { Face, Icon, IconButton, Menu, Select } from "./ui";
 
 /** Words picked in one line. A selection over several lines has a part in each. */
@@ -18,7 +19,7 @@ export type Jump = { t: number; n: number };
 /** What is being searched for, and which hit is the current one. */
 export type Seeking = { pattern: RegExp; now: { idx: number; start: number } | null } | null;
 type Props = LineActions & {
-  m: Meeting; speakers: string[]; current: number; jump: Jump; audio: RefObject<HTMLAudioElement | null>; locked: boolean; lang: string; seeking: Seeking; kinds: Kinds;
+  m: Meeting; speakers: string[]; current: number; jump: Jump; audio: RefObject<HTMLAudioElement | null>; locked: boolean; lang: string; seeking: Seeking; kinds: Kinds; translation: Shown | null;
   onHighlight: (parts: Part[], color: Color) => void; onRecolor: (id: string, color: Color) => void; onUnhighlight: (id: string) => void;
 };
 type Tool = { x: number; top: number; bottom: number; parts: Part[]; at: number; old?: Highlight };
@@ -26,7 +27,7 @@ type Tool = { x: number; top: number; bottom: number; parts: Part[]; at: number;
 const group = <X, K>(list: X[], key: (x: X) => K) => { const map = new Map<K, X[]>(); for (const x of list) { const k = key(x); map.set(k, [...(map.get(k) ?? []), x]); } return map; };
 const NONE: never[] = [];
 
-export function Transcript({ m, speakers, current, jump, audio, seeking, onHighlight, onRecolor, onUnhighlight, ...rest }: Props) {
+export function Transcript({ m, speakers, current, jump, audio, seeking, translation, onHighlight, onRecolor, onUnhighlight, ...rest }: Props) {
   const list = useRef<HTMLOListElement>(null), lastScroll = useRef(0), [tool, setTool] = useState<Tool | null>(null), { notes, segments } = m;
   useEffect(() => {
     const touched = () => { lastScroll.current = Date.now(); };
@@ -75,7 +76,7 @@ export function Transcript({ m, speakers, current, jump, audio, seeking, onHighl
   return <>
     <ol className="transcript" ref={list}>
       {segments.map((s, i) => <Line key={s.idx} s={s} first={i === 0} name={speakerName(m.speakers, s.speaker, words())} tone={speakers.indexOf(s.speaker) % 6} now={i === current} names={m.speakers} speakers={speakers} highlights={highlights.get(s.idx) ?? NONE} marks={marks.get(s.idx) ?? NONE} comments={comments.get(s.idx)?.length ?? 0}
-        pattern={seeking?.pattern ?? null} hit={seeking?.now?.idx === s.idx ? seeking.now.start : -1} onPress={pressed.current} {...rest} />)}
+        pattern={seeking?.pattern ?? null} hit={seeking?.now?.idx === s.idx ? seeking.now.start : -1} onPress={pressed.current} translated={translation?.lines[s.idx] === s.text ? undefined : translation?.lines[s.idx]} only={translation?.only ?? false} {...rest} />)}
     </ol>
     {tool && createPortal(
       <div className="select-tools" role="toolbar" aria-label={T("Selected words", "選択した文章")} style={{ left: Math.min(innerWidth - 150, Math.max(150, tool.x)), top: touch || tool.top < 110 ? tool.bottom + 10 : tool.top - 48 }} onMouseDown={(e) => e.preventDefault()}>
@@ -100,8 +101,8 @@ function marked(text: string, highlights: Highlight[], pattern: RegExp | null, h
 
 const canPoint = matchMedia("(hover: hover)").matches;
 /** `lang` is only here so that a change of interface language redraws the line. */
-type LineProps = LineActions & { s: Segment; first: boolean; name: string; tone: number; now: boolean; names: Record<string, string>; speakers: string[]; locked: boolean; lang: string; highlights: Highlight[]; marks: Bookmark[]; comments: number; pattern: RegExp | null; hit: number; kinds: Kinds; onPress: (h: Highlight, e: HTMLElement) => void };
-const Line = memo(function Line({ s, first, name, tone, now, names, speakers, locked, highlights, marks, comments, pattern, hit, kinds, onPress, onSeek, onEdit, onRename, onComment, onMerge, onBookmark, onCopy }: LineProps) {
+type LineProps = LineActions & { s: Segment; first: boolean; name: string; tone: number; now: boolean; names: Record<string, string>; speakers: string[]; locked: boolean; lang: string; highlights: Highlight[]; marks: Bookmark[]; comments: number; pattern: RegExp | null; hit: number; kinds: Kinds; /** The same line in another language, and whether it stands in for the original. */ translated: string | undefined; only: boolean; onPress: (h: Highlight, e: HTMLElement) => void };
+const Line = memo(function Line({ s, first, name, tone, now, names, speakers, locked, highlights, marks, comments, pattern, hit, kinds, translated, only, onPress, onSeek, onEdit, onRename, onComment, onMerge, onBookmark, onCopy }: LineProps) {
   const [editing, setEditing] = useState<{ text: string; speaker: string } | null>(null), [renaming, setRenaming] = useState<string | null>(null), [near, setNear] = useState(!canPoint);
   const saveName = async () => { const n = renaming?.trim(); if (n && n !== name) await onRename(s.speaker, n); setRenaming(null); };
   const open = () => { if (!locked) setEditing({ text: s.text, speaker: s.speaker }); }, comment = () => onComment({ at: s.start, quote: s.text.slice(0, 300) });
@@ -129,7 +130,7 @@ const Line = memo(function Line({ s, first, name, tone, now, names, speakers, lo
           <Select aria-label={T("Speaker of this line", "この行の話者")} value={editing.speaker} onChange={(speaker) => setEditing({ ...editing, speaker })} options={speakers.map((x) => [x, speakerName(names, x, words())] as const)} />
           <button type="button" className="button" onClick={() => setEditing(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary">{T("Save", "保存")}</button>
         </form>
-      ) : <p data-idx={s.idx} onDoubleClick={open}>{marked(s.text, highlights, pattern, hit, onPress)}</p>}
+      ) : <>{!(only && translated) && <p data-idx={s.idx} onDoubleClick={open}>{marked(s.text, highlights, pattern, hit, onPress)}</p>}{translated && <p className={only ? "" : "translated"} onDoubleClick={open}>{translated}</p>}</>}
     </li>
   );
 });

@@ -11,6 +11,7 @@ import { deleteForever, needFolder, parent } from "./library";
 import { notice, pickTemplate } from "./minutes";
 import { notes, settleHighlights } from "./notes";
 import type { ProcessParams } from "./process";
+import { dropTranslated, translate } from "./words";
 import { getWorkspace } from "./workspace";
 
 export type Record1 = { Bindings: Env; Variables: App["Variables"] & { reach: Reach; level: Level } };
@@ -151,7 +152,7 @@ meetings.patch("/meetings/:id/segments/:idx", async (c) => {
   const b = await json(c), { id, idx } = c.req.param();
   const words = b.text === undefined ? null : text(b.text, "Text", MAX_LINE), speaker = b.speaker === undefined ? null : text(b.speaker, "Speaker", 80);
   changedOne(await c.env.DB.prepare("UPDATE segments SET text = COALESCE(?, text), speaker = COALESCE(?, speaker) WHERE meeting_id = ? AND idx = ?").bind(words, speaker, id, Number(idx)).run());
-  if (words !== null) await settleHighlights(c.env.DB, id);
+  if (words !== null) { await settleHighlights(c.env.DB, id); await dropTranslated(c.env.DB, id, [Number(idx)]).run(); }
   return c.body(null, 204);
 });
 /** Moves a record to the trash. An upload that never finished has nothing worth keeping. */
@@ -177,4 +178,4 @@ meetings.get("/meetings/:id/audio", async (c) => {
   headers.set("content-length", String(length));
   return new Response(object.body, { status: 206, headers });
 });
-meetings.route("/", notes);
+meetings.route("/", notes).route("/", translate);

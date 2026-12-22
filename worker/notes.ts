@@ -5,6 +5,7 @@ import { ownerOf } from "./auth";
 import { getSegments } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
 import type { Record1 } from "./meetings";
+import { dropTranslated } from "./words";
 
 export const fileKey = (meeting: string, id: string) => `${meeting}/files/${id}`;
 
@@ -135,6 +136,7 @@ notes.put("/meetings/:id/lines", async (c) => {
   if (!Array.isArray(lines) || !lines.length || lines.length > 20_000 || !lines.every((l) => Number.isInteger(l?.idx) && typeof l.was === "string" && typeof l.text === "string" && l.text.trim() && l.text.length <= MAX_LINE)) throw bad("A line cannot be empty.");
   const { meta } = await c.env.DB.prepare("UPDATE segments SET text = v.value->>'text' FROM json_each(?) v WHERE meeting_id = ? AND idx = v.value->>'idx' AND segments.text = v.value->>'was'").bind(JSON.stringify(lines), id).run();
   await settleHighlights(c.env.DB, id);
+  await dropTranslated(c.env.DB, id, lines.map((l: { idx: number }) => l.idx)).run();
   return c.json({ changed: meta.changes });
 });
 /** Joins one line with the one above it, or every run of lines by the same speaker. */
@@ -144,6 +146,7 @@ notes.post("/meetings/:id/merge", async (c) => {
   const { lines, moved } = mergeLines(before, (above, s: Segment) => above.text.length + s.text.length < MAX_LINE && (idx === undefined ? above.speaker === s.speaker : s.idx === idx)), kept = JSON.stringify(lines.filter((l) => moved.some((m) => m.into === l.idx)));
   if (moved.length) await DB.batch([
     DB.prepare("UPDATE highlights SET idx = v.value->>'into', start = start + (v.value->>'by') FROM json_each(?) v WHERE meeting_id = ? AND idx = v.value->>'idx'").bind(JSON.stringify(moved), id),
+    dropTranslated(DB, id, moved.flatMap((x) => [x.idx, x.into])),
     DB.prepare("DELETE FROM segments WHERE meeting_id = ? AND idx IN (SELECT value->>'idx' FROM json_each(?))").bind(id, JSON.stringify(moved)),
     DB.prepare("UPDATE segments SET text = v.value->>'text', end = v.value->>'end' FROM json_each(?) v WHERE meeting_id = ? AND idx = v.value->>'idx'").bind(kept, id),
   ]);

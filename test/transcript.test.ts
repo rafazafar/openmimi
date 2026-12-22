@@ -1,3 +1,4 @@
+import { isWord, parseWords } from "../shared/words";
 import { expect, test } from "vitest";
 import { clock, exportMeeting, toSegments, type Word } from "../shared/transcript";
 import type { Meeting } from "../shared/types";
@@ -25,7 +26,7 @@ test("clock", () => expect([0, 65, 3725].map(clock)).toEqual(["0:00", "1:05", "1
 const meeting: Meeting = {
   id: "1", name: "定例", status: "ready", duration: 4000, createdAt: Date.UTC(2026, 11, 22), language: "ja+en", folderId: null, error: null, contentType: "audio/mpeg", deletedAt: null, ownerId: null, level: 2, everyone: 2, starred: false, given: false, speakers: { speaker_0: "佐藤" },
   segments: [{ idx: 0, speaker: "speaker_0", start: 3661.5, end: 3663.25, text: "以上です。" }, { idx: 1, speaker: "speaker_1", start: 3664, end: 3665, text: "Thanks." }],
-  rev: 1, edited: false, template: null, minutesLanguage: null, insights: null, notes: { bookmarks: [], highlights: [], comments: [], attachments: [] },
+  rev: 1, edited: false, template: null, minutesLanguage: null, insights: null, notes: { bookmarks: [], highlights: [], comments: [], attachments: [] }, translations: [],
   summary: { title: "定例", sections: [{ heading: "", blocks: [{ kind: "text", text: "概要。", segment: null }] }, { heading: "アクション", blocks: [{ kind: "todo", text: "佐藤: 資料を送る", segment: 0, done: true }, { kind: "bullet", text: "以上", segment: null }] }] },
 };
 test("exports use speaker names, correct subtitle times and the summary", () => {
@@ -33,4 +34,9 @@ test("exports use speaker names, correct subtitle times and the summary", () => 
   expect(exportMeeting(meeting, "txt")).toBe("[1:01:01] 佐藤: 以上です。\n[1:01:04] Speaker 2: Thanks.\n");
   const md = exportMeeting(meeting, "md");
   expect(md).toContain("概要。\n\n## アクション\n\n- [x] 佐藤: 資料を送る\n- 以上\n\n## Transcript");
+});
+
+test("words are read from plain lists and CSV files", () => {
+  expect(parseWords('\ufeffOpenMimi\r\n"Smith, ""JR"" John",note\n\n 売上高 \nOpenMimi')).toEqual(["OpenMimi", 'Smith, "JR" John', "売上高"]);
+  expect(["a b c d e", "売上高", "a b c d e f", "x".repeat(51), "<b>", ""].map(isWord)).toEqual([true, true, false, false, false, false]);
 });

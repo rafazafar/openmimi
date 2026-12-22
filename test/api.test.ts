@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, test, vi } from "vitest";
 import { type Folder, MAX_FOLDER_DEPTH, type Meeting, PART_SIZE, type MeetingListItem, type Session, type UploadedPart } from "../shared/types";
 import type { CustomTemplate } from "../shared/templates";
+import type { Translation, VocabularyWord } from "../shared/words";
 import { summarize } from "../worker/minutes";
 
 let cookie = "";
@@ -234,6 +235,39 @@ test("minutes saved in the old format still open", async () => {
   await settled(id);
   await env.DB.prepare("UPDATE meetings SET summary = ? WHERE id = ?").bind(JSON.stringify({ title: "定例", overview: "概要です。", topics: [], decisions: [{ text: "決定", segment: 1 }], actions: [{ text: "送る", owner: "佐藤", due: "金曜", segment: 0 }] }), id).run();
   expect((await get(id)).summary).toEqual({ title: "定例", sections: [{ heading: "", blocks: [{ kind: "text", text: "概要です。", segment: null }] }, { heading: "決定事項", blocks: [{ kind: "bullet", text: "決定", segment: 1 }] }, { heading: "アクションアイテム", blocks: [{ kind: "todo", text: "佐藤：送る（金曜）", segment: 0 }] }] });
+});
+
+test("the vocabulary reaches the speech recognition, which works without it if need be", async () => {
+  const words = async () => (await (await call("/vocabulary")).json()) as VocabularyWord[];
+  expect(await (await call("/vocabulary", "POST", { words: ["OpenMimi", "売上高", "openmimi"] })).json()).toEqual({ added: 2 });
+  expect((await words()).map((w) => w.word)).toEqual(["OpenMimi", "売上高"]);
+  expect((await call("/vocabulary", "POST", { words: ["one two three four five six"] })).status).toBe(400);
+  let m = await settled((await upload("vocabulary")).id);
+  expect(m.segments.at(-1)!.text.split("/").slice(3).sort()).toEqual(["OpenMimi", "売上高"]);
+  const first = (await words())[0]!;
+  expect((await call(`/vocabulary/${first.id}`, "PUT", { word: "売上高" })).status).toBe(409);
+  expect((await call(`/vocabulary/${first.id}`, "PUT", { word: "REFUSED" })).status).toBe(204);
+  m = await settled((await upload("no words")).id);
+  expect(m.segments.at(-1)!.text).toBe("ja/en/8");
+  for (const w of await words()) await call(`/vocabulary/${w.id}`, "DELETE");
+  expect(await words()).toEqual([]);
+});
+test("a transcript can be translated, and corrected lines are translated again", async () => {
+  const { id } = await upload("translate"), path = `/meetings/${id}/translations/fr`;
+  await settled(id);
+  const translated = () => vi.waitFor(async () => { const t = (await (await call(path)).json()) as Translation; expect(t.status).not.toBe("working"); return t; }, { timeout: 8000, interval: 50 });
+  expect((await call(path, "POST")).status).toBe(202);
+  expect(await translated()).toEqual({ language: "fr", status: "ready", error: null, missing: 0, lines: { 0: "French: リリースは金曜日です。", 1: "French: Sounds good.", 2: "French: ja/en/9" } });
+  await call(`/meetings/${id}/segments/1`, "PATCH", { text: "Sounds bad." });
+  expect((await get(id)).translations).toEqual([{ language: "fr", status: "ready", error: null, missing: 1 }]);
+  await call(path, "POST");
+  expect((await translated()).lines[1]).toBe("French: Sounds bad.");
+  await call(`/meetings/${id}/segments/2`, "PATCH", { text: "UNTRANSLATABLE" });
+  await call(path, "POST");
+  expect(await translated()).toMatchObject({ status: "failed", error: "The AI server returned 400: Too hard", missing: 1 });
+  expect((await call(`/meetings/${id}/translations/xx`, "POST")).status).toBe(400);
+  await call(path, "DELETE");
+  expect((await get(id)).translations).toEqual([]);
 });
 
 test("records and folders can be starred", async () => {

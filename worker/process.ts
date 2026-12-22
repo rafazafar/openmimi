@@ -6,11 +6,10 @@ import { audioKey, getSegments, getSpeakers, rawKey } from "./db";
 import { summarize, templateSections } from "./minutes";
 import { settleHighlights } from "./notes";
 import { transcribe, type Transcription } from "./providers";
+import { reason, RETRY } from "./steps";
+import { dropTranslated, getWords } from "./words";
 
 export type ProcessParams = { meetingId: string; from: "audio" | "transcript" };
-const RETRY = { retries: { limit: 3, delay: "15 seconds", backoff: "exponential" } } as const;
-// Workflows prefixes messages with the error class, which means nothing to the person reading them.
-const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^(\w*Error: )+/, "").slice(0, 600);
 
 /** Every write checks run_id, so a run that was replaced or whose meeting was deleted changes nothing. */
 export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
@@ -26,9 +25,8 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
           // A retry after a crash must not pay for the same transcription twice.
           if (await FILES.head(rawKey(id, run))) return;
           const m = await DB.prepare("SELECT filename, language FROM meetings WHERE id = ? AND run_id = ?").bind(id, run).first<{ filename: string; language: Language }>();
-          const audio = m && (await FILES.get(audioKey(id)));
-          if (!m || !audio) throw new NonRetryableError("The recording is no longer in storage.");
-          await FILES.put(rawKey(id, run), await transcribe(this.env, audio, m.filename, m.language));
+          if (!m || !(await FILES.head(audioKey(id)))) throw new NonRetryableError("The recording is no longer in storage.");
+          await FILES.put(rawKey(id, run), await transcribe(this.env, async () => (await FILES.get(audioKey(id)))!, m.filename, m.language, await getWords(DB)));
         });
         await step.do("save transcript", RETRY, async () => {
           const raw = await FILES.get(rawKey(id, run));
@@ -41,6 +39,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
             DB.prepare(`DELETE FROM speakers WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
             DB.prepare(`INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(segments)),
             DB.prepare(`INSERT INTO speakers SELECT ?1, key, value FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(t.speaker_names ?? {})),
+            dropTranslated(DB, id, null),
             DB.prepare("UPDATE meetings SET status = 'summarizing', summary = NULL, summary_edited = 0, insights = NULL, duration = ?3 WHERE id = ?1 AND run_id = ?2").bind(id, run, t.audio_duration_secs ?? segments.at(-1)!.end),
           ]);
           await settleHighlights(DB, id, true);

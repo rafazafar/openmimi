@@ -11,9 +11,11 @@ import { meetings } from "./meetings";
 import { templates } from "./minutes";
 import { bookmarkKinds } from "./notes";
 import { people } from "./people";
+import { vocabulary } from "./words";
 import { getWorkspace, workspace } from "./workspace";
 
 export { ProcessMeeting } from "./process";
+export { TranslateMeeting } from "./words";
 
 const app = new Hono<App>().basePath("/api");
 
@@ -45,6 +47,6 @@ app.post("/logout", (c) => { deleteCookie(c, COOKIE, { path: "/" }); return c.bo
 
 // Everything from here on needs a signed-in person.
 app.use(async (c, next) => { const user = await whoIs(c); if (!user) throw bad("Sign in first.", 401); c.set("user", user); await next(); });
-app.route("/", people).route("/", library).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds);
+app.route("/", people).route("/", library).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary);
 
 export default app;

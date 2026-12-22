@@ -12,7 +12,9 @@ export async function providers(request: Request): Promise<Response> {
     const audio = await (form.get("file") as unknown as Blob).text();
     if (audio.startsWith("REJECT")) return Response.json({ detail: { message: "Unsupported audio" } }, { status: 400 });
     if (audio.startsWith("SILENT")) return Response.json({ words: [], audio_duration_secs: 5 });
-    const echo = `${form.get("language_code")}/${form.getAll("secondary_language_codes").join(",")}/${audio.length}`;
+    const terms = form.getAll("keyterms") as string[];
+    if (terms.includes("REFUSED")) return Response.json({ detail: { message: "Each keyword can contain at most 4 spaces, but some contain 5." } }, { status: 400 });
+    const echo = `${form.get("language_code")}/${form.getAll("secondary_language_codes").join(",")}/${audio.length}${terms.map((t) => `/${t}`).join("")}`;
     return Response.json({
       audio_duration_secs: 12.5, speaker_names: { speaker_1: "Emma" },
       words: [...say("リリースは金曜日です。", "speaker_0", 0), { text: " ", start: 1.1, end: 1.1, type: "spacing", speaker_id: "speaker_0" }, ...say("Sounds good.", "speaker_1", 2), ...say(echo, "speaker_0", 5)],
@@ -30,6 +32,7 @@ export async function providers(request: Request): Promise<Response> {
       const all = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
       return new Response(new ReadableStream({ start(c) { const bytes = new TextEncoder().encode(all); for (let i = 0; i < bytes.length; i += 11) c.enqueue(bytes.slice(i, i + 11)); c.close(); } }), { headers: { "content-type": "text/event-stream" } });
     }
+    if (body.text?.format.name === "translation") return body.input.includes("UNTRANSLATABLE") ? Response.json({ error: { message: "Too hard" } }, { status: 400 }) : json({ lines: (JSON.parse(body.input) as { lines: { idx: number; text: string }[] }).lines.map((l) => ({ idx: l.idx, text: `${/into (\w+)/.exec(body.instructions)![1]}: ${l.text}` })) });
     if (body.text?.format.name === "plan") return json({ records: [2, 99], searches: ["sounds"] });
     if (body.text?.format.name === "insights") return json({ insights: [{ kind: "risk", text: "誰も担当していません。", segment: 1 }, { kind: "question", text: "日程は？", segment: 42 }] });
     // Echoes what it was given, so tests can see what the server asked for.

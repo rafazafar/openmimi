@@ -9,7 +9,10 @@
   // No IDs here on purpose: the first deploy creates the database and bucket in your account.
   "d1_databases": [{ "binding": "DB", "migrations_dir": "migrations" }],
   "r2_buckets": [{ "binding": "FILES" }],
-  "workflows": [{ "binding": "PROCESS", "name": "openmimi-process", "class_name": "ProcessMeeting" }],
+  "workflows": [
+    { "binding": "PROCESS", "name": "openmimi-process", "class_name": "ProcessMeeting" },
+    { "binding": "TRANSLATE", "name": "openmimi-translate", "class_name": "TranslateMeeting" }
+  ],
   "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }],
   "vars": {
     "ELEVENLABS_BASE_URL": "https://api.elevenlabs.io"

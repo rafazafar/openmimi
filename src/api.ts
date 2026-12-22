@@ -2,6 +2,7 @@ import type { AskEvent, Chat, ChatItem } from "../shared/ask";
 import type { Summary } from "../shared/minutes";
 import type { BookmarkKind, Color } from "../shared/notes";
 import type { CustomTemplate } from "../shared/templates";
+import type { Translation, VocabularyWord } from "../shared/words";
 import { type Folder, type Language, type Level, type Meeting, type MeetingListItem, PART_SIZE, type Person, type Session, type Sharing, type UploadedPart, type Usage, type UserSettings, type View, type WorkspaceSettings } from "../shared/types";
 
 export class ApiError extends Error {
@@ -85,6 +86,14 @@ export const api = {
   removeComment: (id: string, item: string) => call(`/meetings/${id}/comments/${item}`, "DELETE"),
   attach: (id: string, file: File) => call(`/meetings/${id}/attachments?name=${encodeURIComponent(file.name)}`, "POST", file),
   detach: (id: string, item: string) => call(`/meetings/${id}/attachments/${item}`, "DELETE"),
+  translation: (id: string, language: string) => read<Translation>(`/meetings/${id}/translations/${language}`),
+  translate: (id: string, language: string) => call(`/meetings/${id}/translations/${language}`, "POST"),
+  removeTranslation: (id: string, language: string) => call(`/meetings/${id}/translations/${language}`, "DELETE"),
+  words: () => read<VocabularyWord[]>("/vocabulary"),
+  /** Tells how many of them were new. */
+  addWords: async (words: string[]) => ((await (await call("/vocabulary", "POST", { words })).json()) as { added: number }).added,
+  changeWord: (id: string, word: string) => call(`/vocabulary/${id}`, "PUT", { word }),
+  removeWord: (id: string) => call(`/vocabulary/${id}`, "DELETE"),
   insights: (id: string) => call(`/meetings/${id}/insights`, "POST"),
   chats: (meeting: string | null) => read<ChatItem[]>(meeting ? `/chats?meeting=${meeting}` : "/chats"),
   chat: (id: string) => read<Chat>(`/chats/${id}`),
