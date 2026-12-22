@@ -92,6 +92,15 @@ test("deleting a project keeps every record, and changes nobody's access to any"
   expect(new Set(all.join().split(",")).size).toBe(3);
 });
 
+test("a project with somebody's private folder in it can only be deleted by who may change that folder", async () => {
+  const project = await make(ann, "Open to all"), hidden = await make(bob, "Bob's own", project, true), id = await record(bob, hidden);
+  expect((await cat(`/folders/${project}`, "DELETE")).status).toBe(403);
+  expect((await read<MeetingListItem[]>(bob(`/meetings?folder=${hidden}`))).map((m) => m.id)).toEqual([id]);
+  await bob(`/folders/${hidden}`, "DELETE");
+  expect((await cat(`/folders/${project}`, "DELETE")).status).toBe(204);
+  expect([(await bob(`/meetings/${id}`)).status, (await cat(`/meetings/${id}`)).status]).toEqual([200, 404]);
+});
+
 test("a description is checked, and two people cannot overwrite each other", async () => {
   const id = await make(ann, "Described", null, true);
   await share(ann, "folders", id, bob, 1);
@@ -153,5 +162,9 @@ test("questions about a project stay in it, and end with access to it", async ()
   expect((await cat("/ask", "POST", { question: "x", folder: project })).status).toBe(404);
   await share(ann, "folders", project, bob, 0);
   expect((await bob("/ask", "POST", { question: "Still there?", chat })).status).toBe(404);
+  // Chats are private, so whoever deletes the project must not take them along, and they must not widen to all records either.
+  await ann(`/folders/${project}`, "DELETE");
+  expect((await read<Chat>(bob(`/chats/${chat}`))).messages).toHaveLength(2);
+  expect((await bob("/ask", "POST", { question: "And now?", chat })).status).toBe(404);
   expect((await read<MeetingListItem[]>(bob("/meetings"))).some((m) => m.id === outside)).toBe(true);
 });

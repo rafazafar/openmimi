@@ -41,11 +41,14 @@ function FolderDialog({ parent, onSave }: { parent: string | null; onSave: (name
 const openness = (all: Folder[], id: string | null) => Math.min(2, ...folderPath(all, id).map((f) => f.everyone));
 /** What the place outside every project is called. */
 export const noProject = () => T("Not in a project", "プロジェクトなし");
+/** The project that something would come under when it moves, unless it is in there already. Its members can open all that is in it. */
+const joins = (all: Folder[], from: string | null | undefined, to: string | null | undefined) => { const p = to ? folderPath(all, to)[0] : undefined; return p && p.id !== (from ? folderPath(all, from)[0]?.id : null) ? p : undefined; };
+const membersOf = (p: Folder) => T(`Members of “${p.name}” will be able to open it.`, `「${p.name}」のメンバーがアクセスできるようになります。`);
 const becomesFolder = () => T("The project becomes a folder there. Its brief and terms are deleted.", "移動先ではフォルダになります。プロジェクトの概要と用語は削除されます。");
 function MoveDialog({ title, from, moving, onMove }: { title: string; from: string | null | undefined; moving?: string; onMove: (to: string | null) => void }) {
-  const { show, folders } = useApp(), all = folders ?? [], [to, setTo] = useState<string | null | undefined>(from), project = all.some((f) => f.id === moving && f.root), height = moving ? folderHeight(all, moving) : 0;
+  const { show, folders, session } = useApp(), all = folders ?? [], [to, setTo] = useState<string | null | undefined>(from), project = all.some((f) => f.id === moving && f.root), height = moving ? folderHeight(all, moving) : 0;
   const blocked = (id: string) => moving !== undefined && folderPath(all, id).length + height > MAX_FOLDER_DEPTH;
-  const open = (id: string | null) => openness(all, id), exposes = to !== undefined && from !== undefined && open(to) > open(from);
+  const open = (id: string | null) => openness(all, id), exposes = to !== undefined && from !== undefined && open(to) > open(from), joined = session.accounts && !exposes ? joins(all, moving ?? from, to) : undefined;
   const row = (id: string | null, name: string, depth: number) => (
     <label key={id ?? ""} style={{ paddingLeft: 12 + depth * 20 }}><input type="radio" name="to" checked={to === id} disabled={id !== null && (blocked(id) || all.find((f) => f.id === id)!.level < 2)} onChange={() => setTo(id)} /><Icon n={id === null ? "list" : open(id) === 0 ? "lock" : all.find((f) => f.id === id)!.root ? "project" : "folder"} /><span>{name}</span>{id === from && <small>{T("Current location", "現在の場所")}</small>}</label>
   );
@@ -54,6 +57,7 @@ function MoveDialog({ title, from, moving, onMove }: { title: string; from: stri
       actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={to === undefined || to === from}>{T("Move", "移動")}</button></>}>
       <fieldset className="pick"><legend className="sr">{T("Move to", "移動先")}</legend>{moving === undefined && row(null, noProject(), 0)}{inOrder(all).filter(({ f }) => !folderPath(all, f.id).some((x) => x.id === moving)).map(({ f, depth }) => row(f.id, f.name, depth))}</fieldset>
       {project && <p className="hint">{becomesFolder()}</p>}
+      {joined && <p className="hint">{membersOf(joined)}</p>}
       {exposes && <p className="hint">{T("More people will be able to open it there.", "移動先では、より多くのユーザーがアクセスできるようになります。")}</p>}
       {!all.length && <p className="hint">{T("There are no projects yet.", "プロジェクトはまだありません。")}</p>}
     </Dialog>
@@ -84,8 +88,8 @@ export function useActions() {
     share: session.accounts ? (kind: "folders" | "meetings", x: { id: string; name: string; contentType?: string }, at?: Element | null) => show(<ShareDialog kind={kind} id={x.id} name={x.name} contentType={x.contentType} at={at} />) : undefined,
     renameFolder: (f: Folder) => show(<NameDialog title={f.root ? T("Rename project", "プロジェクト名を変更") : T("Rename folder", "フォルダ名を変更")} label={f.root ? T("Project name", "プロジェクト名") : T("Folder Name", "フォルダ名")} action={T("Save", "保存")} value={f.name} max={100} onSave={(name) => void attempt(() => api.changeFolder(f.id, { name }))} />),
     askMoveFolder: (f: Folder) => show(<MoveDialog title={f.root ? T("Move into another project", "別のプロジェクトの中に移動") : T("Move folder", "フォルダを移動")} from={f.parentId} moving={f.id} onMove={(to) => void moveFolder(f.id, to)} />),
-    deleteFolder: (f: Folder) => show(f.root ? <Confirm title={T(`Delete the project “${f.name}”?`, `プロジェクト「${f.name}」を削除しますか？`)} action={T("Delete project", "プロジェクトを削除")} onYes={() => { if (location.pathname.startsWith("/folders/")) go("/records"); void attempt(() => api.removeFolder(f.id), T("Project deleted.", "プロジェクトを削除しました。")); }}>{T("Its folders, brief and terms are deleted. The records are kept outside any project, and the same people can open them as before.", "プロジェクト内のフォルダ、概要、用語が削除されます。記録は削除されず「プロジェクトなし」に移動し、アクセスできるユーザーも変わりません。")}</Confirm>
-      : <Confirm title={T(`Delete the folder “${f.name}”?`, `フォルダ「${f.name}」を削除しますか？`)} action={T("Delete folder", "フォルダを削除")} onYes={() => { if (location.pathname === `/folders/${f.id}`) go(f.parentId ? `/folders/${f.parentId}` : "/records"); void attempt(() => api.removeFolder(f.id), T("Folder deleted.", "フォルダを削除しました。")); }}>{T(`Only the folder is deleted. The meetings and folders in it move to ${nameOf(f.parentId)}.`, `削除されるのはフォルダだけです。中の記録とフォルダは「${nameOf(f.parentId)}」に移動します。`)}</Confirm>),
+    deleteFolder: (f: Folder) => show(f.root ? <Confirm title={T(`Delete the project “${f.name}”?`, `プロジェクト「${f.name}」を削除しますか？`)} action={T("Delete project", "プロジェクトを削除")} onYes={() => { if (folderPath(folders ?? [], location.pathname.split("/")[2] ?? null).some((x) => x.id === f.id)) go("/records"); void attempt(() => api.removeFolder(f.id), T("Project deleted.", "プロジェクトを削除しました。")); }}>{T("Its folders, brief and terms are deleted. The records are kept under All Records, and the same people can open them as before.", "プロジェクト内のフォルダ、概要、用語が削除されます。記録は削除されず「すべての記録」に残り、アクセスできるユーザーも変わりません。")}</Confirm>
+      : <Confirm title={T(`Delete the folder “${f.name}”?`, `フォルダ「${f.name}」を削除しますか？`)} action={T("Delete folder", "フォルダを削除")} onYes={() => { if (location.pathname === `/folders/${f.id}`) go(f.parentId ? `/folders/${f.parentId}` : "/records"); void attempt(() => api.removeFolder(f.id), T("Folder deleted.", "フォルダを削除しました。")); }}>{f.parentId ? T(`Only the folder is deleted. The meetings and folders in it move to ${nameOf(f.parentId)}.`, `削除されるのはフォルダだけです。中の記録とフォルダは「${nameOf(f.parentId)}」に移動します。`) : T("Only the folder is deleted. The meetings and folders in it move up one level.", "削除されるのはフォルダだけです。中の記録とフォルダは1つ上の階層に移動します。")}</Confirm>),
     rename: (m: Named) => show(<NameDialog title={T("Rename", "名前を変更")} label={T("Title", "タイトル")} action={T("Save", "保存")} value={m.name} max={200} onSave={(name) => void attempt(() => api.rename(m.id, name))} />),
     askMove: (list: Named[]) => show(<MoveDialog title={T("Move to project or folder", "プロジェクト・フォルダに移動")} from={list.every((m) => m.folderId === list[0]!.folderId) ? list[0]!.folderId : undefined} onMove={(to) => void move(list.map((m) => m.id), to)} />),
     download: (m: Named, format: ExportFormat) => attempt(async () => { save(m.name, format, exportMeeting(await api.get(m.id), format, words())); api.exported(m.id, format); }),
@@ -101,11 +105,11 @@ export const mediaItem = (m: { id: string; contentType: string }): MenuItem => (
 /* ---------- dragging into folders ---------- */
 const DRAG = "application/x-openmimi";
 /** `from` is where each of them was. */
-type Dragged = ({ folder: string } | { meetings: string[] }) & { from: (string | null)[] };
+type Dragged = ({ folder: string } | { meetings: string[] }) & { from: (string | null)[]; /** Not everyone can open it. */ hidden: boolean };
 const drag = (what: Dragged) => (e: DragEvent) => { e.dataTransfer.setData(DRAG, JSON.stringify(what)); e.dataTransfer.effectAllowed = "move"; };
 /** null is outside any project, where only records can go. undefined is a place nothing can be dropped on. */
 function useDrop(to: string | null | undefined) {
-  const { move, moveFolder } = useActions(), { folders, show, say } = useApp(), [over, setOver] = useState(false), ours = (e: DragEvent) => e.dataTransfer.types.includes(DRAG);
+  const { move, moveFolder } = useActions(), { folders, show, say, session } = useApp(), [over, setOver] = useState(false), ours = (e: DragEvent) => e.dataTransfer.types.includes(DRAG);
   if (to === undefined) return { over: false, props: {} };
   return { over, props: {
     onDragOver: (e: DragEvent) => { if (ours(e)) { e.preventDefault(); setOver(true); } }, onDragLeave: () => setOver(false),
@@ -113,9 +117,13 @@ function useDrop(to: string | null | undefined) {
       const all = folders ?? [], project = "folder" in d && all.find((f) => f.id === d.folder && f.root);
       if ("folder" in d && to === null) { if (!project) say(T("Folders stay inside a project.", "フォルダはプロジェクトの中にだけ置けます。"), true); return; }
       const run = () => void ("meetings" in d ? move(d.meetings, to) : moveFolder(d.folder, to));
-      if (project) { show(<Confirm title={T(`Move “${project.name}” into another project?`, `「${project.name}」を別のプロジェクトの中に移動しますか？`)} action={T("Move", "移動")} plain onYes={run}>{becomesFolder()}</Confirm>); return; }
+      if (project) { show(<Confirm title={T(`Move “${project.name}” into another project?`, `「${project.name}」を別のプロジェクトの中に移動しますか？`)} action={T("Move", "移動")} plain onYes={run}>{becomesFolder()}{session.accounts && ` ${membersOf(folderPath(all, to)[0]!)}`}</Confirm>); return; }
       // A slip of the mouse should not show something private to everyone.
-      if (openness(all, to) > Math.min(...d.from.map((id) => openness(all, id)))) show(<Confirm title={T("Move out of a private folder?", "非公開フォルダから移動しますか？")} action={T("Move", "移動")} plain onYes={run}>{T("More people will be able to open it there.", "移動先では、より多くのユーザーがアクセスできるようになります。")}</Confirm>); else run(); },
+      if (openness(all, to) > Math.min(...d.from.map((id) => openness(all, id)))) show(<Confirm title={T("Move to a more open place?", "アクセス範囲の広い場所に移動しますか？")} action={T("Move", "移動")} plain onYes={run}>{T("More people will be able to open it there.", "移動先では、より多くのユーザーがアクセスできるようになります。")}</Confirm>);
+      else {
+        const joined = d.hidden || d.from.some((id) => openness(all, id) === 0) ? d.from.map((id) => joins(all, id, to)).find(Boolean) : undefined;
+        if (joined && session.accounts) show(<Confirm title={T(`Move to “${joined.name}”?`, `「${joined.name}」に移動しますか？`)} action={T("Move", "移動")} plain onYes={run}>{membersOf(joined)}</Confirm>); else run();
+      } },
   } };
 }
 
@@ -163,7 +171,7 @@ const Private = () => <span className="private" title={T("Private", "非公開")
 function FolderRow({ f }: { f: Folder }) {
   const a = useActions(), drop = useDrop(f.level === 2 ? f.id : undefined);
   return (
-    <tr draggable={f.level === 2} onDragStart={drag({ folder: f.id, from: [f.parentId] })} {...drop.props} className={drop.over ? "over" : ""}>
+    <tr draggable={f.level === 2} onDragStart={drag({ folder: f.id, from: [f.parentId], hidden: f.everyone === 0 })} {...drop.props} className={drop.over ? "over" : ""}>
       <td className="tick" /><td className="name"><div><PlaceIcon project={f.root} /><Link to={`/folders/${f.id}`}>{f.name}</Link>{f.everyone === 0 && <Private />}<span className="tools"><Star on={f.starred} onChange={(on) => a.star("folders", f.id, on)} /><Menu label={f.name} items={folderItems(f, a)}><IconButton icon="more" label={T(`More for ${f.name}`, `${f.name} のメニュー`)} /></Menu></span></div></td>
       <td className="long">--</td><td className="date">{when(f.createdAt)}</td><td className="who"><Creator id={f.ownerId} /></td>
     </tr>
@@ -172,7 +180,7 @@ function FolderRow({ f }: { f: Folder }) {
 function MeetingRow({ m, on, onPick, dragging, showPlace }: { m: MeetingListItem; on: boolean; onPick: (on: boolean) => void; dragging: MeetingListItem[]; showPlace?: boolean }) {
   const a = useActions(), { folders } = useApp(), state = stateName(m.status), place = showPlace && folders ? folderPath(folders, m.folderId).map((f) => f.name).join(" / ") : "", edit = m.level === 2;
   return (
-    <tr draggable={edit} onDragStart={drag({ meetings: dragging.map((x) => x.id), from: dragging.map((x) => x.folderId) })} aria-selected={on} className={on ? "on" : ""}>
+    <tr draggable={edit} onDragStart={drag({ meetings: dragging.map((x) => x.id), from: dragging.map((x) => x.folderId), hidden: dragging.some((x) => x.everyone === 0) })} aria-selected={on} className={on ? "on" : ""}>
       <td className="tick"><Checkbox label={T(`Select ${m.name}`, `${m.name} を選択`)} on={on} onChange={onPick} /></td>
       <td className="name"><div><FileIcon type={m.contentType} /><Link to={`/m/${m.id}`}>{m.name}</Link>{m.everyone === 0 && <Private />}{m.isPublic && !state && <SharedTag />}{state && <span className={`pill ${m.status}`}>{state}</span>}{place && <span className="pill place" title={place}>{place}</span>}
         <span className="tools"><Star on={m.starred} onChange={(x) => a.star("meetings", m.id, x)} /><Menu label={m.name} items={[
@@ -273,7 +281,7 @@ export function Home() {
 
 function TreeItem({ to, folder, icon, children, depth = 0, on, tools }: { to: string; folder?: string | null; icon: IconName; children: string; depth?: number; on: boolean; tools?: ReactNode }) {
   const drop = useDrop(folder ?? null), { folders } = useApp(), inside = folder !== undefined;
-  return <div className={`tree-item ${on ? "on" : ""} ${drop.over ? "over" : ""}`} style={{ paddingLeft: 12 + depth * 20 }} {...(inside ? drop.props : {})} {...(folder ? { draggable: true, onDragStart: drag({ folder, from: [(folders ?? []).find((f) => f.id === folder)?.parentId ?? null] }) } : {})}><Link to={to} draggable={false} aria-current={on ? "page" : undefined}><Icon n={icon} /><span>{children}</span></Link>{tools}</div>;
+  return <div className={`tree-item ${on ? "on" : ""} ${drop.over ? "over" : ""}`} style={{ paddingLeft: 12 + depth * 20 }} {...(inside ? drop.props : {})} {...(folder ? { draggable: true, onDragStart: drag({ folder, from: [(folders ?? []).find((f) => f.id === folder)?.parentId ?? null], hidden: (folders ?? []).some((f) => f.id === folder && f.everyone === 0) }) } : {})}><Link to={to} draggable={false} aria-current={on ? "page" : undefined}><Icon n={icon} /><span>{children}</span></Link>{tools}</div>;
 }
 function Tree({ where }: { where: Where }) {
   const { folders, session } = useApp(), a = useActions(), v = views(), folder = "folder" in where ? where.folder : undefined;

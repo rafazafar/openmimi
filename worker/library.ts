@@ -14,8 +14,8 @@ export const parent = (v: unknown) => (v === undefined || v === null ? v : text(
 
 export function needFolder(r: Reach, id: string, level: 1 | 2) {
   const has = folderLevel(r, id);
-  if (!has) throw bad("That folder no longer exists.", 404);
-  if (has < level) throw bad("You can view this folder but not change it.", 403);
+  if (!has) throw bad("That project or folder no longer exists.", 404);
+  if (has < level) throw bad("You can view this project or folder but not change it.", 403);
 }
 function checkPlace(r: Reach, to: string | null, moving?: string) {
   if (to === null) return;
@@ -89,7 +89,10 @@ library.delete("/folders/:id", async (c) => {
   needFolder(r, id, 2);
   const was = r.rows.get(id)!, name = r.places.get(id)!.everyone > 0 ? was.name : null;
   if (was.parentId === null) {
-    await removeProject(DB, folderAndInside(r, id));
+    const all = folderAndInside(r, id);
+    // Somebody may keep a private folder in an open project. It is not for others to remove, or even to hear about by name.
+    if (all.some((f) => folderLevel(r, f) < 2)) throw bad("This project has folders in it that you cannot change, so you cannot delete it.", 403);
+    await removeProject(DB, all);
     await log(DB, c.var.user, { action: "delete", name, project: true }, { kind: "folder", id });
     return c.body(null, 204);
   }

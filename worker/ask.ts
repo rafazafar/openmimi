@@ -64,7 +64,7 @@ Do not answer the question itself. Records, newest first:\n${all.slice(0, 400).m
 }
 
 export const ask = new Hono<App>();
-const ITEM = "id, title, updated_at AS updatedAt, folder_id AS folderId";
+const ITEM = "id, title, updated_at AS updatedAt, (SELECT folder_id FROM chat_projects WHERE chat_id = chats.id) AS folderId";
 const mine = async (db: D1Database, user: string, id: string) => {
   const chat = await db.prepare(`SELECT ${ITEM}, meeting_id AS meetingId FROM chats WHERE id = ? AND user_id = ?`).bind(id, user).first<Omit<Chat, "messages">>();
   if (!chat) throw bad("This chat no longer exists.", 404);
@@ -88,7 +88,8 @@ ask.post("/ask", async (c) => {
   if (folderId !== null && !folderLevel(r, folderId)) throw bad("This project no longer exists.", 404);
   const chat = old ?? { id: crypto.randomUUID(), title: question.replace(/\s+/g, " ").slice(0, 80) }, before = old ? await messagesOf(DB, old.id) : [], last = before.at(-1), again = last?.role === "user" && last.content === question, now = Date.now();
   await DB.batch([
-    old ? DB.prepare("UPDATE chats SET updated_at = ? WHERE id = ?").bind(now, chat.id) : DB.prepare("INSERT INTO chats (id, user_id, meeting_id, folder_id, title, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(chat.id, user.id, meetingId, folderId, chat.title, now),
+    old ? DB.prepare("UPDATE chats SET updated_at = ? WHERE id = ?").bind(now, chat.id) : DB.prepare("INSERT INTO chats VALUES (?, ?, ?, ?, ?)").bind(chat.id, user.id, meetingId, chat.title, now),
+    ...(old || folderId === null ? [] : [DB.prepare("INSERT INTO chat_projects VALUES (?, ?)").bind(chat.id, folderId)]),
     // Trying again after a failure asks the same thing, which is there already.
     ...(again ? [] : [DB.prepare("INSERT INTO messages (chat_id, role, content) VALUES (?, 'user', ?)").bind(chat.id, question)]),
   ]);

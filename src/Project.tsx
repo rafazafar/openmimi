@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { areWords, distinct, MAX_BRIEF, MAX_PROJECT_WORDS, type Project } from "../shared/projects";
 import type { Folder } from "../shared/types";
-import { isWord, MANY_WORDS, MAX_WORD, parseWords } from "../shared/words";
+import { isWord, MANY_WORDS, MAX_WORD } from "../shared/words";
 import { api } from "./api";
 import { message, N, T } from "./prefs";
 import { useApp } from "./store";
@@ -10,6 +10,9 @@ type Draft = { brief: string; words: string; /** The version it was started from
 /** What was typed and not saved yet, so that looking something up elsewhere in the app does not lose it. */
 const drafts = new Map<string, Draft>();
 const asDraft = (p: Project): Draft => ({ brief: p.brief, words: p.words.join("\n"), rev: p.rev });
+
+/** People also write lists on one line. */
+const split = (text: string) => distinct(text.split(/[\n,、，\t]/).map((w) => w.trim().replace(/\s+/g, " ")).filter(Boolean));
 
 /** What a project tells the AI about itself: a brief, and how its names and terms are written. */
 export function ProjectInfo({ project }: { project: Folder }) {
@@ -28,7 +31,7 @@ export function ProjectInfo({ project }: { project: Folder }) {
   }, [dirty]);
   if (!draft) return problem ? <p role="alert" className="problem">{problem}</p> : <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}><i /><i /><i /></div>;
   const change = (c: Partial<Draft>) => { const d = { ...draft, ...c }; drafts.set(id, d); setDraft(d); };
-  const words = distinct(parseWords(draft.words)), wrong = words.filter((w) => !isWord(w)), edits = level === 2;
+  const words = split(draft.words), wrong = words.filter((w) => !isWord(w)), edits = level === 2;
   const save = async () => {
     setBusy(true); setProblem("");
     try {
@@ -41,10 +44,10 @@ export function ProjectInfo({ project }: { project: Folder }) {
     <form className="project-info" onSubmit={(e) => { e.preventDefault(); if (dirty && areWords(words)) void save(); }}>
       <p className="hint">{T("The AI reads this when it generates minutes and answers questions about the project, so that it gets names and terms right.", "議事録の生成時やプロジェクトに関する質問への回答時に AI が参照し、名前や用語を正しく表記します。")} {T("Details from here can appear in minutes, which may be shared outside the project.", "ここに書いた内容は議事録に含まれることがあり、議事録はプロジェクトの外に共有される場合があります。")}</p>
       <label className="field"><span>{T("Brief", "概要")}</span>
-        <textarea rows={7} maxLength={MAX_BRIEF} readOnly={!edits} value={draft.brief} onChange={(e) => change({ brief: e.target.value })} placeholder={T("What is this project? Who is involved, and in what role? What do its abbreviations mean?", "どのようなプロジェクトですか？ 関係者とその役割は？ 略語の意味は？")} />
+        <textarea rows={7} maxLength={MAX_BRIEF} readOnly={!edits || busy} value={draft.brief} onChange={(e) => change({ brief: e.target.value })} placeholder={T("What is this project? Who is involved, and in what role? What do its abbreviations mean?", "どのようなプロジェクトですか？ 関係者とその役割は？ 略語の意味は？")} />
         {edits && <small className="count">{draft.brief.length} / {MAX_BRIEF}</small>}</label>
       <label className="field"><span>{T("Names and terms, one per line", "名前と用語（1行に1つ）")}</span>
-        <textarea rows={5} readOnly={!edits} value={draft.words} onChange={(e) => change({ words: e.target.value })} placeholder={T("Kiriyama\nkintone\nSLO", "霧山\nkintone\nSLO")} />
+        <textarea rows={5} readOnly={!edits || busy} value={draft.words} onChange={(e) => change({ words: e.target.value })} placeholder={T("Kiriyama\nkintone\nSLO", "霧山\nkintone\nSLO")} />
         {wrong.length > 0 ? <small className="problem">{T(`Cannot be used: ${wrong.slice(0, 3).join(", ")}${wrong.length > 3 ? "…" : ""}. The limit is ${MAX_WORD} characters and 5 words, without brackets.`, `使用できません：${wrong.slice(0, 3).join("、")}${wrong.length > 3 ? "…" : ""}。${MAX_WORD}文字・5単語以内で、括弧は使えません。`)}</small>
           : words.length > MAX_PROJECT_WORDS ? <small className="problem">{T(`A project can have up to ${MAX_PROJECT_WORDS} terms. This list has ${words.length}.`, `用語は1プロジェクトにつき${MAX_PROJECT_WORDS}語までです（現在${words.length}語）。`)}</small>
           : <small className="count">{N(words.length, "term", "terms", "語")}{session.speech === "elevenlabs" && words.length > 0 && words.length + shared > MANY_WORDS && ` · ${T(`With My Vocabulary, more than ${MANY_WORDS} words. ElevenLabs then bills every recording in this project as at least 20 seconds.`, `用語集と合わせて${MANY_WORDS}語を超えるため、ElevenLabs ではこのプロジェクトの録音1件につき最低20秒分が課金されます。`)}`}</small>}
