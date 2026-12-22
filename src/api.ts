@@ -1,4 +1,4 @@
-import { type Language, type Meeting, type MeetingListItem, PART_SIZE, type Session, type UploadedPart } from "../shared/types";
+import { type Folder, type Language, type Meeting, type MeetingListItem, PART_SIZE, type Session, type UploadedPart, type Usage } from "../shared/types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -30,7 +30,15 @@ export const api = {
   session: () => read<Session>("/session"),
   login: (password: string) => call("/login", "POST", { password }),
   logout: () => call("/logout", "POST"),
-  list: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
+  usage: () => read<Usage>("/usage"),
+  search: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
+  /** `folder`: undefined for every meeting, null for those outside any folder. */
+  list: (folder?: string | null) => read<MeetingListItem[]>(folder === undefined ? "/meetings" : `/meetings?folder=${encodeURIComponent(folder ?? "none")}`),
+  folders: () => read<Folder[]>("/folders"),
+  makeFolder: async (name: string, parentId: string | null) => (await (await call("/folders", "POST", { name, parentId })).json()) as { id: string },
+  changeFolder: (id: string, change: { name?: string; parentId?: string | null }) => call(`/folders/${id}`, "PATCH", change),
+  removeFolder: (id: string) => call(`/folders/${id}`, "DELETE"),
+  move: (id: string, folderId: string | null) => call(`/meetings/${id}`, "PATCH", { folderId }),
   get: (id: string) => read<Meeting>(`/meetings/${id}`),
   rename: (id: string, title: string) => call(`/meetings/${id}`, "PATCH", { title }),
   nameSpeaker: (id: string, speaker: string, name: string) => call(`/meetings/${id}/speakers/${encodeURIComponent(speaker)}`, "PUT", { name }),
@@ -52,8 +60,8 @@ async function persist<T>(job: () => Promise<T>): Promise<T> {
 }
 
 /** Uploads in 8 MB parts, three at a time, so a dropped connection costs one part and not the whole file. */
-export async function upload(file: Blob, filename: string, language: Language, onProgress: (fraction: number) => void): Promise<string> {
-  const { id } = (await (await call("/meetings", "POST", { filename, contentType: file.type, size: file.size, language })).json()) as { id: string };
+export async function upload(file: Blob, filename: string, language: Language, folderId: string | null, onProgress: (fraction: number) => void): Promise<string> {
+  const { id } = (await (await call("/meetings", "POST", { filename, contentType: file.type, size: file.size, language, folderId })).json()) as { id: string };
   try {
     const count = Math.ceil(file.size / PART_SIZE), parts: UploadedPart[] = [];
     let next = 0;

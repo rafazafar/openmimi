@@ -5,9 +5,11 @@ Self-hosted meeting transcription for Japanese and English. An open-source alter
 - Record the microphone, a browser tab, or both, or upload an audio or video file up to 4 GB.
 - Get a transcript with speakers and times. Rename speakers, correct lines, and click a time to hear it.
 - Get minutes with decisions and action items, each linked to the moment it was said.
-- Search every transcript. Export Markdown, plain text or subtitles.
+- Keep recordings in folders, inside each other if you like. Drag them, or select several and move them together.
+- Search every title and transcript with ⌘K. Export Markdown, plain text or subtitles.
+- Use it in English or Japanese, in light or dark.
 
-There is no live transcription: the transcript appears after the meeting ends.
+There is no live transcription: the transcript appears after the meeting ends. Greyed-out items in the app are planned and do nothing yet.
 
 ## Deploy to Cloudflare
 

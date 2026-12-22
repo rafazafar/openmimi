@@ -1,0 +1,53 @@
+import { useSyncExternalStore } from "react";
+import { ENGLISH, type ExportFormat, type Words } from "../shared/transcript";
+import { isLanguage, type Language, type Status } from "../shared/types";
+
+/** Choices that belong to this browser. The server does not know who is using it. */
+export type Prefs = { lang: "en" | "ja"; theme: "light" | "dark" | "device"; spoken: Language };
+const KEY = "openmimi-prefs", heard = new Set<() => void>();
+const stored = (): Partial<Prefs> => { try { return (JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {}) as Partial<Prefs>; } catch { return {}; } };
+const s = stored();
+let prefs: Prefs = {
+  lang: s.lang === "ja" || s.lang === "en" ? s.lang : navigator.language.startsWith("ja") ? "ja" : "en",
+  theme: s.theme === "dark" || s.theme === "device" ? s.theme : "light",
+  spoken: isLanguage(s.spoken) ? s.spoken : "ja+en",
+};
+const paint = () => { document.documentElement.lang = prefs.lang; document.documentElement.dataset.theme = prefs.theme; };
+paint();
+export function setPref(change: Partial<Prefs>) {
+  prefs = { ...prefs, ...change }; paint();
+  try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private windows may refuse, and the choice then lasts until reload */ }
+  heard.forEach((f) => f());
+}
+export const usePrefs = () => useSyncExternalStore((f) => { heard.add(f); return () => heard.delete(f); }, () => prefs);
+
+/** Picks the text for the interface language. */
+export const T = (en: string, ja: string) => (prefs.lang === "ja" ? ja : en);
+export const N = (n: number, one: string, many: string, ja: string) => (prefs.lang === "ja" ? `${n}${ja}` : `${n} ${n === 1 ? one : many}`);
+
+const SPOKEN: Record<Language, [string, string]> = { "ja+en": ["Japanese + English", "日本語 + 英語"], ja: ["Japanese", "日本語"], en: ["English", "英語"], auto: ["Detect automatically", "自動で判定"] };
+export const spokenName = (l: Language) => T(...SPOKEN[l]);
+const STATES: Record<Exclude<Status, "ready">, [string, string]> = { uploading: ["Upload not finished", "アップロード未完了"], transcribing: ["Transcribing", "文字起こし中"], summarizing: ["Writing minutes", "議事録を作成中"], failed: ["Failed", "失敗"] };
+export const stateName = (x: Status) => (x === "ready" ? "" : T(...STATES[x]));
+const FORMATS: Record<ExportFormat, [string, string]> = { md: ["Markdown with summary", "Markdown（議事録つき）"], txt: ["Plain text", "テキスト"], srt: ["Subtitles (SRT)", "字幕（SRT）"] };
+export const formatName = (f: ExportFormat) => T(...FORMATS[f]);
+
+export function length(seconds: number | null): string {
+  if (seconds === null) return "--";
+  const t = Math.round(seconds), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, r = t % 60, u = prefs.lang === "ja" ? ["時間", "分", "秒", ""] : ["h", "min", "s", " "];
+  return [h && `${h}${u[0]}`, m && `${m}${u[1]}`, !h && (r || !m) && `${r}${u[2]}`].filter(Boolean).join(u[3]);
+}
+export const when = (ms: number) => new Date(ms).toLocaleString(prefs.lang === "ja" ? "ja-JP" : "en-US", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).replace(",", "");
+export const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${bytes < 1e7 ? Math.ceil(bytes / 1e5) / 10 : Math.round(bytes / 1e6)} MB`);
+/** Server messages are written in English, so the Japanese ones are looked up here. What a provider says is shown as it came. */
+const JA: Record<string, string> = {
+  "Could not reach the server. Check your connection.": "サーバーに接続できません。接続を確認してください。", "Your sign-in has expired.": "サインインの有効期限が切れました。", "Sign in first.": "先にサインインしてください。",
+  "That password is not right.": "パスワードが正しくありません。", "Too many attempts. Wait a minute and try again.": "試行回数が多すぎます。1分ほど待ってから、もう一度お試しください。",
+  "Not found.": "見つかりませんでした。すでに削除された可能性があります。", "That folder no longer exists.": "そのフォルダはすでに削除されています。", "A folder cannot be moved into itself.": "フォルダをその中に移動することはできません。", "Folders can go 8 levels deep.": "フォルダは8階層まで作成できます。",
+  "Choose an audio or video file.": "音声または動画のファイルを選んでください。", "The file is empty.": "ファイルが空です。", "Files can be at most 4 GB.": "ファイルは4 GBまでです。", "The upload is incomplete. Delete it and try again.": "アップロードが完了していません。削除してやり直してください。",
+  "This meeting is already being processed.": "この記録はすでに処理中です。", "This meeting does not exist.": "この記録は存在しません。", "Set OPENAI_API_KEY on the server to use summaries.": "議事録を作成するには、サーバーに OPENAI_API_KEY を設定してください。",
+  "The recording is no longer in storage.": "録音が保存先に見つかりません。", "The transcript is no longer in storage.": "文字起こしが保存先に見つかりません。", "No speech was found in this recording.": "この録音から音声を検出できませんでした。", "There is no transcript to summarize.": "議事録の元になる文字起こしがありません。",
+};
+export const said = (text: string) => T(text, JA[text] ?? text);
+export const message = (e: unknown) => said(e instanceof Error ? e.message : String(e));
+export const words = (): Words => (prefs.lang === "ja" ? { speaker: (n) => `話者${n}`, topics: "議題", decisions: "決定事項", actions: "アクションアイテム", transcript: "文字起こし", due: "、期限: " } : ENGLISH);

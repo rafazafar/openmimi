@@ -24,9 +24,13 @@ export function toSegments(words: Word[]): Segment[] {
   return out;
 }
 
-export function speakerName(names: Record<string, string>, id: string): string {
+/** Words the app adds around what people said. */
+export const ENGLISH = { speaker: (n: number) => `Speaker ${n}`, topics: "Topics", decisions: "Decisions", actions: "Action items", transcript: "Transcript", due: ", due " };
+export type Words = typeof ENGLISH;
+
+export function speakerName(names: Record<string, string>, id: string, words: Words = ENGLISH): string {
   const n = /^speaker_(\d+)$/.exec(id);
-  return names[id] ?? (n ? `Speaker ${Number(n[1]) + 1}` : id);
+  return names[id] ?? (n ? words.speaker(Number(n[1]) + 1) : id);
 }
 
 export function clock(seconds: number): string {
@@ -42,13 +46,13 @@ function srtTime(seconds: number): string {
 export const EXPORTS = { md: "Markdown with summary", txt: "Plain text", srt: "Subtitles (SRT)" } as const;
 export type ExportFormat = keyof typeof EXPORTS;
 
-export function exportMeeting(m: Meeting, format: ExportFormat): string {
-  const who = (s: Segment) => speakerName(m.speakers, s.speaker);
+export function exportMeeting(m: Meeting, format: ExportFormat, words: Words = ENGLISH): string {
+  const who = (s: Segment) => speakerName(m.speakers, s.speaker, words);
   if (format === "srt") return m.segments.map((s, i) => `${i + 1}\n${srtTime(s.start)} --> ${srtTime(s.end)}\n${who(s)}: ${s.text}\n`).join("\n");
   if (format === "txt") return m.segments.map((s) => `[${clock(s.start)}] ${who(s)}: ${s.text}\n`).join("");
   const { summary: y } = m, list = (h: string, items: string[]) => (items.length ? `## ${h}\n\n${items.map((t) => `- ${t}`).join("\n")}\n\n` : "");
   return `# ${m.name}\n\n${new Date(m.createdAt).toISOString().slice(0, 10)}\n\n`
-    + (y ? `${y.overview}\n\n${list("Topics", y.topics.map((t) => t.text))}${list("Decisions", y.decisions.map((d) => d.text))}${list("Action items",
-        y.actions.map((a) => a.text + [a.owner && ` (${a.owner})`, a.due && `, due ${a.due}`].filter(Boolean).join("")))}` : "")
-    + `## Transcript\n\n${m.segments.map((s) => `**${who(s)}** (${clock(s.start)})\n\n${s.text}\n`).join("\n")}`;
+    + (y ? `${y.overview}\n\n${list(words.topics, y.topics.map((t) => t.text))}${list(words.decisions, y.decisions.map((d) => d.text))}${list(words.actions,
+        y.actions.map((a) => a.text + [a.owner && ` (${a.owner})`, a.due && words.due + a.due].filter(Boolean).join("")))}` : "")
+    + `## ${words.transcript}\n\n${m.segments.map((s) => `**${who(s)}** (${clock(s.start)})\n\n${s.text}\n`).join("\n")}`;
 }

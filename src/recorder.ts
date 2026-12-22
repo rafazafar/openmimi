@@ -1,5 +1,8 @@
+import type { Language } from "../shared/types";
+import { T } from "./prefs";
+
 /** Records to IndexedDB as it goes, so a crash or closed tab loses at most a few seconds. */
-export type Saved = { id: string; startedAt: number; type: string };
+export type Saved = { id: string; startedAt: number; type: string; language?: Language; folder?: string | null };
 
 const lockName = (id: string) => `openmimi-recording-${id}`;
 let opened: Promise<IDBDatabase> | undefined;
@@ -44,11 +47,13 @@ export type Recorder = {
   level(): number;
   /** Seconds recorded, without pauses. */
   seconds(): number;
+  readonly paused: boolean;
   pause(): void; resume(): void; stop(): Promise<void>;
 };
 export const canShareSound = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && !/Android|iPhone|iPad/.test(navigator.userAgent);
 
-export async function record(source: { mic: boolean; tab: boolean }, onError: (message: string) => void): Promise<Recorder> {
+export type Source = { mic: boolean; tab: boolean; language: Language; folder: string | null };
+export async function record(source: Source, onError: (message: string) => void): Promise<Recorder> {
   const streams: MediaStream[] = [], release = () => streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
   let context: AudioContext | undefined;
   try {
@@ -56,7 +61,7 @@ export async function record(source: { mic: boolean; tab: boolean }, onError: (m
     if (source.tab) {
       const tab = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { suppressLocalAudioPlayback: false } as MediaTrackConstraints });
       streams.push(tab);
-      if (!tab.getAudioTracks().length) throw new Error("That share has no sound. Pick a browser tab and turn on “Also share tab audio”.");
+      if (!tab.getAudioTracks().length) throw new Error(T("That share has no sound. Pick a browser tab and turn on “Also share tab audio”.", "共有した画面に音声がありません。ブラウザのタブを選び、「タブの音声も共有する」をオンにしてください。"));
     }
     if (source.mic) streams.push(await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
 
@@ -65,7 +70,7 @@ export async function record(source: { mic: boolean; tab: boolean }, onError: (m
     for (const s of streams) { const n = context.createMediaStreamSource(new MediaStream(s.getAudioTracks())); n.connect(out); n.connect(meter); }
     const type = ["audio/webm;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
     const media = new MediaRecorder(out.stream, { mimeType: type, audioBitsPerSecond: 64000 });
-    const saved: Saved = { id: crypto.randomUUID(), startedAt: Date.now(), type: media.mimeType || type };
+    const saved: Saved = { id: crypto.randomUUID(), startedAt: Date.now(), type: media.mimeType || type, language: source.language, folder: source.folder };
     await tx("readwrite", (t) => { t.objectStore("recordings").put(saved); });
 
     let unlock = () => {}, writes: Promise<unknown> = Promise.resolve(), awake: WakeLockSentinel | undefined;
@@ -79,10 +84,10 @@ export async function record(source: { mic: boolean; tab: boolean }, onError: (m
     media.ondataavailable = (e) => {
       if (!e.data.size) return;
       writes = writes.then(() => tx("readwrite", (t) => { t.objectStore("chunks").add({ id: saved.id, data: e.data }); }))
-        .catch(() => { if (!failed) onError("This browser is out of storage, so the recording is no longer being saved. Stop now and upload what you have."); failed = true; });
+        .catch(() => { if (!failed) onError(T("This browser is out of storage, so the recording is no longer being saved. Stop now and upload what you have.", "ブラウザの空き容量がなくなり、録音を保存できません。今すぐ停止して、ここまでの録音をアップロードしてください。")); failed = true; });
     };
     for (const s of streams) for (const track of s.getAudioTracks()) track.onended = () => {
-      if (media.state !== "inactive") onError(s === streams[0] && source.tab ? "Tab sharing stopped, so that sound is no longer recorded." : "The microphone was disconnected.");
+      if (media.state !== "inactive") onError(s === streams[0] && source.tab ? T("Tab sharing stopped, so that sound is no longer recorded.", "タブの共有が停止したため、その音声は録音されていません。") : T("The microphone was disconnected.", "マイクの接続が切れました。"));
     };
     media.start(5000);
     const samples = new Float32Array(meter.fftSize), ctx = context;
@@ -90,6 +95,7 @@ export async function record(source: { mic: boolean; tab: boolean }, onError: (m
       saved,
       level: () => { meter.getFloatTimeDomainData(samples); let sum = 0; for (const v of samples) sum += v * v; return Math.min(1, Math.sqrt(sum / samples.length) * 5); },
       seconds: () => (before + (since === null ? 0 : performance.now() - since)) / 1000,
+      get paused() { return media.state === "paused"; },
       pause: () => { media.pause(); hold(); },
       resume: () => { media.resume(); since = performance.now(); },
       stop: async () => {
@@ -100,8 +106,8 @@ export async function record(source: { mic: boolean; tab: boolean }, onError: (m
     };
   } catch (e) {
     release(); void context?.close();
-    if (e instanceof DOMException && e.name === "NotAllowedError") throw new Error("The browser was not allowed to record. Allow the microphone or tab sharing and try again.");
-    if (e instanceof DOMException && e.name === "NotFoundError") throw new Error("No microphone was found.");
+    if (e instanceof DOMException && e.name === "NotAllowedError") throw new Error(T("The browser was not allowed to record. Allow the microphone or tab sharing and try again.", "録音が許可されていません。マイクまたはタブの共有を許可して、もう一度お試しください。"));
+    if (e instanceof DOMException && e.name === "NotFoundError") throw new Error(T("No microphone was found.", "マイクが見つかりません。"));
     throw e;
   }
 }

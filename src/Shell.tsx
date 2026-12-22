@@ -1,0 +1,153 @@
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { clock } from "../shared/transcript";
+import type { MeetingListItem } from "../shared/types";
+import { api } from "./api";
+import { message, setPref, spokenName, T, usePrefs, when } from "./prefs";
+import type { Recorder } from "./recorder";
+import { useApp } from "./store";
+import { Dialog, FileIcon, FolderIcon, go, Icon, IconButton, type IconName, Link, Menu, Off, useEscape, usePath } from "./ui";
+
+export const Logo = () => <span className="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" aria-hidden="true"><path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6" /></svg>openmimi</span>;
+
+const FOLDED = "openmimi-sidebar";
+export function Shell({ children }: { children: ReactNode }) {
+  const [folded, setFolded] = useState(() => { try { return localStorage.getItem(FOLDED) === "1"; } catch { return false; } }), [open, setOpen] = useState(false), path = usePath();
+  useEffect(() => setOpen(false), [path]);
+  useEscape(open, () => setOpen(false));
+  const fold = () => { setFolded(!folded); try { localStorage.setItem(FOLDED, folded ? "0" : "1"); } catch { /* lasts until reload */ } };
+  return (
+    <div className={`shell ${folded ? "folded" : ""} ${open ? "drawer-open" : ""}`}>
+      <TopBar onMenu={() => setOpen(true)} />
+      {open && <div className="scrim" onClick={() => setOpen(false)} />}
+      <Sidebar folded={folded} onFold={fold} />
+      <main>{children}</main>
+    </div>
+  );
+}
+
+function Item({ to, icon, children, on }: { to?: string; icon: IconName; children: string; on?: boolean }) {
+  const inside = <><Icon n={icon} /><span>{children}</span></>;
+  return to ? <Link to={to} className="nav-item" aria-current={on ? "page" : undefined} title={children}>{inside}</Link> : <Off className="nav-item" label={children}>{inside}</Off>;
+}
+export function Sidebar({ folded, onFold }: { folded?: boolean; onFold?: () => void }) {
+  const path = usePath();
+  return (
+    <nav className="sidebar" aria-label={T("Main", "メイン")}>
+      <Item to="/" icon="home" on={path === "/"}>{T("Home", "ホーム")}</Item>
+      <Item to="/records" icon="folder" on={/^\/(records|folders)/.test(path)}>{T("All Records", "すべての記録")}</Item>
+      <Item icon="calendar">{T("Upcoming events", "今後の予定")}</Item>
+      <hr />
+      <Item icon="star">{T("Starred", "スター付き")}</Item>
+      <span className="push" />
+      <Item icon="apps">{T("Integrations & Apps", "連携とアプリ")}</Item>
+      <Item to="/settings" icon="gear">{T("Settings", "設定")}</Item>
+      {onFold && <button type="button" className="nav-item fold" onClick={onFold} title={folded ? T("Expand", "開く") : T("Collapse", "折りたたむ")}><Icon n={folded ? "unfold" : "fold"} /><span>{T("Collapse", "折りたたむ")}</span></button>}
+    </nav>
+  );
+}
+
+const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+function TopBar({ onMenu }: { onMenu: () => void }) {
+  const { show } = useApp();
+  return (
+    <header className="topbar">
+      <IconButton className="hamburger" icon="menu" label={T("Menu", "メニュー")} onClick={onMenu} />
+      <Link to="/" className="brand" aria-label="OpenMimi"><Logo /></Link>
+      <button type="button" className="find" onClick={() => show(<QuickFind />)}><Icon n="search" /><span>{T("Quick Find", "クイック検索")}</span><kbd>{mac ? "⌘" : "Ctrl"}</kbd><kbd>K</kbd></button>
+      <AccountBar />
+    </header>
+  );
+}
+export function AccountBar() {
+  const { show, signOut, busy } = useApp(), prefs = usePrefs();
+  return (
+    <div className="account">
+      <IconButton icon="help" label={T("Keyboard shortcuts", "キーボードショートカット")} onClick={() => show(<Shortcuts />)} />
+      <Menu label={T("Account", "アカウント")} items={[
+        { label: T("Settings", "設定"), icon: "gear", run: () => go("/settings") },
+        { label: T("Meeting Bot", "会議ボット"), icon: "bot" },
+        null,
+        { head: T("Display language", "表示言語") },
+        { label: "English", on: prefs.lang === "en", run: () => setPref({ lang: "en" }) },
+        { label: "日本語", on: prefs.lang === "ja", run: () => setPref({ lang: "ja" }) },
+        null,
+        { label: T("Transcription language", "文字起こし言語"), icon: "globe", hint: spokenName(prefs.spoken), run: () => go("/settings/preferences") },
+        null,
+        { label: T("Sign out", "サインアウト"), icon: "out", hint: busy ? T("Finish the recording or upload first", "録音またはアップロードの完了後") : undefined, why: T("Finish the recording or upload first", "録音またはアップロードの完了後"), run: busy ? undefined : signOut },
+      ]}>
+        <button type="button" className="workspace" aria-label={T("Workspace and account", "ワークスペースとアカウント")}><b aria-hidden="true">M</b><span>OpenMimi<small>{T("Shared workspace", "共有ワークスペース")}</small></span><Icon n="down" size={14} /></button>
+      </Menu>
+    </div>
+  );
+}
+
+function Shortcuts() {
+  const { show } = useApp();
+  return (
+    <Dialog title={T("Keyboard shortcuts", "キーボードショートカット")} onClose={() => show(null)}>
+      <dl className="keys">
+        <div><dt>{T("Quick Find", "クイック検索")}</dt><dd><kbd>{mac ? "⌘" : "Ctrl"}</kbd><kbd>K</kbd></dd></div>
+        <div><dt>{T("Play or pause", "再生 / 一時停止")}</dt><dd><kbd>{mac ? "Option" : "Alt"}</kbd><kbd>Space</kbd></dd></div>
+        <div><dt>{T("Save an edited line", "編集した行を保存")}</dt><dd><kbd>{mac ? "⌘" : "Ctrl"}</kbd><kbd>Enter</kbd></dd></div>
+        <div><dt>{T("Cancel or close", "キャンセル / 閉じる")}</dt><dd><kbd>Esc</kbd></dd></div>
+      </dl>
+    </Dialog>
+  );
+}
+
+/** Finds folders by name, and meetings by title or anything said in them. */
+export function QuickFind() {
+  const { show, folders, gone } = useApp(), [q, setQ] = useState(""), [found, setFound] = useState<{ q: string; list: MeetingListItem[] } | null>(null), [problem, setProblem] = useState(""), list = useRef<HTMLUListElement>(null);
+  const query = q.trim();
+  useEffect(() => {
+    let stale = false;
+    const t = setTimeout(() => { api.search(query).then((r) => { if (!stale) { setFound({ q: query, list: r }); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); }, query ? 200 : 0);
+    return () => { stale = true; clearTimeout(t); };
+  }, [query]);
+  const places = query ? (folders ?? []).filter((f) => f.name.toLowerCase().includes(query.toLowerCase())) : [], meetings = (found?.list ?? []).filter((m) => !gone.has(m.id)).slice(0, query ? 100 : 8);
+  const step = (e: React.KeyboardEvent, by: number) => { const all = [...(list.current?.querySelectorAll("a") ?? [])], i = all.indexOf(document.activeElement as HTMLAnchorElement); if (!all.length) return; e.preventDefault(); if (i + by < 0) document.querySelector<HTMLElement>(".finder input")?.focus(); else all[Math.min(all.length - 1, i + by)]?.focus(); };
+  const close = () => show(null);
+  return (
+    <Dialog title={T("Quick Find", "クイック検索")} wide onClose={close} onSubmit={() => { if (found?.q === query) list.current?.querySelector("a")?.click(); }}>
+      <div className="finder" onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "ArrowDown") step(e, 1); if (e.key === "ArrowUp") step(e, -1); }}>
+        <label className="search"><Icon n="search" /><input type="search" aria-label={T("Search titles and transcripts", "タイトルと文字起こしを検索")} placeholder={T("Search titles and transcripts", "タイトルと文字起こしを検索")} value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        {problem && <p role="alert" className="problem">{problem}</p>}
+        {!query && meetings.length > 0 && <p className="list-head">{T("Recent", "最近")}</p>}
+        <ul ref={list} aria-busy={found?.q !== query}>
+          {places.map((f) => <li key={f.id}><Link to={`/folders/${f.id}`} onClick={close}><FolderIcon /><span className="name">{f.name}</span></Link></li>)}
+          {meetings.map((m) => <li key={m.id}><Link to={`/m/${m.id}`} onClick={close}><FileIcon type={m.contentType} /><span className="name">{m.name}{m.match && <span className="match">{around(m.match, found!.q)}</span>}</span><span className="meta">{when(m.createdAt)}</span></Link></li>)}
+        </ul>
+        {query && found?.q === query && !places.length && !meetings.length && <p className="none">{T("Nothing matches that search.", "一致する記録がありません。")}</p>}
+      </div>
+    </Dialog>
+  );
+}
+/** Shows the words around a search hit, because the hit may be far into a long paragraph. */
+function around(text: string, query: string) {
+  const at = text.toLowerCase().indexOf(query.toLowerCase());
+  if (at < 0) return text;
+  const from = Math.max(0, at - 24);
+  return <>{from > 0 && "…"}{text.slice(from, at)}<mark>{text.slice(at, at + query.length)}</mark>{text.slice(at + query.length, at + query.length + 80)}</>;
+}
+
+function Live({ recorder }: { recorder: Recorder }) {
+  const { warnings } = useApp();
+  const [now, setNow] = useState(() => recorder.seconds());
+  useEffect(() => { const t = setInterval(() => setNow(recorder.seconds()), 250); return () => clearInterval(t); }, [recorder]);
+  return <Link to="/recording" className={`now-recording ${warnings.length ? "bad" : ""}`}><i aria-hidden="true" /><span>{T("Recording", "録音中")}{warnings.length > 0 && <small role="alert">{warnings.at(-1)}</small>}</span><time>{clock(now)}</time></Link>;
+}
+/** What is going on in the background, whichever page is open. */
+export function Corner() {
+  const { toast, hush, transfer, recorder, show, dialog } = useApp(), path = usePath();
+  useEffect(() => {
+    const find = (e: KeyboardEvent) => { if (e.isComposing) return; /* Ctrl+K belongs to the Japanese input method on a Mac. */ if ((mac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); if (!dialog) show(<QuickFind />); } };
+    addEventListener("keydown", find); return () => removeEventListener("keydown", find);
+  }, [show, dialog]);
+  return (
+    <div className="corner">
+      <div role={toast?.problem ? "alert" : "status"}>{toast && <div className={`toast ${toast.problem ? "bad" : ""}`}><Icon n={toast.problem ? "alert" : "check"} /><p>{toast.text}</p><IconButton icon="x" size={14} label={T("Dismiss", "閉じる")} onClick={hush} /></div>}</div>
+      {transfer && <div className="transfer" role="status"><p><b>{T("Uploading", "アップロード中")}</b><span>{Math.round(transfer.fraction * 100)}%</span></p><p className="file">{transfer.name}</p><progress value={transfer.fraction} aria-label={T("Upload progress", "アップロードの進み具合")} /><small>{T("Keep this tab open.", "このタブを閉じないでください。")}</small></div>}
+      {recorder && path !== "/recording" && <Live recorder={recorder} />}
+    </div>
+  );
+}

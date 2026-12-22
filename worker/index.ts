@@ -2,9 +2,9 @@ import { type Context, Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
-import { isLanguage, isWorking, MAX_SIZE, PART_SIZE, type Language, type Session, type Status, type UploadedPart } from "../shared/types";
+import { folderHeight, folderPath, isLanguage, isWorking, MAX_FOLDER_DEPTH, MAX_SIZE, PART_SIZE, type Language, type Session, type Status, type UploadedPart } from "../shared/types";
 import { type App, COOKIE, isSignedIn, missingSettings, passwordMatches, startSession, usesAccess } from "./auth";
-import { audioKey, getMeeting, listMeetings } from "./db";
+import { audioKey, getMeeting, getUsage, listFolders, listMeetings } from "./db";
 import type { ProcessParams } from "./process";
 
 export { ProcessMeeting } from "./process";
@@ -46,9 +46,49 @@ app.post("/login", async (c) => {
 });
 app.post("/logout", (c) => { deleteCookie(c, COOKIE, { path: "/" }); return c.body(null, 204); });
 
-app.use("/meetings/*", async (c, next) => { if (!(await isSignedIn(c))) throw bad("Sign in first.", 401); await next(); });
+for (const path of ["/meetings/*", "/folders/*", "/usage"]) app.use(path, async (c, next) => { if (!(await isSignedIn(c))) throw bad("Sign in first.", 401); await next(); });
 
-app.get("/meetings", async (c) => c.json(await listMeetings(c.env.DB, (c.req.query("q") ?? "").trim().slice(0, 200))));
+app.get("/usage", async (c) => c.json(await getUsage(c.env.DB)));
+
+app.get("/folders", async (c) => c.json(await listFolders(c.env.DB)));
+/** Reads where a folder should go: null is the top level, undefined leaves it alone. */
+const parent = (v: unknown) => (v === undefined || v === null ? v : text(v, "Folder", 80));
+async function checkPlace(db: D1Database, to: string | null, moving?: string) {
+  if (to === null) return;
+  const all = await listFolders(db), path = folderPath(all, to);
+  if (!path.length) throw bad("That folder no longer exists.", 404);
+  if (moving && path.some((f) => f.id === moving)) throw bad("A folder cannot be moved into itself.");
+  if (path.length + (moving ? folderHeight(all, moving) : 1) > MAX_FOLDER_DEPTH) throw bad(`Folders can go ${MAX_FOLDER_DEPTH} levels deep.`);
+}
+app.post("/folders", async (c) => {
+  const b = await json(c), name = text(b.name, "Name", 100), to = parent(b.parentId) ?? null, id = crypto.randomUUID();
+  await checkPlace(c.env.DB, to);
+  await c.env.DB.prepare("INSERT INTO folders (id, name, parent_id, created_at) VALUES (?, ?, ?, ?)").bind(id, name, to, Date.now()).run();
+  return c.json({ id }, 201);
+});
+app.patch("/folders/:id", async (c) => {
+  const b = await json(c), id = c.req.param("id"), name = b.name === undefined ? null : text(b.name, "Name", 100), to = parent(b.parentId);
+  if (to !== undefined) await checkPlace(c.env.DB, to, id);
+  // Checked again inside the write, so two moves at the same moment cannot put two folders inside each other.
+  const safe = "?4 NOT IN (WITH RECURSIVE up (id) AS (SELECT ?3 UNION SELECT f.parent_id FROM folders f JOIN up ON f.id = up.id) SELECT id FROM up WHERE id IS NOT NULL)";
+  changedOne(await c.env.DB.prepare(`UPDATE folders SET name = COALESCE(?1, name), parent_id = iif(?2, ?3, parent_id) WHERE id = ?4 AND (NOT ?2 OR ${safe})`).bind(name, Number(to !== undefined), to ?? null, id).run());
+  return c.body(null, 204);
+});
+/** Removes only the folder. What was in it moves up one level, so deleting a folder never deletes a meeting. */
+app.delete("/folders/:id", async (c) => {
+  const id = c.req.param("id"), up = "(SELECT parent_id FROM folders WHERE id = ?1)", { DB } = c.env;
+  await DB.batch([
+    DB.prepare(`UPDATE meetings SET folder_id = ${up} WHERE folder_id = ?1`).bind(id),
+    DB.prepare(`UPDATE folders SET parent_id = ${up} WHERE parent_id = ?1`).bind(id),
+    DB.prepare("DELETE FROM folders WHERE id = ?1").bind(id),
+  ]);
+  return c.body(null, 204);
+});
+
+app.get("/meetings", async (c) => {
+  const folder = c.req.query("folder");
+  return c.json(await listMeetings(c.env.DB, (c.req.query("q") ?? "").trim().slice(0, 200), folder === "none" ? null : folder));
+});
 
 const TYPES: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", mp4: "video/mp4", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", webm: "audio/webm", flac: "audio/flac", aac: "audio/aac", mov: "video/quicktime" };
 /** Files are served back from this origin, so only media types are ever stored. */
@@ -65,8 +105,9 @@ app.post("/meetings", async (c) => {
   if (typeof b.size !== "number" || !Number.isInteger(b.size) || b.size <= 0) throw bad("The file is empty.");
   if (b.size > MAX_SIZE) throw bad("Files can be at most 4 GB.", 413);
   const id = crypto.randomUUID(), upload = await c.env.FILES.createMultipartUpload(audioKey(id), { httpMetadata: { contentType } });
-  await c.env.DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?)")
-    .bind(id, filename, b.language, upload.uploadId, contentType, b.size, Date.now()).run();
+  // A folder deleted during a long recording must not cost the recording, so it falls back to no folder.
+  await c.env.DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at, folder_id) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?, (SELECT id FROM folders WHERE id = ?))")
+    .bind(id, filename, b.language, upload.uploadId, contentType, b.size, Date.now(), typeof b.folderId === "string" ? b.folderId : null).run();
   return c.json({ id }, 201);
 });
 
@@ -134,8 +175,9 @@ app.get("/meetings/:id", async (c) => {
   return c.json(m);
 });
 app.patch("/meetings/:id", async (c) => {
-  const title = text((await json(c)).title, "Title", 200);
-  changedOne(await c.env.DB.prepare("UPDATE meetings SET title = ? WHERE id = ?").bind(title, c.req.param("id")).run());
+  const b = await json(c), title = b.title === undefined ? null : text(b.title, "Title", 200), to = parent(b.folderId);
+  if (to && !(await c.env.DB.prepare("SELECT 1 FROM folders WHERE id = ?").bind(to).first())) throw bad("That folder no longer exists.", 404);
+  changedOne(await c.env.DB.prepare("UPDATE meetings SET title = COALESCE(?1, title), folder_id = iif(?2, ?3, folder_id) WHERE id = ?4").bind(title, Number(to !== undefined), to ?? null, c.req.param("id")).run());
   return c.body(null, 204);
 });
 app.put("/meetings/:id/speakers/:speaker", async (c) => {

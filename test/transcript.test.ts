@@ -23,7 +23,7 @@ test("words without a speaker or time stay with the words before them, and sound
 test("clock", () => expect([0, 65, 3725].map(clock)).toEqual(["0:00", "1:05", "1:02:05"]));
 
 const meeting: Meeting = {
-  id: "1", name: "定例", status: "ready", duration: 4000, createdAt: Date.UTC(2026, 11, 22), language: "ja+en", error: null, contentType: "audio/mpeg", speakers: { speaker_0: "佐藤" },
+  id: "1", name: "定例", status: "ready", duration: 4000, createdAt: Date.UTC(2026, 11, 22), language: "ja+en", folderId: null, error: null, contentType: "audio/mpeg", speakers: { speaker_0: "佐藤" },
   segments: [{ idx: 0, speaker: "speaker_0", start: 3661.5, end: 3663.25, text: "以上です。" }, { idx: 1, speaker: "speaker_1", start: 3664, end: 3665, text: "Thanks." }],
   summary: { title: "定例", overview: "概要。", topics: [], decisions: [], actions: [{ text: "資料を送る", owner: "佐藤", due: "金曜日", segment: 0 }] },
 };

@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, test, vi } from "vitest";
-import { type Meeting, PART_SIZE, type MeetingListItem, type UploadedPart } from "../shared/types";
+import { type Folder, MAX_FOLDER_DEPTH, type Meeting, PART_SIZE, type MeetingListItem, type UploadedPart } from "../shared/types";
 
 let cookie = "";
 const call = (path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) =>
@@ -38,6 +38,9 @@ test("nothing is readable without the password", async () => {
     expect((await call("/meetings")).status).toBe(401);
     expect((await call("/meetings/x/audio")).status).toBe(401);
     expect((await call("/meetings/x", "DELETE")).status).toBe(401);
+    expect((await call("/folders")).status).toBe(401);
+    expect((await call("/folders/x", "DELETE")).status).toBe(401);
+    expect((await call("/usage")).status).toBe(401);
   }
   cookie = good;
 });
@@ -128,4 +131,53 @@ test("deleting removes the recording and everything about it", async () => {
   expect((await call(`/meetings/${id}`)).status).toBe(404);
   expect((await env.FILES.list({ prefix: id })).objects).toEqual([]);
   expect(await env.DB.prepare("SELECT count(*) n FROM segments WHERE meeting_id = ?").bind(id).first("n")).toBe(0);
+});
+
+const newFolder = async (name: string, parentId: string | null = null) => ((await (await call("/folders", "POST", { name, parentId })).json()) as { id: string }).id;
+const folders = async () => (await (await call("/folders")).json()) as Folder[];
+const inFolder = async (id: string) => ((await (await call(`/meetings?folder=${id}`)).json()) as MeetingListItem[]).map((m) => m.id);
+
+test("meetings can be uploaded into folders, moved between them, and taken out", async () => {
+  const clients = await newFolder("顧客"), { id } = await upload("filed", { folderId: clients });
+  await settled(id);
+  expect(await inFolder(clients)).toEqual([id]);
+  expect(await inFolder("none")).not.toContain(id);
+  expect((await get(id)).folderId).toBe(clients);
+
+  await call(`/meetings/${id}`, "PATCH", { title: "Renamed" });
+  expect(await get(id)).toMatchObject({ name: "Renamed", folderId: clients });
+  expect((await call(`/meetings/${id}`, "PATCH", { folderId: null })).status).toBe(204);
+  expect(await get(id)).toMatchObject({ name: "Renamed", folderId: null });
+  expect(await inFolder("none")).toContain(id);
+  expect((await call(`/meetings/${id}`, "PATCH", { folderId: "gone" })).status).toBe(404);
+});
+test("deleting a folder keeps its meetings and subfolders, one level up", async () => {
+  const top = await newFolder("Top"), mid = await newFolder("Mid", top), low = await newFolder("Low", mid), { id } = await upload("kept", { folderId: mid });
+  await settled(id);
+  expect((await call(`/folders/${mid}`, "DELETE")).status).toBe(204);
+  expect((await get(id)).folderId).toBe(top);
+  expect((await folders()).find((f) => f.id === low)!.parentId).toBe(top);
+  expect((await folders()).some((f) => f.id === mid)).toBe(false);
+});
+test("two folders moved into each other at once do not both move", async () => {
+  const a = await newFolder("A"), b = await newFolder("B");
+  await Promise.all([call(`/folders/${a}`, "PATCH", { parentId: b }), call(`/folders/${b}`, "PATCH", { parentId: a })]);
+  const both = (await folders()).filter((f) => f.id === a || f.id === b);
+  expect(both.filter((f) => f.parentId === null)).toHaveLength(1);
+});
+test("folders cannot loop or go too deep", async () => {
+  const chain = [await newFolder("1")];
+  while (chain.length < MAX_FOLDER_DEPTH) chain.push(await newFolder(String(chain.length + 1), chain.at(-1)));
+  expect((await call("/folders", "POST", { name: "too deep", parentId: chain.at(-1) })).status).toBe(400);
+  expect((await call(`/folders/${chain[0]}`, "PATCH", { parentId: chain[3] })).status).toBe(400);
+  expect((await call(`/folders/${chain[0]}`, "PATCH", { parentId: chain[0] })).status).toBe(400);
+  const pair = await newFolder("pair"); await newFolder("inside", pair);
+  expect((await call(`/folders/${pair}`, "PATCH", { parentId: chain[6] })).status).toBe(400);
+  expect((await call(`/folders/${pair}`, "PATCH", { parentId: chain[5] })).status).toBe(204);
+  expect((await call(`/folders/${pair}`, "PATCH", { name: "moved", parentId: null })).status).toBe(204);
+  expect((await folders()).find((f) => f.id === pair)).toMatchObject({ name: "moved", parentId: null });
+});
+test("a recording is kept when its folder was deleted before the upload", async () => {
+  const { id } = await upload("late", { folderId: "deleted-folder" });
+  expect(await settled(id)).toMatchObject({ status: "ready", folderId: null });
 });
