@@ -1,0 +1,36 @@
+import { expect, test } from "vitest";
+import { clock, exportMeeting, toSegments, type Word } from "../shared/transcript";
+import type { Meeting } from "../shared/types";
+
+const w = (text: string, start: number, speaker_id: string | null = "speaker_0", type = "word"): Word => ({ text, start, end: start + 0.2, type, speaker_id });
+
+test("a new speaker starts a new segment, and spaces between English words survive", () => {
+  const s = toSegments([w("Hello", 0), w(" ", 0.2, "speaker_0", "spacing"), w("there.", 0.3), w("はい", 1, "speaker_1")]);
+  expect(s.map((x) => [x.speaker, x.text])).toEqual([["speaker_0", "Hello there."], ["speaker_1", "はい"]]);
+});
+test("a pause splits only after a finished sentence", () => {
+  expect(toSegments([w("えっと", 0), w("続きです。", 5), w("次に", 9)]).map((x) => x.text)).toEqual(["えっと続きです。", "次に"]);
+});
+test("long speech is split at sentence ends, and never grows without limit", () => {
+  const sentences = Array.from({ length: 12 }, (_, i) => w("これは二十文字くらいの長さの文章になります。", i * 0.3));
+  expect(toSegments(sentences).every((x) => x.text.endsWith("。") && x.text.length < 120)).toBe(true);
+  expect(toSegments(Array.from({ length: 1000 }, (_, i) => w("あ", i * 0.2))).every((x) => x.text.length <= 400)).toBe(true);
+});
+test("words without a speaker or time stay with the words before them, and sounds are dropped", () => {
+  const s = toSegments([w("A", 1, "speaker_1"), { text: "B", start: null, end: null, type: "word", speaker_id: null }, w("(laughter)", 2, "speaker_0", "audio_event")]);
+  expect(s).toEqual([{ idx: 0, speaker: "speaker_1", start: 1, end: 1.2, text: "AB" }]);
+});
+test("clock", () => expect([0, 65, 3725].map(clock)).toEqual(["0:00", "1:05", "1:02:05"]));
+
+const meeting: Meeting = {
+  id: "1", name: "定例", status: "ready", duration: 4000, createdAt: Date.UTC(2026, 11, 22), language: "ja+en", error: null, contentType: "audio/mpeg", speakers: { speaker_0: "佐藤" },
+  segments: [{ idx: 0, speaker: "speaker_0", start: 3661.5, end: 3663.25, text: "以上です。" }, { idx: 1, speaker: "speaker_1", start: 3664, end: 3665, text: "Thanks." }],
+  summary: { title: "定例", overview: "概要。", topics: [], decisions: [], actions: [{ text: "資料を送る", owner: "佐藤", due: "金曜日", segment: 0 }] },
+};
+test("exports use speaker names, correct subtitle times and the summary", () => {
+  expect(exportMeeting(meeting, "srt")).toBe("1\n01:01:01,500 --> 01:01:03,250\n佐藤: 以上です。\n\n2\n01:01:04,000 --> 01:01:05,000\nSpeaker 2: Thanks.\n");
+  expect(exportMeeting(meeting, "txt")).toBe("[1:01:01] 佐藤: 以上です。\n[1:01:04] Speaker 2: Thanks.\n");
+  const md = exportMeeting(meeting, "md");
+  expect(md).toContain("- 資料を送る (佐藤), due 金曜日");
+  expect(md).not.toContain("## Decisions");
+});

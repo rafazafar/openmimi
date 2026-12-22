@@ -1,0 +1,9 @@
+# Copy to .dev.vars for local development. In production set these with `npx wrangler secret put NAME`.
+APP_PASSWORD=
+ELEVENLABS_API_KEY=
+# Optional. Without it, meetings are transcribed but not summarized.
+OPENAI_API_KEY=
+
+# Optional. Sign in through Cloudflare Access instead of a shared password. See "Who can sign in" in README.md.
+ACCESS_TEAM_DOMAIN=
+ACCESS_AUD=

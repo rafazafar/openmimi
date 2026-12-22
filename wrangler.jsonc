@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "openmimi",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Builds the web app before `wrangler dev` and `wrangler deploy`, and again when src/ changes in development.
+  "build": { "command": "npm run build", "watch_dir": ["src", "shared"] },
+  "assets": { "directory": "dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  // No IDs here on purpose: the first deploy creates the database and bucket in your account.
+  "d1_databases": [{ "binding": "DB", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "FILES" }],
+  "workflows": [{ "binding": "PROCESS", "name": "openmimi-process", "class_name": "ProcessMeeting" }],
+  "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }],
+  "vars": {
+    "ELEVENLABS_BASE_URL": "https://api.elevenlabs.io",
+    "OPENAI_BASE_URL": "https://api.openai.com/v1",
+    "SUMMARY_MODEL": "gpt-6.2-sol"
+  },
+  // Secrets: APP_PASSWORD, ELEVENLABS_API_KEY and, for summaries, OPENAI_API_KEY. See .dev.vars.example.
+  "observability": { "enabled": true }
+}

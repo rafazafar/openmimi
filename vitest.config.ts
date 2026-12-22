@@ -1,0 +1,19 @@
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+import { providers } from "./test/providers.ts";
+
+export default defineConfig(async () => ({
+  plugins: [cloudflareTest({
+    main: "./worker/index.ts",
+    wrangler: { configPath: "./wrangler.jsonc" },
+    miniflare: {
+      // Every outgoing request lands here, so tests never reach a real provider.
+      outboundService: providers,
+      bindings: {
+        // A developer's .dev.vars may point elsewhere.
+        ELEVENLABS_BASE_URL: "https://api.elevenlabs.io", OPENAI_BASE_URL: "https://api.openai.com/v1",
+        APP_PASSWORD: "correct horse", ELEVENLABS_API_KEY: "el-test", OPENAI_API_KEY: "oa-test", MIGRATIONS: await readD1Migrations("./migrations") },
+    },
+  })],
+  test: { setupFiles: ["./test/setup.ts"] },
+}));

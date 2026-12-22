@@ -1,0 +1,66 @@
+import { type Language, type Meeting, type MeetingListItem, PART_SIZE, type Session, type UploadedPart } from "../shared/types";
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+async function call(path: string, method = "GET", body?: unknown): Promise<Response> {
+  const raw = body instanceof Blob;
+  const res = await fetch(`/api${path}`, {
+    method, body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    // Also tells Cloudflare Access to answer an expired sign-in with 401 instead of a redirect fetch cannot follow.
+    headers: { "x-requested-with": "XMLHttpRequest", ...(body === undefined || raw ? {} : { "content-type": "application/json" }) },
+  }).catch(() => { throw new ApiError("Could not reach the server. Check your connection.", 0); });
+  if (res.ok) return res;
+  if (res.status === 401 && path !== "/login" && path !== "/session") window.dispatchEvent(new Event("signed-out"));
+  const reply = (await res.json().catch(() => null)) as { error?: string } | null;
+  if (res.status === 401 && !reply?.error) throw new ApiError("Your sign-in has expired.", 401);
+  throw new ApiError(reply?.error ?? `The server replied with an error (${res.status}).`, res.status);
+}
+const read = async <T>(path: string) => (await call(path)).json() as Promise<T>;
+
+export const api = {
+  session: () => read<Session>("/session"),
+  login: (password: string) => call("/login", "POST", { password }),
+  logout: () => call("/logout", "POST"),
+  list: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
+  get: (id: string) => read<Meeting>(`/meetings/${id}`),
+  rename: (id: string, title: string) => call(`/meetings/${id}`, "PATCH", { title }),
+  nameSpeaker: (id: string, speaker: string, name: string) => call(`/meetings/${id}/speakers/${encodeURIComponent(speaker)}`, "PUT", { name }),
+  editSegment: (id: string, idx: number, change: { text: string; speaker: string }) => call(`/meetings/${id}/segments/${idx}`, "PATCH", change),
+  transcribe: (id: string, language: Language) => call(`/meetings/${id}/transcribe`, "POST", { language }),
+  summarize: (id: string) => call(`/meetings/${id}/summarize`, "POST"),
+  remove: (id: string) => call(`/meetings/${id}`, "DELETE"),
+};
+
+async function persist<T>(job: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await job(); }
+    catch (e) {
+      const permanent = e instanceof ApiError && e.status >= 400 && e.status < 500;
+      if (permanent || attempt === 4) throw e;
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+    }
+  }
+}
+
+/** Uploads in 8 MB parts, three at a time, so a dropped connection costs one part and not the whole file. */
+export async function upload(file: Blob, filename: string, language: Language, onProgress: (fraction: number) => void): Promise<string> {
+  const { id } = (await (await call("/meetings", "POST", { filename, contentType: file.type, size: file.size, language })).json()) as { id: string };
+  try {
+    const count = Math.ceil(file.size / PART_SIZE), parts: UploadedPart[] = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < count) {
+        const n = next++;
+        parts[n] = await persist(async () => (await call(`/meetings/${id}/parts/${n + 1}`, "PUT", file.slice(n * PART_SIZE, (n + 1) * PART_SIZE))).json() as Promise<UploadedPart>);
+        onProgress(parts.filter(Boolean).length / count);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    await persist(() => call(`/meetings/${id}/complete`, "POST", { parts }));
+    return id;
+  } catch (e) {
+    await api.remove(id).catch(() => undefined);
+    throw e;
+  }
+}

@@ -1,0 +1,73 @@
+# OpenMimi
+
+Self-hosted meeting transcription for Japanese and English. An open-source alternative to Notta that runs in your own Cloudflare account.
+
+- Record the microphone, a browser tab, or both, or upload an audio or video file up to 4 GB.
+- Get a transcript with speakers and times. Rename speakers, correct lines, and click a time to hear it.
+- Get minutes with decisions and action items, each linked to the moment it was said.
+- Search every transcript. Export Markdown, plain text or subtitles.
+
+There is no live transcription: the transcript appears after the meeting ends.
+
+## Deploy to Cloudflare
+
+You need Node 22 or later, a Cloudflare account on the Workers Paid plan, and an [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys). An OpenAI API key is optional and only used for minutes.
+
+The free Workers plan allows 10 ms of processing per step, which long transcripts are likely to exceed.
+
+```bash
+npm install
+npx wrangler login
+npm run deploy
+npx wrangler secret put APP_PASSWORD          # or use Cloudflare Access, see below
+npx wrangler secret put ELEVENLABS_API_KEY
+npx wrangler secret put OPENAI_API_KEY
+```
+
+The first deploy creates the database and storage bucket.
+
+## Who can sign in
+
+Everyone who can sign in can read, edit and delete every meeting. There are two ways to control who that is.
+
+**Shared password.** Set `APP_PASSWORD` to something long.
+
+**Cloudflare Access.** People sign in with their own email, and you choose which addresses or domains are allowed.
+
+1. In the Cloudflare dashboard, open **Workers & Pages**, select **openmimi**, then **Access**, and protect all traffic with a policy for your people.
+2. In **Zero Trust**, open the application that step created and copy its **Application Audience (AUD) tag**.
+3. Tell OpenMimi about it. The team domain looks like `your-team.cloudflareaccess.com`.
+
+```bash
+npx wrangler secret put ACCESS_AUD
+npx wrangler secret put ACCESS_TEAM_DOMAIN
+```
+
+OpenMimi then ignores `APP_PASSWORD` and checks the signature of every Access sign-in, so it stays locked even if the Access rule is removed.
+
+## Run locally
+
+```bash
+npm install
+cp .dev.vars.example .dev.vars   # then fill in the keys
+npm run dev                      # http://localhost:8787
+npm test
+```
+
+## Settings
+
+Change these under `vars` in `wrangler.jsonc`.
+
+| Name | Purpose |
+| --- | --- |
+| `ELEVENLABS_BASE_URL` | Use a regional ElevenLabs server, for example `https://api.eu.residency.elevenlabs.io`. |
+| `OPENAI_BASE_URL` | Use another server that supports OpenAI's Responses API. |
+| `SUMMARY_MODEL` | The model that writes the minutes. |
+
+## What leaves your account
+
+Recordings are stored in your R2 bucket and transcripts in your D1 database. The audio is sent to ElevenLabs. If you set an OpenAI key, the transcript text is sent to OpenAI with response storage turned off. Each provider's own data policy applies.
+
+## How it works
+
+`worker/` is the API and the background job, `src/` is the web app, and `shared/` holds the types and transcript code both use. An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to ElevenLabs Scribe v3, saves the transcript, and asks OpenAI for the minutes. If the minutes fail, the transcript is still kept.
