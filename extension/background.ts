@@ -30,7 +30,7 @@ answer("background", async (m): Promise<Reply> => {
       void next(close);
       return {};
     // An upload that hangs cannot be stopped from outside, so its page goes. The recording stays stored.
-    case "later": return next(async () => { if (await isOpen()) await chrome.offscreen.closeDocument(); await badge("alert"); return {}; });
+    case "later": return next(async () => { if (await isOpen()) { await tell({ to: "recorder", do: "giveUp" }); await chrome.offscreen.closeDocument(); } await badge("alert"); return {}; });
   }
 });
 

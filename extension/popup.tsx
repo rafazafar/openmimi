@@ -55,7 +55,8 @@ function Recording({ now, elevenlabs, onChange }: { now: Extract<State, { at: "r
   // Chrome only opens the side panel right after a click, so that goes before anything else.
   const listen = async () => {
     setProblem("");
-    try { await chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT }); const r = await tell({ to: "recorder", do: "listen" }); if (r?.problem) setProblem(r.problem); else window.close(); } catch (e) { setProblem(message(e)); }
+    // Not waiting for it, because the panel may take the place of this window.
+    try { const shown = chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT }), r = await tell({ to: "recorder", do: "listen" }); await shown; if (r?.problem) setProblem(r.problem); else window.close(); } catch (e) { setProblem(message(e)); }
   };
   return (
     <section className="live" aria-label={T("Recording", "録音中")}>
@@ -68,8 +69,21 @@ function Recording({ now, elevenlabs, onChange }: { now: Extract<State, { at: "r
       {sure ? <div className="ask" role="alertdialog" aria-label={T("Discard this recording?", "この録音を破棄しますか？")}><p>{T("Discard this recording? This cannot be undone.", "この録音を破棄しますか？元に戻すことはできません。")}</p><div className="pair"><button type="button" className="button" autoFocus onClick={() => setSure(false)}>{T("Keep recording", "録音を続ける")}</button><button type="button" className="button destructive" onClick={() => run("discard")}>{T("Discard", "破棄")}</button></div></div>
         : <><button type="button" className="button primary" onClick={() => run("finish")}><Icon n="stop" />{T("Finish and transcribe", "終了して文字起こし")}</button>
           <div className="pair"><button type="button" className="button" onClick={() => run(now.paused ? "resume" : "pause")}><Icon n={now.paused ? "mic" : "pause"} />{now.paused ? T("Resume", "再開") : T("Pause", "一時停止")}</button><button type="button" className="button danger" onClick={() => setSure(true)}>{T("Discard", "破棄")}</button></div>
-          {elevenlabs && <button type="button" className="button" title={T("The sound also goes to ElevenLabs as you record.", "録音中の音声は ElevenLabs にも送信されます。")} onClick={() => void listen()}><Icon n="text" />{T("Live transcript", "リアルタイム文字起こし")}</button>}{problem && <Problem>{problem}</Problem>}</>}
+          {elevenlabs && <button type="button" className="button" onClick={() => void listen()}><Icon n="text" />{T("Live transcript", "リアルタイム文字起こし")}</button>}
+          {elevenlabs && <p className="hint">{T("The live transcript also sends the sound to ElevenLabs while you record.", "リアルタイム文字起こしを使うと、録音中の音声が ElevenLabs にも送信されます。")}</p>}{problem && <Problem>{problem}</Problem>}</>}
       <p className="hint">{T("You can close this window. The recording goes on until you finish it or close the tab.", "このウィンドウは閉じてもかまいません。終了するか、タブを閉じるまで録音は続きます。")}</p>
+    </section>
+  );
+}
+
+function Uploading({ now, onChange }: { now: Extract<State, { at: "uploading" }>; onChange: () => void }) {
+  const [slow, setSlow] = useState(false);
+  // Offered only when nothing moves, so that a double click on Finish does not reach it.
+  useEffect(() => { setSlow(false); const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t); }, [now.fraction]);
+  return (
+    <section className="live"><p className="name" title={now.name}>{now.name}</p><p>{T("Uploading…", "アップロード中…")} {Math.round(now.fraction * 100)}%</p><progress max={1} value={now.fraction} aria-label={T("Upload", "アップロード")} />
+      <p className="hint">{T("The record opens when it is done. You can close this window, but keep Chrome open.", "完了すると記録が開きます。このウィンドウは閉じてもかまいませんが、Chrome は開いたままにしてください。")}</p>
+      {slow && <button type="button" className="button" onClick={() => void tell({ to: "background", do: "later" }).then(onChange)}>{T("Upload later", "後でアップロード")}</button>}
     </section>
   );
 }
@@ -112,7 +126,7 @@ function Popup() {
       <header><Brand /><IconButton icon="home" label={T("Open OpenMimi", "OpenMimi を開く")} onClick={() => visit()} /><IconButton icon="gear" label={T("Settings", "設定")} onClick={setUp} /></header>
       <main>
         {now?.at === "recording" && <Recording now={now} elevenlabs={elevenlabs} onChange={changed} />}
-        {now?.at === "uploading" && <section className="live"><p className="name" title={now.name}>{now.name}</p><p>{T("Uploading…", "アップロード中…")} {Math.round(now.fraction * 100)}%</p><progress max={1} value={now.fraction} aria-label={T("Upload", "アップロード")} /><p className="hint">{T("The record opens when it is done. You can close this window, but keep Chrome open.", "完了すると記録が開きます。このウィンドウは閉じてもかまいませんが、Chrome は開いたままにしてください。")}</p><button type="button" className="button" onClick={() => void tell({ to: "background", do: "later" }).then(changed)}>{T("Upload later", "後でアップロード")}</button></section>}
+        {now?.at === "uploading" && <Uploading now={now} onChange={changed} />}
         {now?.at === "failed" && <Problem>{`${T("The recording was not uploaded, but it is safe in this browser.", "録音をアップロードできませんでしたが、このブラウザに保存されています。")} ${now.problem}`}</Problem>}
         {idle && <Leftovers list={left} onChange={() => { if (now?.at === "failed") void tell({ to: "recorder", do: "dismiss" }).then(changed); else changed(); }} />}
         {idle && (!found || !tab ? <p className="wait"><span className="spin" />{T("Connecting…", "接続しています…")}</p>

@@ -20,7 +20,7 @@ const id = [...createHash("sha256").update(realpathSync(dist)).digest("hex").sli
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- the server ---------- */
-const server = { signedIn: true, broken: false, stuck: false, records: new Map() };
+const server = { signedIn: true, broken: false, stuck: false, speech: "elevenlabs", records: new Map() };
 const folder = (id, name, parentId, level = 2) => ({ id, name, parentId, root: !parentId, level, createdAt: 0, ownerId: null, everyone: level, starred: false, given: false });
 const read = async (req) => { const parts = []; for await (const p of req) parts.push(p); return Buffer.concat(parts); };
 const app = http.createServer(async (req, res) => {
@@ -28,10 +28,10 @@ const app = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost"), [, api, kind, rec, what, n] = url.pathname.split("/");
   if (api !== "api") { res.writeHead(200, { "content-type": "text/html", ...(server.signedIn ? { "set-cookie": "openmimi=yes; HttpOnly; SameSite=Strict; Path=/" } : {}) }); return res.end("<title>OpenMimi</title>"); }
   const known = server.signedIn && /openmimi=yes/.test(req.headers.cookie ?? "");
-  if (kind === "session") return send(200, { signedIn: known, missing: [], speech: "elevenlabs" });
+  if (kind === "session") return send(200, { signedIn: known, missing: [], speech: server.speech });
   if (!req.headers["x-requested-with"]) return send(400, { error: "Missing X-Requested-With header." });
   if (!known) return send(401, { error: "Sign in first." });
-  if (server.stuck && req.method !== "GET") return;
+  if (server.stuck && what === "parts") return;
   if (server.broken) return send(403, { error: "Not today." });
   if (kind === "folders") return send(200, [folder("f1", "Clients", null), folder("f2", "Acme", "f1"), folder("f3", "Only to read", null, 1)]);
   if (kind === "live") return send(200, { url: `ws://localhost:${app.address().port}/words` });
@@ -141,8 +141,8 @@ try {
   });
   await step("lets go of an upload that hangs, and still knows about it after Chrome restarts", async () => {
     let p = await popup(tab); await p.getByRole("button", { name: say("Start recording", "録音を開始") }).click(); await p.getByRole("timer").waitFor(); await wait(1000);
-    server.stuck = true; await p.getByRole("button", { name: say("Finish and transcribe", "終了して文字起こし") }).click(); const later = p.getByRole("button", { name: say("Upload later", "後でアップロード") }); await later.waitFor(); await wait(1000); await snap(p, "popup-uploading"); await later.click();
-    await p.getByRole("button", { name: say("Start recording", "録音を開始") }).waitFor(); await p.getByText(say("Not uploaded yet", "未アップロードの録音")).waitFor(); assert.equal(await badge(), "!"); server.stuck = false;
+    server.stuck = true; await p.getByRole("button", { name: say("Finish and transcribe", "終了して文字起こし") }).click(); const later = p.getByRole("button", { name: say("Upload later", "後でアップロード") }), half = server.records.size + 1; await until(() => server.records.size === half); assert.equal(await later.count(), 0); await later.waitFor({ timeout: 12_000 }); await snap(p, "popup-uploading"); await later.click();
+    await p.getByRole("button", { name: say("Start recording", "録音を開始") }).waitFor(); await p.getByText(say("Not uploaded yet", "未アップロードの録音")).waitFor(); assert.equal(await badge(), "!"); server.stuck = false; assert.equal(server.records.size, half - 1);
     await context.close(); context = await launch(); context.setDefaultTimeout(5000); await until(async () => (await badge()) === "!");
     setup = await context.newPage(); await setup.goto(`chrome-extension://${id}/setup.html`); await setup.setViewportSize({ width: 1000, height: 800 });
     // This browser forgets a sign-in that has no end date.
@@ -153,7 +153,11 @@ try {
     const p = await popup(tab); await p.getByRole("button", { name: say("Start recording", "録音を開始") }).click(); await p.getByRole("timer").waitFor(); const panel = await context.newPage(); await panel.setViewportSize({ width: 380, height: 700 }); await panel.goto(`chrome-extension://${id}/panel.html`);
     await wait(1500); assert.equal(await setup.evaluate(() => chrome.runtime.sendMessage({ to: "recorder", do: "words" })), null);
     await p.bringToFront(); await p.getByRole("button", { name: say("Live transcript", "リアルタイム文字起こし") }).click(); await panel.getByText("Heard 4 s").waitFor({ timeout: 12_000 }); await snap(panel, "panel"); await until(() => setup.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ["SIDE_PANEL"] })).length > 0));
-    const before = server.records.size; await panel.getByRole("button", { name: say("Finish and transcribe", "終了して文字起こし") }).click(); await until(() => server.records.size > before && record().done); await panel.getByText(say("Start a recording with", "ツールバーの OpenMimi")).waitFor(); await panel.close(); await p.close().catch(() => {});
+    const before = server.records.size; await panel.getByRole("button", { name: say("Finish and transcribe", "終了して文字起こし") }).click(); await until(() => server.records.size > before && record().done); await panel.getByText(say("Start a recording with", "ツールバーの OpenMimi")).waitFor(); await p.close().catch(() => {});
+    server.speech = "cloudflare"; server.broken = true; const q = await popup(tab); await q.getByRole("button", { name: say("Start recording", "録音を開始") }).or(q.getByRole("alert")).first().waitFor(); server.broken = false; await q.reload(); await q.getByRole("button", { name: say("Start recording", "録音を開始") }).click(); await q.getByRole("timer").waitFor(); await panel.getByText(say("needs an OpenMimi that uses", "を利用する OpenMimi が必要です")).waitFor(); await wait(800);
+    for (const x of [q, panel]) assert.equal(await x.getByRole("button", { name: say("Live transcript", "リアルタイム文字起こし") }).count(), 0);
+    server.broken = true; await panel.getByRole("button", { name: say("Finish and transcribe", "終了して文字起こし") }).click(); await panel.getByText(say("safe in this browser", "このブラウザに保存されています")).waitFor(); server.broken = false; server.speech = "elevenlabs";
+    await q.getByRole("button", { name: say("Discard", "破棄") }).click(); await q.getByRole("button", { name: say("Discard", "破棄") }).click(); await until(async () => (await badge()) === ""); await panel.close(); await q.close();
   });
   await step("takes a video from its address, and can still record the page instead", async () => {
     let p = await popup(tab, { url: "https://www.youtube.com/watch?v=abcdefghijk&list=x", title: "A talk" }); await p.getByRole("button", { name: say("Record the sound instead", "代わりに音声を録音") }).waitFor(); await wait(200); await snap(p, "popup-video"); await p.getByRole("combobox").nth(1).selectOption("f2");

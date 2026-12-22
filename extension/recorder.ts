@@ -1,4 +1,4 @@
-import { setServer, upload } from "../src/api";
+import { api, setServer, upload } from "../src/api";
 import { setWorklet } from "../src/live";
 import { message, T } from "../src/prefs";
 import { discard, handOver, record, type Recorder, unsaved } from "../src/recorder";
@@ -7,6 +7,8 @@ import { savedServer } from "./server";
 
 type Recording = { recorder: Recorder; name: string; warnings: string[]; heard: () => boolean; close: () => void };
 let now: { at: "idle" } | ({ at: "recording" } & Recording) | Extract<State, { at: "uploading" | "failed" }> = { at: "idle" };
+/** The record on the server that an upload is still filling. */
+let unfinished = "";
 const badge = (at: Badge) => tell({ to: "background", do: "badge", at });
 const mark = () => { if (now.at === "recording") return badge(now.warnings.length ? "alert" : now.recorder.paused ? "paused" : "recording"); };
 /** Nothing is going on any more. */
@@ -32,7 +34,10 @@ async function start(stream: string, { name, language, folder, mic }: Choice): P
     const sound = tab.getAudioTracks()[0]!;
     sound.addEventListener("ended", () => void finish());
     await mark();
-    if (sound.readyState === "ended") void finish();
+    if (sound.readyState === "ended") {
+      await recorder.stop(); played.close(); await discard(recorder.saved.id); void rest();
+      return { problem: T("The tab was closed before the recording started.", "録音を開始する前にタブが閉じられました。") };
+    }
   } catch (e) { tab.getTracks().forEach((t) => t.stop()); played.close(); throw e; }
   return {};
 }
@@ -56,8 +61,8 @@ async function send(id: string) {
     let made = "", problem: unknown;
     now = { at: "uploading", name, fraction: 0 }; setServer(server); await badge("uploading");
     await handOver(saved, async (file) => {
-      try { made = await upload(file, file.name, saved.language ?? "ja+en", saved.folder ?? null, (fraction) => { now = { at: "uploading", name, fraction }; }); return true; }
-      catch (e) { problem = e; return false; }
+      try { made = await upload(file, file.name, saved.language ?? "ja+en", saved.folder ?? null, (fraction) => { now = { at: "uploading", name, fraction }; }, (made) => { unfinished = made; }); return true; }
+      catch (e) { problem = e; return false; } finally { unfinished = ""; }
     });
     if (made) void rest(`${server}/m/${made}`); else if (problem) fail(problem); else void rest();
   } catch (e) { fail(e); }
@@ -73,6 +78,8 @@ setWorklet("/pcm.js");
 answer("recorder", async (m) => {
   switch (m.do) {
     case "state": return state();
+    // Otherwise it would stay on the server, never complete. A server that hangs must not hold this up.
+    case "giveUp": if (unfinished) await Promise.race([api.remove(unfinished).catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]); return {};
     case "listen": if (now.at === "recording") { setServer(savedServer()!); await now.recorder.listen(); } return {};
     case "words": return now.at === "recording" ? now.recorder.listener?.read() ?? null : null;
     case "unsent": return (await unsaved()).length;
