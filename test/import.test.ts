@@ -46,7 +46,11 @@ test("a translation comes along, line by line", async () => {
   expect((await send({ language: "en", lines: ["Yes.", ""] })).status).toBe(204);
   expect(await (await boss(`/meetings/${id}/translations/en`)).json()).toMatchObject({ language: "en", status: "ready", error: null, missing: 1, lines: { 0: "Yes." } });
 });
-test("only admins can import", async () => {
-  const { id, parts } = await start(member);
-  expect((await member(`/meetings/${id}/import`, "POST", { ...record, parts })).status).toBe(403);
+test("only someone who may edit the record can import into it", async () => {
+  const { id, parts } = await start(member), send = (who: typeof boss) => who(`/meetings/${id}/import`, "POST", { ...record, parts });
+  await env.DB.prepare("UPDATE meetings SET everyone = 1 WHERE id = ?").bind(id).run();
+  expect((await send(person("other@example.com", admin))).status).toBe(403);
+  await env.DB.prepare("UPDATE meetings SET everyone = 0 WHERE id = ?").bind(id).run();
+  expect((await send(person("other@example.com", admin))).status).toBe(404);
+  expect((await send(member)).status).toBe(204);
 });

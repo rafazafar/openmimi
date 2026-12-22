@@ -10,7 +10,7 @@ import type { Copied } from "../shared/events";
 import { EXPORTS } from "../shared/transcript";
 import { audioKey, getMeeting } from "./db";
 import { log } from "./events";
-import { adminOnly, type App, bad, changedOne, json, sendRecording, text } from "./http";
+import { type App, bad, changedOne, json, sendRecording, text } from "./http";
 import { checkOpening, deleteForever, needFolder, parent } from "./library";
 import { linkTitle, typeByName } from "./links";
 import { notice, pickTemplate } from "./minutes";
@@ -109,7 +109,7 @@ meetings.post("/meetings/:id/complete", async (c) => {
 });
 
 /** Finishes an upload with a transcript and minutes from another service, so nothing is transcribed or generated. */
-meetings.post("/meetings/:id/import", adminOnly, async (c) => {
+meetings.post("/meetings/:id/import", async (c) => {
   const id = c.req.param("id"), b = await json(c), { DB } = c.env, title = text(b.title, "Title", 200);
   const { segments, speakers, translation } = readTranscript(b), summary = b.summary === null ? null : parseSummary(b.summary);
   if (b.summary !== null && !summary) throw bad("These are not valid minutes.");
