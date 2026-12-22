@@ -13,6 +13,11 @@ export async function linkTitle(l: Link): Promise<string | null> {
 
 export const MEDIA: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", mp4: "video/mp4", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", webm: "audio/webm", flac: "audio/flac", aac: "audio/aac", mov: "video/quicktime" };
 export const typeByName = (name: string) => MEDIA[name.split(".").pop()?.toLowerCase() ?? ""];
+/** What to put after the name of a downloaded recording. The name it was uploaded with knows best. */
+export const endingOf = (filename: string, type: string) => {
+  const bare = type.split(";")[0]!.trim();
+  return typeByName(filename) ? filename.split(".").pop()!.toLowerCase() : Object.keys(MEDIA).find((k) => MEDIA[k] === bare) ?? bare.split("/").pop()!.replace(/^x-/, "");
+};
 const given = (r: Response) => { const d = r.headers.get("content-disposition") ?? "", star = /filename\*=(?:UTF-8|utf-8)''([^;]+)/.exec(d)?.[1]; try { return star ? decodeURIComponent(star) : /filename="?([^";]+)"?/.exec(d)?.[1] ?? null; } catch { return null; } };
 
 /** Follows redirects by hand, so that a public link cannot lead into a private network. */

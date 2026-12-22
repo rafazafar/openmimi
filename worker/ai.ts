@@ -15,6 +15,9 @@ export async function failure(provider: string, res: Response): Promise<Error> {
 /** The address and model are secrets, not `vars`, so that a private server is not named in the repository. */
 const aiServer = (env: Env) => ({ url: (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, ""), model: env.SUMMARY_MODEL || "gpt-6.2-sol" });
 
+/** The model as people know it, without the route some servers put in front, as in `openai/gpt-6.2-sol`. */
+export const modelName = (env: Env) => aiServer(env).model.split("/").pop()!;
+
 export type Message = { role: "user" | "assistant"; content: string };
 /** Who asked and what for, so the usage page can add it up. */
 export type Purpose = { kind: "minutes" | "ask" | "translate" | "insights"; user: string | null };

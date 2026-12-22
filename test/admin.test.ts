@@ -94,6 +94,24 @@ test("the log tells who opened, copied, shared and deleted a record", async () =
   expect((await log(`?user=${b}&group=export`)).events.map((e) => e.what)).toEqual([{ action: "export", format: "copy" }, { action: "export", format: "srt" }]);
 });
 
+test("downloading a recording names the file after the record and is logged once", async () => {
+  const ann = someone("ann12"), bob = someone("bob12"), id = await record(ann);
+  await env.DB.prepare("UPDATE meetings SET title = '定例: 7/9', filename = 'raw.M4A' WHERE id = ?").bind(id).run();
+  await env.FILES.put(`${id}/audio`, "sound", { httpMetadata: { contentType: "audio/mp4" } });
+  const played = await bob(`/meetings/${id}/audio`);
+  expect([await played.text(), played.headers.get("content-disposition")]).toEqual(["sound", null]);
+  expect(await did(id)).toEqual([]);
+  for (let i = 0; i < 2; i++) {
+    const res = await bob(`/meetings/${id}/audio?download`);
+    expect([await res.text(), res.headers.get("content-disposition")]).toEqual(["sound", `attachment; filename*=UTF-8''${encodeURIComponent("定例- 7-9.m4a")}`]);
+  }
+  expect((await about(id)).map((e) => e.what)).toEqual([{ action: "export", format: "media" }]);
+  await env.DB.prepare("UPDATE meetings SET title = 'Talk.mp4', filename = 'A video' WHERE id = ?").bind(id).run();
+  await env.FILES.put(`${id}/audio`, "film", { httpMetadata: { contentType: "video/mp4" } });
+  const film = await bob(`/meetings/${id}/audio?download`); await film.text();
+  expect(film.headers.get("content-disposition")).toBe("attachment; filename*=UTF-8''Talk.mp4");
+});
+
 test("the log keeps the names of private things private", async () => {
   const ann = someone("ann7"), bob = someone("bob7"), secret = await record(ann, { everyone: 0 }), hidden = await folder(ann, true), inside = await record(ann, { folder: hidden });
   for (const id of [secret, inside]) { await ann(`/meetings/${id}/sharing/${await idOf(bob)}`, "PUT", { level: 1 }); expect((await about(id))[0]!.target).toMatchObject({ name: null, state: "hidden" }); }

@@ -41,7 +41,7 @@ Open source, and hosted in your own Cloudflare account. An alternative to Notta.
 
 **Keep it organized.** Use folders and stars, and search every title and transcript with <kbd>⌘</kbd> <kbd>K</kbd>. Deleted recordings go to the trash first. Rules can sort, translate and prepare recordings, or clear out old ones.
 
-**Share it.** With [Cloudflare Access](#who-can-sign-in), each recording can be private or shared with colleagues. Export Markdown, plain text or subtitles.
+**Share it.** With [Cloudflare Access](#who-can-sign-in), each recording can be private or shared with colleagues. Export Markdown, plain text or subtitles, or download the recording itself.
 
 **Use it anywhere.** The app is in English and Japanese, has light and dark modes, and installs on a phone or computer from the browser.
 

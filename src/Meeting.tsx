@@ -5,7 +5,7 @@ import { folderPath, isWorking, type Language, type Meeting } from "../shared/ty
 import { api } from "./api";
 import { AskPanel } from "./Ask";
 import { InsightsPanel } from "./Insights";
-import { Confirm, exportItems, save, shareItem, useActions } from "./Library";
+import { Confirm, exportItems, mediaItem, save, shareItem, useActions } from "./Library";
 import { Divider } from "./Divider";
 import type { Media } from "./embed";
 import { FindPanel } from "./Find";
@@ -55,7 +55,7 @@ export function MeetingPage({ id }: { id: string }) {
   const edit = useCallback((idx: number, c: { text: string; speaker: string }) => change(api.editSegment(id, idx, c)), [change, id]);
   const rename = useCallback((speaker: string, name: string) => change(api.nameSpeaker(id, speaker, name)), [change, id]);
 
-  const name = m?.name ?? seenName(id), path = folders && m ? folderPath(folders, m.folderId) : [], hasText = Boolean(m?.segments.length), edits = m?.level === 2, settled = m !== null && edits && !working && m.status !== "uploading";
+  const name = m?.name ?? seenName(id), path = folders && m ? folderPath(folders, m.folderId) : [], hasText = Boolean(m?.segments.length), kept = m !== null && m.stored && m.status !== "uploading", edits = m?.level === 2, settled = m !== null && edits && !working && m.status !== "uploading";
   const current = m ? m.segments.findLastIndex((s) => s.start <= time + 0.05) : -1;
   const again = () => show(<AgainDialog language={m!.language} hasText={hasText} onRun={(l) => void change(api.transcribe(id, l))} />);
   const copy = () => void navigator.clipboard.writeText(exportMeeting(asShown(), "md", words())).then(() => { api.exported(id, "copy"); say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")); }, () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
@@ -94,7 +94,7 @@ export function MeetingPage({ id }: { id: string }) {
           {actions.share ? <button type="button" className="button wide-only" onClick={(e) => actions.share!("meetings", m, e.currentTarget)}><Icon n="share" />{T("Share", "共有")}</button> : <Off className="button wide-only" label={T("Share", "共有")} why={needsAccounts()}><Icon n="share" />{T("Share", "共有")}</Off>}
           <button type="button" className="button wide-only roomy" title={T("Find & replace", "検索と置換")} disabled={!hasText} aria-expanded={finding} onClick={() => (finding ? setFinding(false) : find())}><Icon n="replace" /><span>{T("Find & replace", "検索と置換")}</span></button>
           <span className="badged wide-only"><IconButton icon="clip" label={T("Attachments", "添付ファイル")} onClick={attach} />{m.notes.attachments.length > 0 && <i>{m.notes.attachments.length}</i>}</span>
-          {hasText && <Menu label={T("Download", "ダウンロード")} items={exportItems((f) => { save(m.name, f, exportMeeting(asShown(), f, words())); api.exported(id, f); })}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
+          {(hasText || kept) && <Menu label={T("Download", "ダウンロード")} items={[...(hasText ? exportItems((f) => { save(m.name, f, exportMeeting(asShown(), f, words())); api.exported(id, f); }) : []), kept && mediaItem(m)]}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
           {edits && <IconButton icon="folderMove" label={T("Move to Folder", "フォルダに移動")} onClick={() => actions.askMove([m])} />}
           {translation.button}
           <Menu label={T("More", "その他")} items={[

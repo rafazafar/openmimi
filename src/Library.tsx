@@ -87,6 +87,8 @@ export function useActions() {
 /** The menu entry for sharing, greyed out with its reason when it cannot work. */
 export const shareItem = (a: ReturnType<typeof useActions>, kind: "folders" | "meetings", x: { id: string; name: string; contentType?: string }): MenuItem => ({ label: T("Share", "共有"), icon: "share", why: needsAccounts(), run: a.share && (() => a.share!(kind, x)) });
 export const exportItems = (run: (f: ExportFormat) => void): MenuItem[] => (Object.keys(EXPORTS) as ExportFormat[]).map((f) => ({ label: formatName(f), icon: "download", run: () => run(f) }));
+/** Saves the recording itself. The server names the file and notes the download in the activity log. */
+export const mediaItem = (m: { id: string; contentType: string }): MenuItem => ({ label: m.contentType.startsWith("video/") ? T("Video", "動画") : T("Audio", "音声"), icon: "download", run: () => { const a = document.createElement("a"); a.href = `/api/meetings/${m.id}/audio?download`; a.download = ""; a.click(); } });
 
 /* ---------- dragging into folders ---------- */
 const DRAG = "application/x-openmimi";
@@ -164,7 +166,7 @@ function MeetingRow({ m, on, onPick, dragging, showPlace }: { m: MeetingListItem
       <td className="name"><div><FileIcon type={m.contentType} /><Link to={`/m/${m.id}`}>{m.name}</Link>{m.everyone === 0 && <Private />}{m.isPublic && !state && <SharedTag />}{state && <span className={`pill ${m.status}`}>{state}</span>}{place && <span className="pill place">{place.name}</span>}
         <span className="tools"><Star on={m.starred} onChange={(x) => a.star("meetings", m.id, x)} /><Menu label={m.name} items={[
           edit && { label: T("Rename", "名前を変更"), icon: "edit", run: () => a.rename(m) }, edit && { label: T("Move to Folder", "フォルダに移動"), icon: "folderMove", run: () => a.askMove([m]) }, shareItem(a, "meetings", m),
-          ...(m.status === "ready" || m.status === "summarizing" ? [null, ...exportItems((f) => void a.download(m, f))] : []),
+          ...(m.status === "ready" || m.status === "summarizing" ? [null, ...exportItems((f) => void a.download(m, f)), m.contentType !== "video/link" && mediaItem(m)] : []),
           ...(edit ? [null, { label: T("Delete", "削除"), icon: "trash" as const, danger: true, run: () => a.remove([m]) }] : [])]}><IconButton icon="more" label={T(`More for ${m.name}`, `${m.name} のメニュー`)} /></Menu></span></div></td>
       <td className="long">{length(m.duration)}</td><td className="date">{when(m.createdAt)}</td><td className="who"><Creator id={m.ownerId} /></td>
     </tr>

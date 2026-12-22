@@ -106,7 +106,7 @@ export function Conversation({ id, about, onStarted }: { id: string | null; abou
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
         <textarea rows={1} maxLength={MAX_QUESTION} disabled={why !== null} value={draft} aria-label={T("Your question", "質問")} placeholder={about ? T("Ask about this meeting", "この会議について質問") : T("Ask about all your records", "すべての記録について質問")} onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(draft); } }} />
-        <div><span className="scope"><Icon n={about ? "wave" : "folder"} size={12} /><span>{about ? about.meeting.name : T("All Records", "すべての記録")}</span></span>
+        <div><span className="scope"><Icon n={about ? "wave" : "folder"} size={12} /><span>{about ? about.meeting.name : T("All Records", "すべての記録")}</span></span>{session.summaries && session.model && <span className="model" title={session.model}>{session.model}</span>}
           {live ? <IconButton icon="stop" size={14} className="send" label={T("Stop", "停止")} onClick={() => { const m = stop.current, text = live.text; stop.current = null; m?.abort(); setLive(null); if (text) setMessages((x) => [...x!, { role: "assistant", content: text, sources: [] }]); }} />
             : <button className="icon-button send" aria-label={T("Send", "送信")} title={T("Send", "送信")} disabled={!draft.trim() || why !== null}><Icon n="arrowUp" size={16} /></button>}</div>
       </form>

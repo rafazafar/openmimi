@@ -10,9 +10,9 @@ import type { Copied } from "../shared/events";
 import { EXPORTS } from "../shared/transcript";
 import { audioKey, getMeeting } from "./db";
 import { log } from "./events";
-import { type App, bad, changedOne, json, sendRecording, text } from "./http";
+import { type App, bad, changedOne, fileName, json, sendRecording, text } from "./http";
 import { checkOpening, deleteForever, needFolder, parent } from "./library";
-import { linkTitle, typeByName } from "./links";
+import { endingOf, linkTitle, typeByName } from "./links";
 import { notice, pickTemplate } from "./minutes";
 import { notes, settleHighlights } from "./notes";
 import { liveAddress } from "./providers";
@@ -235,5 +235,15 @@ meetings.post("/meetings/:id/exports", async (c) => {
   return c.body(null, 204);
 });
 
-meetings.get("/meetings/:id/audio", (c) => sendRecording(c.env, audioKey(c.req.param("id")), c.req.raw.headers));
+/** Plays the recording, or with `?download` saves the file under the name of the record. */
+meetings.get("/meetings/:id/audio", async (c) => {
+  const id = c.req.param("id"), res = await sendRecording(c.env, audioKey(id), c.req.raw.headers);
+  if (c.req.query("download") === undefined || !res.ok) return res;
+  const m = (await oneMeeting<{ filename: string }>(c.env.DB, c.var.reach, id, ", m.filename"))!, ending = `.${endingOf(m.filename, res.headers.get("content-type") ?? "")}`;
+  const name = m.name.toLowerCase().endsWith(ending) ? m.name.slice(0, -ending.length) : m.name;
+  res.headers.set("content-disposition", `attachment; ${fileName(`${name.replace(/[/\\:*?"<>|]/g, "-")}${ending}`)}`);
+  res.headers.set("cache-control", "no-store");
+  await log(c.env.DB, c.var.user, { action: "export", format: "media" }, { kind: "meeting", id });
+  return res;
+});
 meetings.route("/", notes).route("/", translate);

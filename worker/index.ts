@@ -3,6 +3,7 @@ import { deleteCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import type { Session } from "../shared/types";
+import { modelName } from "./ai";
 import { analytics } from "./analytics";
 import { ask } from "./ask";
 import { COOKIE, missingSettings, passwordMatches, startSession, usesAccess, whoIs } from "./auth";
@@ -39,7 +40,7 @@ app.use(async (c, next) => { if (c.req.method !== "GET" && !c.req.header("x-requ
 
 app.get("/session", async (c) => {
   const user = await whoIs(c), access = usesAccess(c.env), me = user && { id: user.id, name: user.name, email: user.email, picture: user.picture, settings: user.settings };
-  return c.json<Session>({ signedIn: user !== null, missing: missingSettings(c.env), access, accounts: access, admin: user?.admin ?? false, firstAdmin: Boolean(c.env.ADMIN_EMAIL), summaries: Boolean(c.env.OPENAI_API_KEY), mail: access && usesMail(c.env), me, workspace: user && (await getWorkspace(c.env.DB)) });
+  return c.json<Session>({ signedIn: user !== null, missing: missingSettings(c.env), access, accounts: access, admin: user?.admin ?? false, firstAdmin: Boolean(c.env.ADMIN_EMAIL), summaries: Boolean(c.env.OPENAI_API_KEY), model: user && modelName(c.env), mail: access && usesMail(c.env), me, workspace: user && (await getWorkspace(c.env.DB)) });
 });
 app.post("/login", async (c) => {
   if (usesAccess(c.env)) throw bad("This site signs people in with Cloudflare Access.");

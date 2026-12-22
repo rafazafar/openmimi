@@ -20,7 +20,7 @@ function what({ what: w, target }: Event, name: Named): string {
   switch (w.action) {
     case "view": return T("Opened", "閲覧");
     case "visit": return T("Opened with the public link", "公開リンクから閲覧");
-    case "export": return w.format === "copy" ? T("Copied the text", "テキストをコピー") : w.format === "map" ? T("Downloaded the mind map", "マインドマップをダウンロード") : w.format === "file" ? T("Downloaded an attachment", "添付ファイルをダウンロード") : T(`Downloaded as ${formatName(w.format)}`, `ダウンロード（${formatName(w.format)}）`);
+    case "export": return w.format === "copy" ? T("Copied the text", "テキストをコピー") : w.format === "map" ? T("Downloaded the mind map", "マインドマップをダウンロード") : w.format === "file" ? T("Downloaded an attachment", "添付ファイルをダウンロード") : w.format === "media" ? T("Downloaded the recording", "録音・録画をダウンロード") : T(`Downloaded as ${formatName(w.format)}`, `ダウンロード（${formatName(w.format)}）`);
     case "share": return w.person === null ? T(`Set access for everyone: ${access(w.level)}`, `全員のアクセス権を変更：${access(w.level)}`) : T(`Set access for ${name(w.person)}: ${access(w.level)}`, `${name(w.person)}のアクセス権を変更：${access(w.level)}`);
     case "link": return w.state === "made" ? T("Created a public link", "公開リンクを作成") : w.state === "changed" ? T("Changed the public link", "公開リンクを変更") : T("Removed the public link", "公開リンクを削除");
     case "trash": return T("Moved to trash", "ゴミ箱に移動");

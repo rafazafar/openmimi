@@ -4,7 +4,7 @@ import type { Segment } from "../shared/types";
 import { ownerOf } from "./auth";
 import { getSegments } from "./db";
 import { log } from "./events";
-import { type App, bad, changedOne, json, text } from "./http";
+import { type App, bad, changedOne, fileName, json, text } from "./http";
 import { later, mailComment } from "./mail";
 import type { Record1 } from "./meetings";
 import { dropTranslated } from "./words";
@@ -124,7 +124,7 @@ notes.get("/meetings/:id/attachments/:item", async (c) => {
   if (!a || !o) throw bad("Not found.", 404);
   const shown = c.req.query("show") !== undefined && SHOWN.includes(a.type);
   if (!shown) await log(c.env.DB, c.var.user, { action: "export", format: "file" }, { kind: "meeting", id });
-  return new Response(o.body, { headers: { "content-type": shown ? a.type : "application/octet-stream", "content-length": String(o.size), "content-disposition": `${shown ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(a.name).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16)}`)}`, "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cache-control": "private, max-age=3600" } });
+  return new Response(o.body, { headers: { "content-type": shown ? a.type : "application/octet-stream", "content-length": String(o.size), "content-disposition": `${shown ? "inline" : "attachment"}; ${fileName(a.name)}`, "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cache-control": "private, max-age=3600" } });
 });
 notes.delete("/meetings/:id/attachments/:item", async (c) => {
   const { id, item } = c.req.param();

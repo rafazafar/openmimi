@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import app from "../worker/index";
+import { modelName } from "../worker/ai";
 import { access, ask, forged, now, serveKeys, token } from "./people";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -8,7 +9,11 @@ test("a visitor with a valid Access token gets in", async () => {
   serveKeys();
   const h = { "cf-access-jwt-assertion": await token() };
   expect((await ask(access, "/meetings", h)).status).toBe(200);
-  expect(await (await ask(access, "/session", h)).json()).toMatchObject({ signedIn: true, access: true, missing: [] });
+  expect(await (await ask(access, "/session", h)).json()).toMatchObject({ signedIn: true, access: true, missing: [], model: "house-model" });
+  expect(await (await ask(access, "/session")).json()).toMatchObject({ signedIn: false, model: null });
+});
+test("the model is shown without the route in front of it", () => {
+  expect(["cx/bla-bla", "@cf/openai/gpt-oss-120b", "bla-bla"].map((SUMMARY_MODEL) => modelName({ ...access, SUMMARY_MODEL } as Env))).toEqual(["bla-bla", "gpt-oss-120b", "bla-bla"]);
 });
 test("tokens that are forged, expired, or for another app or team are refused", async () => {
   serveKeys();

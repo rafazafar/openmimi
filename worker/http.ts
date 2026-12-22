@@ -36,6 +36,8 @@ export async function sendPicture(c: Context<App>, key: string) {
   // The address changes with every upload, so the picture itself never does.
   return new Response(o.body, { headers: { "content-type": o.httpMetadata?.contentType ?? "image/png", "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
 }
+/** The part of a content-disposition header that names the file, in any script. */
+export const fileName = (name: string) => `filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16)}`)}`;
 /** A recording, or the part of it a player asks for. */
 export async function sendRecording(env: Env, key: string, asked: Headers) {
   const stored = await env.FILES.head(key), wants = asked.get("range");

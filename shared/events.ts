@@ -1,8 +1,8 @@
 import type { ExportFormat } from "./transcript";
 import type { Level, Role, WorkspaceSettings } from "./types";
 
-/** `map` is the mind map as a picture, `file` an attachment. */
-export type Copied = ExportFormat | "copy" | "map" | "file";
+/** `map` is the mind map as a picture, `file` an attachment, `media` the recording itself. */
+export type Copied = ExportFormat | "copy" | "map" | "file" | "media";
 /** One thing that happened. `visit` is somebody without an account opening a public link. */
 export type Happening =
   | { action: "view" | "visit" | "trash" | "restore" }
