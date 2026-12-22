@@ -4,6 +4,7 @@ import { toSegments } from "../shared/transcript";
 import type { Language } from "../shared/types";
 import { audioKey, getSegments, getSpeakers, rawKey } from "./db";
 import { summarize, templateSections } from "./minutes";
+import { settleHighlights } from "./notes";
 import { transcribe, type Transcription } from "./providers";
 
 export type ProcessParams = { meetingId: string; from: "audio" | "transcript" };
@@ -42,6 +43,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
             DB.prepare(`INSERT INTO speakers SELECT ?1, key, value FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(t.speaker_names ?? {})),
             DB.prepare("UPDATE meetings SET status = 'summarizing', summary = NULL, summary_edited = 0, insights = NULL, duration = ?3 WHERE id = ?1 AND run_id = ?2").bind(id, run, t.audio_duration_secs ?? segments.at(-1)!.end),
           ]);
+          await settleHighlights(DB, id, true);
         });
       } catch (e) {
         // Transcribing again must not hide a transcript that already worked.

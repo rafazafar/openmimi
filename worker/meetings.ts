@@ -1,19 +1,22 @@
 import { Hono } from "hono";
 import { isWritten } from "../shared/languages";
 import { parseSummary } from "../shared/minutes";
-import { isLanguage, isWorking, type Language, MAX_SIZE, PART_SIZE, type UploadedPart } from "../shared/types";
+import { MAX_LINE } from "../shared/notes";
+import { isLanguage, isWorking, type Language, type Level, MAX_SIZE, PART_SIZE, type UploadedPart } from "../shared/types";
 import { folderLevel, oneMeeting, reach, type Reach } from "./access";
 import { ownerOf } from "./auth";
 import { audioKey, getMeeting } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
 import { deleteForever, needFolder, parent } from "./library";
 import { notice, pickTemplate } from "./minutes";
+import { notes, settleHighlights } from "./notes";
 import type { ProcessParams } from "./process";
 import { getWorkspace } from "./workspace";
 
-type Record1 = { Bindings: Env; Variables: App["Variables"] & { reach: Reach } };
+export type Record1 = { Bindings: Env; Variables: App["Variables"] & { reach: Reach; level: Level } };
 export const meetings = new Hono<Record1>();
 
+const COMMENTS = /^\/api\/meetings\/[^/]+\/comments(\/|$)/;
 // Everything about one record passes here first, so no route below can forget to check.
 meetings.use("/meetings/:id/*", async (c, next) => {
   const r = await reach(c.env.DB, c.var.user), m = await oneMeeting(c.env.DB, r, c.req.param("id"));
@@ -21,8 +24,8 @@ meetings.use("/meetings/:id/*", async (c, next) => {
     if (c.req.method === "DELETE") return c.body(null, 204);
     throw bad("This meeting does not exist.", 404);
   }
-  if (c.req.method !== "GET" && m.level < 2) throw bad("You can view this record but not change it.", 403);
-  c.set("reach", r);
+  if (c.req.method !== "GET" && m.level < 2 && !COMMENTS.test(c.req.path)) throw bad("You can view this record but not change it.", 403);
+  c.set("reach", r); c.set("level", m.level);
   await next();
 });
 
@@ -146,8 +149,9 @@ meetings.put("/meetings/:id/speakers/:speaker", async (c) => {
 });
 meetings.patch("/meetings/:id/segments/:idx", async (c) => {
   const b = await json(c), { id, idx } = c.req.param();
-  const words = b.text === undefined ? null : text(b.text, "Text", 5000), speaker = b.speaker === undefined ? null : text(b.speaker, "Speaker", 80);
+  const words = b.text === undefined ? null : text(b.text, "Text", MAX_LINE), speaker = b.speaker === undefined ? null : text(b.speaker, "Speaker", 80);
   changedOne(await c.env.DB.prepare("UPDATE segments SET text = COALESCE(?, text), speaker = COALESCE(?, speaker) WHERE meeting_id = ? AND idx = ?").bind(words, speaker, id, Number(idx)).run());
+  if (words !== null) await settleHighlights(c.env.DB, id);
   return c.body(null, 204);
 });
 /** Moves a record to the trash. An upload that never finished has nothing worth keeping. */
@@ -173,3 +177,4 @@ meetings.get("/meetings/:id/audio", async (c) => {
   headers.set("content-length", String(length));
   return new Response(object.body, { status: 206, headers });
 });
+meetings.route("/", notes);

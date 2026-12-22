@@ -1,22 +1,26 @@
-import { memo, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { clock, exportMeeting, speakerName } from "../shared/transcript";
-import { folderPath, isWorking, type Language, type Meeting, type Segment } from "../shared/types";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { clock, exportMeeting } from "../shared/transcript";
+import { folderPath, isWorking, type Language, type Meeting } from "../shared/types";
 import { api } from "./api";
 import { AskPanel } from "./Ask";
 import { InsightsPanel } from "./Insights";
-import { exportItems, save, shareItem, useActions } from "./Library";
+import { Confirm, exportItems, save, shareItem, useActions } from "./Library";
+import { FindPanel } from "./Find";
 import { MinutesPane } from "./Minutes";
 import { languageChoices } from "./New";
+import { AttachmentsDialog, BookmarksPanel, CommentsPanel, type Target, useKinds } from "./Notes";
 import { needsAccounts } from "./people";
+import { Player } from "./Player";
 import { length, message, said, spokenName, T, usePrefs, when, words } from "./prefs";
 import { Sidebar } from "./Shell";
 import { seenName, useApp } from "./store";
-import { Dialog, Empty, Face, FileIcon, Icon, IconButton, type IconName, Link, Menu, type MenuItem, Off, OffIcon, Select, Star, Tabs, useEscape } from "./ui";
+import { type Jump, type Seeking, Transcript } from "./Transcript";
+import { Dialog, Empty, FileIcon, Icon, IconButton, type IconName, Link, Menu, type MenuItem, Off, OffIcon, Select, Star, Tabs, useEscape } from "./ui";
 
 /** What is open next to the transcript. The minutes move in with the transcript when something else takes their place. */
-type Panel = "ask" | "insights";
+type Panel = "ask" | "marks" | "comments" | "insights";
 type Side = "minutes" | Panel | null;
-const PANELS = (): [Panel, IconName, string][] => [["ask", "spark", T("Ask AI", "AIに質問")], ["insights", "pie", T("Insights", "分析")]];
+const PANELS = (): [Panel, IconName, string][] => [["ask", "spark", T("Ask AI", "AIに質問")], ["marks", "mark", T("Bookmarks", "ブックマーク")], ["comments", "comment", T("Comments", "コメント")], ["insights", "pie", T("Insights", "分析")]];
 
 export function MeetingPage({ id }: { id: string }) {
   const { changed, folders, show, version, say } = useApp(), actions = useActions(), { lang } = usePrefs();
@@ -52,6 +56,17 @@ export function MeetingPage({ id }: { id: string }) {
   const again = () => show(<AgainDialog language={m!.language} hasText={hasText} onRun={(l) => void change(api.transcribe(id, l))} />);
   const copy = () => void navigator.clipboard.writeText(exportMeeting(m!, "md", words())).then(() => say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")), () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
 
+  const kinds = useKinds(), kindsRef = useMemo(() => kinds, [JSON.stringify(kinds.all)]), [finding, setFinding] = useState(false), [seeking, setSeeking] = useState<Seeking>(null), [target, setTarget] = useState<Target>(null), [fresh, setFresh] = useState<string | null>(null);
+  const look = useCallback((s: Seeking, start: number | null) => { setSeeking(s); if (start !== null) setJump((j) => ({ t: start, n: j.n + 1 })); }, []);
+  const find = () => { setTab("transcript"); if (!matchMedia(WIDE).matches) setSide("minutes"); setFinding(true); }, attach = () => show(<AttachmentsDialog id={id} name={m!.name} edits={Boolean(edits)} onChange={() => void load()} />);
+  const copyText = useCallback((t: string) => void navigator.clipboard.writeText(t).then(() => say(T("Copied.", "コピーしました。")), () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true)), [say]);
+  const bookmark = useCallback(async (at: number, kind: string) => {
+    let made = "";
+    if (await change(api.bookmark(id, kind, at).then((x) => { made = x; }))) say(T(`Bookmarked at ${clock(at)}.`, `${clock(at)} にブックマークしました。`), false, { label: T("Add a note", "メモを追加"), run: () => { setFresh(made); setSide("marks"); } });
+  }, [change, id, say]);
+  const comment = useCallback((t: Target) => { setTarget(t); setSide("comments"); }, []);
+  const merge = useCallback((idx: number) => void change(api.merge(id, idx)), [change, id]);
+  const mergeAll = () => show(<Confirm title={T("Merge lines by the same speaker?", "同じ話者の行を結合しますか？")} action={T("Merge", "結合")} plain onYes={() => void change(api.merge(id).then((n) => say(n ? T(`Merged ${n} ${n === 1 ? "line" : "lines"}.`, `${n}行を結合しました。`) : T("There was nothing to merge.", "結合できる行はありませんでした。"))))}>{T("Neighbouring lines by one speaker become a single line. To split them again you would have to re-transcribe.", "続けて話した同じ話者の行が1行になります。元に戻すには再度文字起こしが必要です。")}</Confirm>);
   const beside = side === "minutes", minutes = m && <MinutesPane m={m} edits={Boolean(edits)} onSeek={seek} onSaved={(s) => setM((x) => x && { ...x, ...s, edited: true })} onReload={() => void load()} run={change} />;
   const wide = useWide(), together = !beside || !wide, panel = PANELS().find(([k]) => k === side), shut = () => setSide("minutes"), tone = (s: string) => speakers.indexOf(s) % 6;
   const panelHead = (more?: ReactNode) => <header><Icon n={panel![1]} /><h2>{panel![2]}</h2>{more}<IconButton icon="x" label={T("Close", "閉じる")} onClick={shut} /></header>;
@@ -70,15 +85,15 @@ export function MeetingPage({ id }: { id: string }) {
           <IconButton icon="panel" label={beside ? T("Show minutes in a tab", "議事録をタブで表示") : T("Show minutes on the side", "議事録を横に表示")} aria-pressed={beside} className="wide-only" onClick={() => setSide(beside ? null : "minutes")} />
           <Star on={m.starred} className="wide-only" onChange={(on) => void change(api.star("meetings", id, on))} />
           {actions.share ? <button type="button" className="button wide-only" onClick={() => actions.share!("meetings", m)}><Icon n="share" />{T("Share", "共有")}</button> : <Off className="button wide-only" label={T("Share", "共有")} why={needsAccounts()}><Icon n="share" />{T("Share", "共有")}</Off>}
-          <Off className="button wide-only" label={T("Find & replace", "検索と置換")}><Icon n="replace" />{T("Find & replace", "検索と置換")}</Off>
-          <OffIcon icon="clip" label={T("Attachments", "添付ファイル")} className="wide-only" />
+          <button type="button" className="button wide-only roomy" title={T("Find & replace", "検索と置換")} disabled={!hasText} aria-expanded={finding} onClick={() => (finding ? setFinding(false) : find())}><Icon n="replace" /><span>{T("Find & replace", "検索と置換")}</span></button>
+          <span className="badged wide-only"><IconButton icon="clip" label={T("Attachments", "添付ファイル")} onClick={attach} />{m.notes.attachments.length > 0 && <i>{m.notes.attachments.length}</i>}</span>
           {hasText && <Menu label={T("Download", "ダウンロード")} items={exportItems((f) => save(m.name, f, exportMeeting(m, f, words())))}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
           {edits && <IconButton icon="folderMove" label={T("Move to Folder", "フォルダに移動")} onClick={() => actions.askMove([m])} />}
           <OffIcon icon="translate" label={T("Translate", "翻訳")} className="wide-only" />
           <Menu label={T("More", "その他")} items={[
             edits && { label: T("Rename", "名前を変更"), icon: "edit", run: () => actions.rename(m) }, edits && { label: T("Move to Folder", "フォルダに移動"), icon: "folderMove", run: () => actions.askMove([m]) }, { label: m.starred ? T("Remove star", "スターを外す") : T("Star", "スターを付ける"), icon: "star", run: () => void change(api.star("meetings", id, !m.starred)) },
             ...PANELS().map(([k, icon, label]): MenuItem => ({ label, icon, run: () => setSide(k) })), null, hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy }, settled && { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: again }, null,
-            shareItem(actions, "meetings", m), { label: T("Find & replace", "検索と置換"), icon: "replace" }, { label: T("Translate", "翻訳"), icon: "translate" }, null,
+            shareItem(actions, "meetings", m), hasText && { label: T("Find & replace", "検索と置換"), icon: "replace", run: find }, { label: T("Attachments", "添付ファイル"), icon: "clip", hint: m.notes.attachments.length ? String(m.notes.attachments.length) : undefined, run: attach }, hasText && settled && { label: T("Merge lines by the same speaker", "同じ話者の行を結合"), icon: "merge", run: mergeAll }, { label: T("Translate", "翻訳"), icon: "translate" }, null,
             edits && { label: T("Delete", "削除"), icon: "trash", danger: true, run: () => actions.remove([m]) }]}><IconButton icon="more" label={T("More", "その他")} /></Menu>
         </div>}
       </header>
@@ -94,16 +109,20 @@ export function MeetingPage({ id }: { id: string }) {
             <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>ElevenLabs Scribe v3</b></span>{settled && <button type="button" className="link" onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}</div>
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
             {m.status === "failed" && !hasText && <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
-            {hasText && <Transcript m={m} speakers={speakers} current={current} audio={audio} jump={jump} locked={working || !edits} lang={lang} onSeek={seek} onEdit={edit} onRename={rename} />}
+            {hasText && <Transcript m={m} speakers={speakers} current={current} audio={audio} jump={jump} locked={working || !edits} lang={lang} seeking={seeking} kinds={kindsRef} onSeek={seek} onEdit={edit} onRename={rename} onComment={comment} onMerge={merge} onBookmark={bookmark} onCopy={copyText}
+              onHighlight={(parts, color) => void change(api.highlight(id, color, parts))} onRecolor={(x, color) => void change(api.changeHighlight(id, x, color))} onUnhighlight={(x) => void change(api.removeHighlight(id, x))} />}
           </>}
         </section>
+        {finding && m && hasText && !(together && tab === "minutes") && <FindPanel m={m} edits={settled} onSeeking={look} onReload={load} onClose={() => setFinding(false)} />}
         {panel && m && <aside className="side-panel" aria-label={panel[2]}>
           {side === "ask" ? <AskPanel m={m} onSeek={visit} tools={panelHead} /> : panelHead()}
+          {side === "marks" && <BookmarksPanel m={m} kinds={kinds} edits={Boolean(edits)} focus={fresh} onSeek={visit} run={change} />}
+          {side === "comments" && <CommentsPanel m={m} target={target} onTarget={setTarget} onSeek={visit} run={change} />}
           {side === "insights" && <InsightsPanel m={m} tone={tone} edits={Boolean(settled)} onSeek={visit} run={change} />}
         </aside>}
         {!together && <aside className="minutes" aria-label={T("Minutes", "議事録")}>{minutes}</aside>}
-        <div className="rail" role="toolbar" aria-orientation="vertical" aria-label={T("Panels", "パネル")}>{PANELS().map(([k, icon, label]) => <IconButton key={k} icon={icon} label={label} aria-pressed={side === k} onClick={() => setSide(side === k ? "minutes" : k)} />)}<OffIcon icon="mark" label={T("Bookmarks", "ブックマーク")} /><OffIcon icon="comment" label={T("Comments", "コメント")} /></div>
-        {m && m.status !== "uploading" && <Player audio={audio} src={`/api/meetings/${id}/audio`} duration={m.duration} start={start.current} time={time} onTime={setTime} />}
+        <div className="rail" role="toolbar" aria-orientation="vertical" aria-label={T("Panels", "パネル")}>{PANELS().map(([k, icon, label]) => <IconButton key={k} icon={icon} label={label} aria-pressed={side === k} onClick={() => setSide(side === k ? "minutes" : k)} />)}</div>
+        {m && m.status !== "uploading" && <Player audio={audio} src={`/api/meetings/${id}/audio`} duration={m.duration} start={start.current} time={time} onTime={setTime} marks={m.notes.bookmarks} kinds={kinds} onBookmark={edits ? (at, kind) => void bookmark(at, kind) : undefined} />}
       </div>
     </div>
   );
@@ -127,94 +146,7 @@ function AgainDialog({ language, hasText, onRun }: { language: Language; hasText
     <Dialog title={T("Re-transcribe", "再度文字起こし")} onClose={() => show(null)} onSubmit={() => { show(null); onRun(choice); }}
       actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary">{T("Transcribe", "文字起こしを開始")}</button></>}>
       <label className="field"><span>{T("Spoken language", "話されている言語")}</span><Select value={choice} options={languageChoices()} onChange={setChoice} /></label>
-      {hasText && <p className="hint">{T("This replaces the transcript, including your corrections.", "修正した内容も含めて、現在の文字起こしは置き換えられます。")}</p>}
+      {hasText && <p className="hint">{T("This replaces the transcript, including your corrections. Highlights stay where the same words are found again.", "修正した内容も含めて、現在の文字起こしは置き換えられます。ハイライトは、同じ言葉が見つかった箇所にのみ残ります。")}</p>}
     </Dialog>
-  );
-}
-
-type LineActions = { onSeek: (t: number) => void; onEdit: (idx: number, c: { text: string; speaker: string }) => Promise<boolean>; onRename: (speaker: string, name: string) => Promise<boolean> };
-/** A moment to scroll to. `n` goes up each time, so the same moment can be visited twice. */
-type Jump = { t: number; n: number };
-type TranscriptProps = LineActions & { m: Meeting; speakers: string[]; current: number; jump: Jump; audio: RefObject<HTMLAudioElement | null>; locked: boolean; lang: string };
-
-function Transcript({ m, speakers, current, jump, audio, ...rest }: TranscriptProps) {
-  const list = useRef<HTMLOListElement>(null), lastScroll = useRef(0);
-  useEffect(() => {
-    const touched = () => { lastScroll.current = Date.now(); };
-    addEventListener("wheel", touched, { passive: true }); addEventListener("touchmove", touched, { passive: true });
-    return () => { removeEventListener("wheel", touched); removeEventListener("touchmove", touched); };
-  }, []);
-  useEffect(() => {
-    // Follow playback, but leave the page alone while someone is reading elsewhere or editing.
-    if (audio.current?.paused !== false || Date.now() - lastScroll.current < 5000 || list.current?.querySelector("textarea")) return;
-    list.current?.children[current]?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [current, audio]);
-  useEffect(() => {
-    const i = jump.n ? m.segments.findLastIndex((s) => s.start <= jump.t + 0.05) : -1;
-    if (i >= 0) list.current?.children[i]?.scrollIntoView({ block: "center" });
-  }, [jump]);
-  return (
-    <ol className="transcript" ref={list}>
-      {m.segments.map((s, i) => <Line key={s.idx} s={s} name={speakerName(m.speakers, s.speaker, words())} tone={speakers.indexOf(s.speaker) % 6} now={i === current} names={m.speakers} speakers={speakers} {...rest} />)}
-    </ol>
-  );
-}
-
-/** `lang` is only here so that a change of interface language redraws the line. */
-type LineProps = LineActions & { s: Segment; name: string; tone: number; now: boolean; names: Record<string, string>; speakers: string[]; locked: boolean; lang: string };
-const Line = memo(function Line({ s, name, tone, now, names, speakers, locked, onSeek, onEdit, onRename }: LineProps) {
-  const [editing, setEditing] = useState<{ text: string; speaker: string } | null>(null), [renaming, setRenaming] = useState<string | null>(null);
-  const saveName = async () => { const n = renaming?.trim(); if (n && n !== name) await onRename(s.speaker, n); setRenaming(null); };
-  const open = () => { if (!locked) setEditing({ text: s.text, speaker: s.speaker }); };
-  return (
-    <li className={`tone-${tone} ${now ? "now" : ""}`}>
-      <div className="who">
-        <Face />
-        {renaming !== null
-          ? <input className="speaker" aria-label={T("Speaker name, used for all of their lines", "話者名（この話者のすべての発言に反映）")} autoFocus maxLength={80} value={renaming} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setRenaming(e.target.value)} onBlur={() => void saveName()}
-              onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
-          : <button type="button" className="speaker" disabled={locked} title={T("Rename this speaker everywhere", "この話者の名前をまとめて変更")} onClick={() => setRenaming(name)}>{name}</button>}
-        <button type="button" className="time" onClick={() => onSeek(s.start)} aria-label={T(`Play from ${clock(s.start)}`, `${clock(s.start)} から再生`)}>{clock(s.start)}</button>
-        {!locked && !editing && <button type="button" className="edit" aria-label={T(`Edit line at ${clock(s.start)}`, `${clock(s.start)} の行を編集`)} onClick={open}><Icon n="edit" size={14} />{T("Edit", "編集")}</button>}
-      </div>
-      {editing ? (
-        <form onSubmit={async (e) => { e.preventDefault(); if (await onEdit(s.idx, editing)) setEditing(null); }}>
-          <textarea aria-label={T("Transcript text", "文字起こしの本文")} autoFocus required maxLength={5000} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-            onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Escape") setEditing(null); if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form!.requestSubmit(); }} />
-          <Select aria-label={T("Speaker of this line", "この行の話者")} value={editing.speaker} onChange={(speaker) => setEditing({ ...editing, speaker })} options={speakers.map((x) => [x, speakerName(names, x, words())] as const)} />
-          <button type="button" className="button" onClick={() => setEditing(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary">{T("Save", "保存")}</button>
-        </form>
-      ) : <p onDoubleClick={open}>{s.text}</p>}
-    </li>
-  );
-});
-
-const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
-function Player({ audio, src, duration, start, time, onTime }: { start: number; audio: RefObject<HTMLAudioElement | null>; src: string; duration: number | null; time: number; onTime: (t: number) => void }) {
-  const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1), [measured, setMeasured] = useState(0), [broken, setBroken] = useState(false);
-  // Browser recordings carry no length of their own, so prefer the one measured during transcription.
-  const total = duration ?? measured;
-  const skip = (by: number) => { const a = audio.current; if (a) a.currentTime = Math.max(0, a.currentTime + by); };
-  const toggle = useCallback(() => { const a = audio.current; if (!a) return; if (a.paused) void a.play().catch(() => undefined); else a.pause(); }, [audio]);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.altKey && e.code === "Space" && !document.querySelector("dialog[open]")) { e.preventDefault(); toggle(); } };
-    addEventListener("keydown", key); return () => removeEventListener("keydown", key);
-  }, [toggle]);
-  return (
-    <div className="player" role="group" aria-label={T("Recording", "録音")}>
-      <audio ref={audio} src={src} preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setBroken(true)}
-        onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} onLoadedMetadata={(e) => { if (start && !e.currentTarget.currentTime) e.currentTarget.currentTime = start; if (Number.isFinite(e.currentTarget.duration)) setMeasured(e.currentTarget.duration); }} />
-      {broken ? <p>{T("This browser cannot play the recording.", "このブラウザでは録音を再生できません。")}</p> : <>
-        <input type="range" aria-label={T("Position", "再生位置")} aria-valuetext={clock(time)} min={0} max={total || 1} step={0.1} value={Math.min(time, total || 1)} style={{ "--done": `${(Math.min(time, total || 1) / (total || 1)) * 100}%` } as React.CSSProperties} onChange={(e) => { const t = Number(e.target.value); if (audio.current) audio.current.currentTime = t; onTime(t); }} />
-        <div className="ends"><span>{clock(time)}</span><span>{clock(total)}</span></div>
-        <div className="keys">
-          <Menu label={T("Speed", "再生速度")} align="start" items={SPEEDS.map((x) => ({ label: `${x}x`, on: x === speed, run: () => { setSpeed(x); if (audio.current) audio.current.playbackRate = x; } }))}><button type="button" className="speed" aria-label={T(`Speed ${speed}`, `再生速度 ${speed}`)}>{speed}x<Icon n="down" size={12} /></button></Menu>
-          <button type="button" className="skip" onClick={() => skip(-3)} aria-label={T("Back 3 seconds", "3秒戻る")}><Icon n="back3" size={26} /><i aria-hidden="true">3</i></button>
-          <button type="button" className="play" onClick={toggle}><Icon n={playing ? "pause" : "play"} size={14} />{playing ? T("Pause", "一時停止") : T("Play", "再生")}</button>
-          <button type="button" className="skip" onClick={() => skip(3)} aria-label={T("Forward 3 seconds", "3秒進む")}><Icon n="fwd3" size={26} /><i aria-hidden="true">3</i></button>
-          <OffIcon icon="mark" label={T("Bookmark this moment", "この場面をブックマーク")} />
-        </div>
-      </>}
-    </div>
   );
 }

@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import { WRITTEN, type Written } from "../shared/languages";
 import type { Block, Summary } from "../shared/minutes";
 import { BUILT_IN } from "../shared/templates";
+import { lineOf } from "../shared/notes";
 import { clock, exportMeeting } from "../shared/transcript";
 import type { Meeting } from "../shared/types";
 import { api, ApiError } from "./api";
@@ -82,7 +83,7 @@ export function MinutesPane({ m, edits, onSeek, onSaved, onReload, run }: Props)
             { label: T("Language setting", "言語設定"), icon: "globe", hint: m.minutesLanguage ? WRITTEN[m.minutesLanguage as Written]?.[1] : T("Follow transcript", "文字起こしに合わせる"), run: () => show(<LanguageDialog value={m.minutesLanguage ?? ""} onRun={(language) => generate({ language })} />) },
           ]}><IconButton icon="more" label={T("More for the minutes", "議事録のメニュー")} /></Menu>}</>}
       </div>
-      {view === "map" && s ? <MindMap summary={s} name={m.name} onPick={(idx) => { const x = m.segments.find((q) => q.idx === idx); if (x) onSeek(x.start); }} />
+      {view === "map" && s ? <MindMap summary={s} name={m.name} onPick={(idx) => { const x = lineOf(m.segments, idx); if (x) onSeek(x.start); }} />
         : <div className="minutes-body">
           {m.status === "summarizing" && <p className="hint" role="status"><span className="spin" aria-hidden="true" />{T("Generating minutes…", "議事録を生成しています…")}</p>}
           {s ? editing ? <Editor key={m.id} start={s} at={editing.at} onStore={store} onDone={() => setEditing(null)} />
@@ -96,7 +97,7 @@ export function MinutesPane({ m, edits, onSeek, onSaved, onReload, run }: Props)
 }
 
 function Reader({ s, m, onSeek, onTick, onEdit }: { s: Summary; m: Meeting; onSeek: (t: number) => void; onTick?: (section: number, block: number) => void; onEdit?: (at: number | null) => void }) {
-  const at = (idx: number | null) => { const x = idx === null ? undefined : m.segments.find((q) => q.idx === idx); return x && <button type="button" className="time" onClick={() => onSeek(x.start)} aria-label={T(`Play from ${clock(x.start)}`, `${clock(x.start)} から再生`)}>{clock(x.start)}</button>; };
+  const at = (idx: number | null) => { const x = lineOf(m.segments, idx); return x && <button type="button" className="time" onClick={() => onSeek(x.start)} aria-label={T(`Play from ${clock(x.start)}`, `${clock(x.start)} から再生`)}>{clock(x.start)}</button>; };
   let n = 0;
   return (
     <div className="doc" title={onEdit && T("Double-click to edit", "ダブルクリックで編集")}>

@@ -9,10 +9,10 @@ import { useApp, useMeetings } from "./store";
 import { Checkbox, Dialog, Empty, FileIcon, FolderIcon, go, Icon, IconButton, type IconName, later, Link, Menu, type MenuItem, Off, Select, Star } from "./ui";
 
 /* ---------- dialogs ---------- */
-export function Confirm({ title, action, onYes, children }: { title: string; action: string; onYes: () => void; children: ReactNode }) {
+export function Confirm({ title, action, plain, onYes, children }: { title: string; action: string; /** Nothing is lost by it. */ plain?: boolean; onYes: () => void; children: ReactNode }) {
   const { show } = useApp();
   return <Dialog title={title} onClose={() => show(null)} onSubmit={() => { show(null); onYes(); }}
-    actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button destructive">{action}</button></>}><p>{children}</p></Dialog>;
+    actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className={`button ${plain ? "primary" : "destructive"}`}>{action}</button></>}><p>{children}</p></Dialog>;
 }
 function NameDialog({ title, label, action, value = "", max, onSave }: { title: string; label: string; action: string; value?: string; max: number; onSave: (name: string) => void }) {
   const { show } = useApp(), [name, setName] = useState(value), ok = name.trim() && name.trim() !== value;

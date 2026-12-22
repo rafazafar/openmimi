@@ -2,6 +2,7 @@ import type { Insight } from "../shared/insights";
 import { readSummary } from "../shared/minutes";
 import type { Meeting, Segment, Usage } from "../shared/types";
 import { oneMeeting, type Reach } from "./access";
+import { getNotes } from "./notes";
 
 export const audioKey = (id: string) => `${id}/audio`;
 export const rawKey = (id: string, run: string) => `${id}/transcript-${run}.json`;
@@ -17,9 +18,9 @@ export const getUsage = async (db: D1Database) =>
   (await db.prepare("SELECT count(*) FILTER (WHERE deleted_at IS NULL) AS meetings, COALESCE(sum(duration), 0) AS seconds, COALESCE(sum(size), 0) AS bytes FROM meetings WHERE status <> 'uploading'").first<Usage>())!;
 
 export async function getMeeting(db: D1Database, r: Reach, id: string): Promise<Meeting | null> {
-  const [row, segments, speakers] = await Promise.all([
+  const [row, segments, speakers, notes] = await Promise.all([
     oneMeeting<{ error: string | null; summary: string | null; insights: string | null; rev: number; edited: number; template: string | null; minutesLanguage: string | null }>(db, r, id, ", m.error, m.summary, m.insights, m.summary_rev AS rev, m.summary_edited AS edited, m.template, m.minutes_language AS minutesLanguage"),
-    getSegments(db, id), getSpeakers(db, id),
+    getSegments(db, id), getSpeakers(db, id), getNotes(db, id),
   ]);
-  return row && { ...row, summary: readSummary(row.summary), edited: Boolean(row.edited), insights: row.insights ? (JSON.parse(row.insights) as Insight[]) : null, segments, speakers };
+  return row && { ...row, summary: readSummary(row.summary), edited: Boolean(row.edited), insights: row.insights ? (JSON.parse(row.insights) as Insight[]) : null, segments, speakers, notes };
 }

@@ -1,5 +1,6 @@
 import { type CSSProperties, useMemo, useState } from "react";
 import { INSIGHT_KINDS, talk } from "../shared/insights";
+import { lineOf } from "../shared/notes";
 import { clock, speakerName } from "../shared/transcript";
 import type { Meeting } from "../shared/types";
 import { api } from "./api";
@@ -35,7 +36,7 @@ export function InsightsPanel({ m, tone, edits, onSeek, run }: { m: Meeting; ton
       <section>
         <h3>{T("AI insights", "AIによる気づき")}{m.insights && edits && session.summaries && <button type="button" className="link" disabled={busy} onClick={() => void generate()}>{busy ? <span className="spin" aria-hidden="true" /> : <Icon n="redo" size={14} />}{T("Regenerate", "再生成")}</button>}</h3>
         {m.insights ? INSIGHT_KINDS.map((k) => { const mine = m.insights!.filter((x) => x.kind === k), [icon, title] = KIND()[k]; return mine.length > 0 && (
-          <div key={k} className={`noticed ${k}`}><h4><Icon n={icon} size={14} />{title}</h4><ul>{mine.map((x, i) => { const at = m.segments.find((q) => q.idx === x.segment); return <li key={i}>{x.text} {at && <button type="button" className="time" onClick={() => onSeek(at.start)} aria-label={T(`Play from ${clock(at.start)}`, `${clock(at.start)} から再生`)}>{clock(at.start)}</button>}</li>; })}</ul></div>); })
+          <div key={k} className={`noticed ${k}`}><h4><Icon n={icon} size={14} />{title}</h4><ul>{mine.map((x, i) => { const at = lineOf(m.segments, x.segment); return <li key={i}>{x.text} {at && <button type="button" className="time" onClick={() => onSeek(at.start)} aria-label={T(`Play from ${clock(at.start)}`, `${clock(at.start)} から再生`)}>{clock(at.start)}</button>}</li>; })}</ul></div>); })
           : <><p className="hint">{!session.summaries ? T("Add OPENAI_API_KEY on the server to generate insights.", "サーバーに OPENAI_API_KEY を設定すると生成できます。") : T("Open questions, risks and suggestions that the minutes leave out.", "議事録には載らない、未回答の質問、リスク、提案をまとめます。")}</p>
             {edits && session.summaries && <button type="button" className="button" disabled={busy} onClick={() => void generate()}>{busy ? <span className="spin" aria-hidden="true" /> : <Icon n="spark" />}{busy ? T("Generating…", "生成しています…") : T("Generate insights", "気づきを生成")}</button>}</>}
       </section>

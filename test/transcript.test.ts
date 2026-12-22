@@ -25,7 +25,7 @@ test("clock", () => expect([0, 65, 3725].map(clock)).toEqual(["0:00", "1:05", "1
 const meeting: Meeting = {
   id: "1", name: "定例", status: "ready", duration: 4000, createdAt: Date.UTC(2026, 11, 22), language: "ja+en", folderId: null, error: null, contentType: "audio/mpeg", deletedAt: null, ownerId: null, level: 2, everyone: 2, starred: false, given: false, speakers: { speaker_0: "佐藤" },
   segments: [{ idx: 0, speaker: "speaker_0", start: 3661.5, end: 3663.25, text: "以上です。" }, { idx: 1, speaker: "speaker_1", start: 3664, end: 3665, text: "Thanks." }],
-  rev: 1, edited: false, template: null, minutesLanguage: null, insights: null,
+  rev: 1, edited: false, template: null, minutesLanguage: null, insights: null, notes: { bookmarks: [], highlights: [], comments: [], attachments: [] },
   summary: { title: "定例", sections: [{ heading: "", blocks: [{ kind: "text", text: "概要。", segment: null }] }, { heading: "アクション", blocks: [{ kind: "todo", text: "佐藤: 資料を送る", segment: 0, done: true }, { kind: "bullet", text: "以上", segment: null }] }] },
 };
 test("exports use speaker names, correct subtitle times and the summary", () => {

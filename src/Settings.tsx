@@ -3,6 +3,7 @@ import type { Written } from "../shared/languages";
 import type { Language, Usage } from "../shared/types";
 import { api } from "./api";
 import { writtenChoices } from "./Minutes";
+import { BookmarkSettings } from "./Notes";
 import { languageChoices } from "./New";
 import { Avatar, needsAccounts, squarePicture } from "./people";
 import { length, message, type Prefs, setPref, size, T, usePrefs } from "./prefs";
@@ -102,7 +103,7 @@ const personal = (): Page[] => [
 const shared = (): Page[] => [
   { id: "workspace", icon: "gear", name: T("Workspace settings", "ワークスペース設定"), body: Workspace }, { id: "workspace-preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: WorkspacePreferences },
   { id: "members", icon: "people", name: T("Members", "メンバー") }, { id: "automations", icon: "bolt", name: T("Automations", "自動化") }, { id: "templates", icon: "template", name: T("Template library", "テンプレート"), body: TemplateLibrary }, { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集") },
-  { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク") }, { id: "resources", icon: "folder", name: T("Resource Management", "リソース管理") }, { id: "analytics", icon: "pie", name: T("Analytics", "分析") }, { id: "security", icon: "shield", name: T("Security", "セキュリティ") }, { id: "configuration", icon: "tools", name: T("Configuration", "構成") }];
+  { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク"), body: BookmarkSettings }, { id: "resources", icon: "folder", name: T("Resource Management", "リソース管理") }, { id: "analytics", icon: "pie", name: T("Analytics", "分析") }, { id: "security", icon: "shield", name: T("Security", "セキュリティ") }, { id: "configuration", icon: "tools", name: T("Configuration", "構成") }];
 
 export function Settings({ page }: { page: string }) {
   const [open, setOpen] = useState(false), groups = [[T("Personal", "個人"), personal()], [T("Workspace settings", "ワークスペース設定"), shared()]] as const;

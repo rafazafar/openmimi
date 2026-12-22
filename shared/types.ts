@@ -1,6 +1,7 @@
 import type { Insight } from "./insights";
 import type { Written } from "./languages";
 import type { Summary } from "./minutes";
+import type { Notes } from "./notes";
 
 export const LANGUAGES = { "ja+en": "Japanese + English", ja: "Japanese", en: "English", auto: "Detect automatically" } as const;
 export type Language = keyof typeof LANGUAGES;
@@ -46,7 +47,7 @@ export type MeetingListItem = Access & {
 export type Meeting = Omit<MeetingListItem, "match"> & {
   error: string | null;
   summary: Summary | null; /** Which version of the minutes this is. */ rev: number; /** Someone changed them by hand. */ edited: boolean; template: string | null; minutesLanguage: string | null;
-  speakers: Record<string, string>; segments: Segment[]; /** What the AI noticed. null: not asked yet. */ insights: Insight[] | null;
+  speakers: Record<string, string>; segments: Segment[]; /** What the AI noticed. null: not asked yet. */ insights: Insight[] | null; notes: Notes;
 };
 export type Person = { id: string; name: string; email: string | null; /** Changes with every new picture. null: none. */ picture: number | null };
 /** Choices that follow a person to every browser. */
