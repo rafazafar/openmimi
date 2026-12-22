@@ -1,5 +1,7 @@
 import type { Language } from "../shared/types";
+import { canCombine, corner } from "./corner";
 import { type Listener, listen } from "./live";
+export { canCombine };
 import { T } from "./prefs";
 
 /** Records to IndexedDB as it goes, so a crash or closed tab loses at most a few seconds. */
@@ -58,7 +60,7 @@ export type Recorder = {
 };
 export const canShareSound = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && !/Android|iPhone|iPad/.test(navigator.userAgent);
 
-export type Source = { mic: boolean; tab: boolean; /** Records the picture of what is shared too. */ picture: boolean; /** The recording is about the screen, so it ends when sharing does. */ screen: boolean; live: boolean; language: Language; folder: string | null };
+export type Source = { mic: boolean; /** Which microphone and camera. Missing: the usual one. */ micId?: string; cameraId?: string; tab: boolean; /** Films the camera: alone, or in a corner of what is shared. */ camera: boolean; /** Waits a moment once everything is allowed, such as for a countdown. */ ready?: () => Promise<void>; /** Records the picture of what is shared too. */ picture: boolean; /** The recording is about the screen, so it ends when sharing does. */ screen: boolean; live: boolean; language: Language; folder: string | null };
 export async function record(source: Source, onError: (message: string) => void, onEnd: () => void): Promise<Recorder> {
   const streams: MediaStream[] = [], release = () => streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
   let context: AudioContext | undefined;
@@ -71,12 +73,16 @@ export async function record(source: Source, onError: (message: string) => void,
       if (quiet && source.screen && !source.mic) throw new Error(T("Nothing would be heard. Turn on the microphone, or share a browser tab with its audio.", "音声がありません。マイクをオンにするか、ブラウザのタブを音声つきで共有してください。"));
       if (quiet && !source.screen) throw new Error(T("The shared tab has no audio. Pick a browser tab and turn on “Also share tab audio”.", "共有した画面に音声がありません。ブラウザのタブを選び、「タブの音声も共有する」をオンにしてください。"));
     }
-    if (source.mic) streams.push(await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
+    if (source.mic) streams.push(await navigator.mediaDevices.getUserMedia({ audio: { ...(source.micId ? { deviceId: { exact: source.micId } } : {}), echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
+    const face = source.camera ? await navigator.mediaDevices.getUserMedia({ video: { ...(source.cameraId ? { deviceId: { exact: source.cameraId } } : {}), width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } }) : null;
+    if (face) streams.push(face);
+    if (!streams.some((s) => s.getAudioTracks().length)) throw new Error(T("Nothing would be heard. Choose a microphone.", "音声がありません。マイクを選択してください。"));
+    await source.ready?.();
 
     context = new AudioContext();
     const out = context.createMediaStreamDestination(), meter = context.createAnalyser();
     for (const s of streams) { if (!s.getAudioTracks().length) continue; const n = context.createMediaStreamSource(new MediaStream(s.getAudioTracks())); n.connect(out); n.connect(meter); }
-    const filmed = source.picture ? streams[0]!.getVideoTracks() : [];
+    const shown = source.tab && source.picture ? streams[0]!.getVideoTracks() : [], filmed = face ? (shown.length ? [corner(shown[0]!, face.getVideoTracks()[0]!)] : face.getVideoTracks()) : shown;
     const type = (filmed.length ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"] : ["audio/webm;codecs=opus", "audio/mp4"]).find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
     // About 700 MB an hour with picture, which is plenty for slides and faces.
     const media = new MediaRecorder(filmed.length ? new MediaStream([...filmed, ...out.stream.getAudioTracks()]) : out.stream, { mimeType: type, audioBitsPerSecond: 64000, ...(filmed.length ? { videoBitsPerSecond: 1_500_000 } : {}) });
@@ -101,7 +107,8 @@ export async function record(source: Source, onError: (message: string) => void,
     };
     let stopping = false, listener: Promise<Listener> | null = null, ready: Listener | null = null;
     // The browser's own "Stop sharing" button ends a screen recording.
-    if (source.screen) for (const t of filmed) t.onended = () => { if (!stopping) onEnd(); };
+    if (source.screen) for (const t of shown) t.onended = () => { if (!stopping) onEnd(); };
+    for (const t of face?.getVideoTracks() ?? []) t.onended = () => { if (!stopping && media.state !== "inactive") onError(T("The camera was disconnected.", "カメラの接続が切れました。")); };
     media.start(5000);
     const samples = new Float32Array(meter.fftSize), ctx = context;
     const seconds = () => (before + (since === null ? 0 : performance.now() - since)) / 1000;
@@ -117,13 +124,13 @@ export async function record(source: Source, onError: (message: string) => void,
       stop: async () => {
         stopping = true; hold(); ready?.stop(); document.removeEventListener("visibilitychange", stayAwake);
         if (media.state !== "inactive") { media.stop(); await stopped; }
-        await writes; release(); void ctx.close(); void awake?.release(); unlock(); await released;
+        await writes; release(); filmed.forEach((t) => t.stop()); void ctx.close(); void awake?.release(); unlock(); await released;
       },
     };
   } catch (e) {
     release(); void context?.close();
-    if (e instanceof DOMException && e.name === "NotAllowedError") throw new Error(T("The browser was not allowed to record. Allow the microphone or tab sharing and try again.", "録音が許可されていません。マイクまたはタブの共有を許可して、もう一度お試しください。"));
-    if (e instanceof DOMException && e.name === "NotFoundError") throw new Error(T("No microphone was found.", "マイクが見つかりません。"));
+    if (e instanceof DOMException && e.name === "NotAllowedError") throw new Error(T("The browser was not allowed to record. Allow the microphone, camera or screen sharing and try again.", "録音が許可されていません。マイク、カメラ、画面の共有を許可して、もう一度お試しください。"));
+    if (e instanceof DOMException && e.name === "NotFoundError") throw new Error(source.camera ? T("No microphone or camera was found.", "マイクまたはカメラが見つかりません。") : T("No microphone was found.", "マイクが見つかりません。"));
     throw e;
   }
 }

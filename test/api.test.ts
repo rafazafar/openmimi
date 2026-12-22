@@ -250,7 +250,7 @@ test("a link to a file is copied, and other links are read by ElevenLabs", async
   expect(await from("https://files.test/page")).toMatchObject({ status: "ready", stored: false });
   expect(await from("https://files.test/doc")).toMatchObject({ status: "failed", error: "This link does not lead to an audio or video file." });
   expect(await from("https://files.test/secret.mp3")).toMatchObject({ status: "failed", error: "The link could not be opened (403). Check that anyone can open it without signing in." });
-  expect(await from("https://www.tiktok.com/@a/private")).toMatchObject({ status: "failed", error: "No audio or video was found behind this link. Check that anyone can open it without signing in." });
+  expect(await from("https://files.test/page?private")).toMatchObject({ status: "failed", error: "No audio or video was found behind this link. Check that anyone can open it without signing in." });
   expect(await from("https://files.test/inside")).toMatchObject({ status: "failed", error: "This link leads somewhere that cannot be opened." });
   expect((await call("/links", "POST", { url: "http://localhost:8787/x.mp3", language: "en" })).status).toBe(400);
   expect((await call(`/meetings/${m.id}/transcribe`, "POST", { language: "ja" })).status).toBe(202);

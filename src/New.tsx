@@ -4,7 +4,7 @@ import { clock } from "../shared/transcript";
 import { type Folder, folderPath, type Language, LANGUAGES, MAX_SIZE } from "../shared/types";
 import { api } from "./api";
 import { message, size, spokenName, T, usePrefs } from "./prefs";
-import { canShareSound, type Recorder } from "./recorder";
+import { canCombine, canShareSound, type Recorder } from "./recorder";
 import { type Place, useApp } from "./store";
 import { Confirm } from "./Library";
 import { Dialog, go, Icon, type MenuItem, Select } from "./ui";
@@ -34,7 +34,7 @@ export function RecordDialog({ folder = null, sound = "mic" }: { folder?: string
   ];
   return (
     <Dialog title={sound === "mic" ? T("Instant record", "すぐに録音") : T("Record online meeting", "オンライン会議を録音")} onClose={() => { if (!starting) show(null); }}
-      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic: from !== "tab", tab: from !== "mic", picture: picture && from !== "mic", screen: false, live: session.me?.settings.live ?? false, ...place }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
+      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic: from !== "tab", tab: from !== "mic", picture: picture && from !== "mic", camera: false, screen: false, live: session.me?.settings.live ?? false, ...place }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
       actions={<><button type="button" className="button" disabled={starting} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={starting}>{T("Start recording", "録音を開始")}</button></>}>
       <fieldset className="ways" disabled={starting}>
         <legend>{T("Audio source", "録音する音声")}</legend>
@@ -49,18 +49,51 @@ export function RecordDialog({ folder = null, sound = "mic" }: { folder?: string
   );
 }
 
-/** Films the screen, a window or a tab, with or without a voice over it. */
+type Film = "screen" | "camera" | "both";
+/** What each way of filming looks like, drawn small. */
+const FilmArt = ({ film }: { film: Film }) => (
+  <svg viewBox="0 0 120 64" aria-hidden="true">
+    {film === "camera" ? <><circle className="face" cx="60" cy="26" r="11" /><path className="face" d="M36 64c1-15 10-21 24-21s23 6 24 21z" /></> : <>
+      <g className="dots"><circle cx="11" cy="10" r="2" /><circle cx="18" cy="10" r="2" /><circle cx="25" cy="10" r="2" /></g><path className="text" d="M11 23h34M53 23h40M11 33h22M41 33h60M11 43h48M11 53h28" />
+      {film === "both" && <><circle className="ring" cx="98" cy="45" r="13" /><circle className="face" cx="98" cy="41" r="4" /><path className="face" d="M89.500 53.500c.4-5 3.500-7 8.500-7s8.100 2 8.500 7a13 13 0 0 1-17 0z" /></>}</>}
+  </svg>
+);
+const DEFAULT = "", NONE = "none";
+/** Microphones and cameras by name. Browsers only tell the names once access has been given, so until then there is just the usual one. */
+function useDevices() {
+  const [list, setList] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    const d = navigator.mediaDevices, look = () => void d.enumerateDevices().then((l) => setList(l.filter((x) => x.label && x.deviceId !== "default" && x.deviceId !== "communications")), () => undefined);
+    look(); d.addEventListener("devicechange", look); return () => d.removeEventListener("devicechange", look);
+  }, []);
+  return (kind: MediaDeviceKind) => list.filter((x) => x.kind === kind).map((x) => [x.deviceId, x.label] as const);
+}
+/** Films the screen, the camera, or both, with or without a voice over it. */
 export function ScreenDialog({ folder = null }: { folder?: string | null }) {
-  const { show, start, session } = useApp(), { spoken } = usePrefs(), [place, setPlace] = useState<Place>({ language: spoken, folder }), [mic, setMic] = useState(true), [starting, setStarting] = useState(false), [problem, setProblem] = useState("");
+  const { show, start, session } = useApp(), { spoken } = usePrefs(), devices = useDevices(), [place, setPlace] = useState<Place>({ language: spoken, folder }), [film, setFilm] = useState<Film>("screen"), [mic, setMic] = useState(DEFAULT), [camera, setCamera] = useState(DEFAULT), [slow, setSlow] = useState(true);
+  const [starting, setStarting] = useState(false), [left, setLeft] = useState(0), [problem, setProblem] = useState(""), shares = film !== "camera";
+  const films: [Film, string][] = [["screen", T("Screen only", "画面のみ")], ["camera", T("Camera only", "カメラのみ")], ["both", T("Screen and camera", "画面とカメラ")]], usual = T("Default", "既定");
+  const count = async () => { for (let n = 3; n > 0; n--) { setLeft(n); await new Promise((r) => setTimeout(r, 1000)); } setLeft(0); };
+  const run = async () => {
+    setStarting(true); setProblem("");
+    const bad = await start({ mic: mic !== NONE, micId: mic || undefined, camera: film !== "screen", cameraId: camera || undefined, tab: shares, picture: true, screen: shares, live: session.me?.settings.live ?? false, ready: slow ? count : undefined, ...place });
+    if (bad) { setProblem(bad); setLeft(0); setStarting(false); } else show(null);
+  };
   return (
-    <Dialog title={T("Record screen", "画面を録画")} onClose={() => { if (!starting) show(null); }}
-      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic, tab: true, picture: true, screen: true, live: session.me?.settings.live ?? false, ...place }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
-      actions={<><button type="button" className="button" disabled={starting} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={starting}>{T("Choose what to share", "共有する画面を選択")}</button></>}>
-      <label className="check"><input type="checkbox" checked={mic} disabled={starting} onChange={(e) => setMic(e.target.checked)} /><span>{T("Record my microphone", "マイクの音声も録音する")}<small>{T("For explaining what you show.", "画面を説明しながら録画するときに。")}</small></span></label>
-      <p className="hint">{T("Next, choose a tab, a window or the whole screen. To record its sound, turn on audio sharing there. The recording ends when you stop sharing.", "次の画面で、タブ、ウィンドウ、または画面全体を選びます。音声も録音するには、そこで音声の共有をオンにしてください。共有を停止すると録画も終了します。")}</p>
+    <Dialog title={T("Record screen", "画面を録画")} wide onClose={() => { if (!starting) show(null); }} onSubmit={() => void run()}
+      actions={<><button type="button" className="button" disabled={starting} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={starting}>{starting && !left && <span className="spin" aria-hidden="true" />}{T("Start recording", "録画を開始")}</button></>}>
+      <fieldset className="films" disabled={starting}><legend className="sr">{T("What to film", "録画する内容")}</legend>
+        {films.map(([k, name]) => { const off = k === "both" && !canCombine; return <label key={k} className={off ? "off" : ""} title={off ? T("Use Chrome or Edge to record both", "両方の録画には Chrome または Edge をお使いください") : undefined}><input type="radio" name="film" className="sr" checked={film === k} disabled={off} onChange={() => setFilm(k)} /><FilmArt film={k} /><span>{name}</span></label>; })}
+      </fieldset>
+      <div className="pair">
+        <label className="field"><span>{T("Microphone", "マイク")}</span><Select value={mic} disabled={starting} options={[[DEFAULT, usual], ...devices("audioinput"), ...(shares ? [[NONE, T("Do not record", "録音しない")] as const] : [])]} onChange={setMic} /></label>
+        <label className="field"><span>{T("Camera", "カメラ")}</span><Select value={film === "screen" ? NONE : camera} disabled={starting || film === "screen"} options={film === "screen" ? [[NONE, T("Not used", "使用しない")]] : [[DEFAULT, usual], ...devices("videoinput")]} onChange={setCamera} /></label>
+      </div>
       <Where place={place} onChange={setPlace} />
+      <label className="inline-check"><input type="checkbox" checked={slow} disabled={starting} onChange={(e) => setSlow(e.target.checked)} />{T("3-second countdown before recording", "録画開始前に3秒カウントダウン")}</label>
+      <p className="hint">{shares ? T("Next, choose a tab, a window or the whole screen, and turn on audio sharing there to record its sound. The recording ends when you stop sharing. Takes about 700 MB an hour.", "次の画面で、タブ、ウィンドウ、または画面全体を選びます。音声も録音するには、音声の共有をオンにしてください。共有を停止すると録画も終了します。1時間あたり約700 MBです。") : T("Takes about 700 MB an hour. The transcript appears after you finish.", "1時間あたり約700 MBです。文字起こしは録画の終了後に表示されます。")}</p>
       {problem && <p role="alert" className="problem">{problem}</p>}
-      <p className="hint">{T("Takes about 700 MB an hour. The transcript appears after you finish.", "1時間あたり約700 MBです。文字起こしは録画の終了後に表示されます。")}</p>
+      {left > 0 && <div className="countdown" role="timer" aria-live="assertive"><b key={left}>{left}</b></div>}
     </Dialog>
   );
 }
@@ -70,9 +103,9 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
   const what = link && { youtube: T("YouTube video", "YouTube の動画"), tiktok: T("TikTok video", "TikTok の動画"), file: T(`File or page on ${new URL(link.url).hostname}`, `${new URL(link.url).hostname} のファイルまたはページ`) }[link.kind];
   return (
     <Dialog title={T("Transcribe from URL", "URLから文字起こし")} wide onClose={() => { if (!busy) show(null); }} onSubmit={async () => { if (!link || busy) return; setBusy(true); setProblem(""); try { const id = await api.fromLink(url, place.language, place.folder); show(null); changed(); go(`/m/${id}`); } catch (e) { setProblem(message(e)); setBusy(false); } }}
-      actions={<><button type="button" className="button" disabled={busy} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!link || busy}>{busy && <span className="spin" aria-hidden="true" />}{T("Transcribe", "文字起こしを開始")}</button></>}>
-      <label className="field"><span>{T("Link to a video or audio file", "動画または音声のリンク")}</span><textarea className="url-box" autoFocus rows={3} maxLength={2000} value={url} placeholder={T("Paste a URL here", "URLを貼り付けてください")} onChange={(e) => { setUrl(e.target.value.replace(/\n/g, "")); setProblem(""); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); } }} /></label>
-      <p className={url.trim() && !link ? "problem small-text" : "hint"}>{url.trim() ? what ?? T("This is not a complete link.", "正しいリンクではありません。") : T("YouTube, TikTok, Dropbox, Google Drive, or a direct link to a file. Anyone must be able to open it without signing in.", "YouTube、TikTok、Dropbox、Google ドライブ、またはファイルへの直接リンクに対応しています。サインインなしで開けるリンクが必要です。")}</p>
+      actions={<><button type="button" className="button" disabled={busy} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!link || busy}>{busy && <span className="spin" aria-hidden="true" />}{T("Start transcription", "文字起こしを開始")}</button></>}>
+      <label className="field"><span>{T("Link to a video or audio file", "動画または音声のリンク")}</span><textarea className="url-box" autoFocus rows={3} maxLength={2000} value={url} placeholder={T("Paste a URL here (YouTube, TikTok, Dropbox, Google Drive or a file)", "URLを貼り付けてください（YouTube、TikTok、Dropbox、Google ドライブ、ファイル）")} onChange={(e) => { setUrl(e.target.value.replace(/\n/g, "")); setProblem(""); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); } }} /></label>
+      <p className={url.trim() && !link ? "problem small-text" : "hint"}>{url.trim() ? what ?? T("This is not a complete link.", "正しいリンクではありません。") : T("Anyone must be able to open the link without signing in.", "サインインなしで誰でも開けるリンクが必要です。")}</p>
       <Where place={place} onChange={setPlace} />
       {problem && <p role="alert" className="problem">{problem}</p>}
       <p className="hint">{T("Only transcribe content you have the right to use.", "使用する権利のあるコンテンツのみを文字起こししてください。")}</p>

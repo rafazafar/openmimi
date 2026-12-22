@@ -2,7 +2,7 @@
 
 Self-hosted meeting transcription for Japanese and English. An open-source alternative to Notta that runs in your own Cloudflare account.
 
-- Record the microphone, a browser tab or your screen, with or without video. Upload a file up to 4 GB, or paste a link to a file, a YouTube video or a TikTok video.
+- Record the microphone, a browser tab, your screen or your camera, with or without video. Upload a file up to 4 GB, or paste a link to a file, a YouTube video or a TikTok video.
 - Get a transcript with speakers and times. Optionally, read along while you record.
 - Correct lines, find and replace, merge lines, and translate the transcript into any of 18 languages.
 - Get minutes with decisions and action items, each linked to the moment it was said. Pick a template or write your own, edit the result, or view it as a mind map.

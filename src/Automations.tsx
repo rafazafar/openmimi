@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { type Written, WRITTEN } from "../shared/languages";
 import { acts, type Flow, MAX_RULE_WORDS, type Rule, type Sweep, SWEEP_DAYS } from "../shared/rules";
 import { BUILT_IN } from "../shared/templates";
@@ -11,13 +11,15 @@ import { message, N, spokenName, T, TT, when } from "./prefs";
 import { Toggle } from "./Settings";
 import { useApp } from "./store";
 import { useTemplates } from "./Templates";
-import { Dialog, Empty, Icon, IconButton, Select, Tabs } from "./ui";
+import { Dialog, Empty, Icon, IconButton, type IconName, Select, Tabs } from "./ui";
 
 const span = (days: number) => (days === 365 ? T("1 year", "1年") : days === 730 ? T("2 years", "2年") : T(`${days} days`, `${days}日`));
 const NEW_FLOW: Flow = { kind: "flow", words: [], media: "any", spoken: null, folder: null, template: null, minutesLanguage: null, translate: null };
 const NEW_SWEEP: Sweep = { kind: "sweep", what: "records", days: 90, folder: null };
 const splitWords = (text: string) => [...new Set(text.split(/[,、\n]/).map((w) => w.trim().slice(0, 100)).filter(Boolean))].slice(0, MAX_RULE_WORDS);
 
+/** What sets a rule off, then what it does. */
+const signs = (b: Flow | Sweep): IconName[] => (b.kind === "sweep" ? ["clock", "trash"] : ["text", ...(b.folder ? ["folderMove" as const] : []), ...(b.template || b.minutesLanguage ? ["spark" as const] : []), ...(b.translate ? ["translate" as const] : [])]);
 /** What a rule does, in one or two sentences. */
 function useDescribe() {
   const { folders } = useApp(), { custom } = useTemplates();
@@ -44,7 +46,7 @@ export function Automations() {
     setList((l) => l!.map((x) => (x.id === r.id ? { ...x, enabled } : x)));
     void attempt(() => api.changeRule(r.id, { enabled })).then((ok) => { if (!ok) setList((l) => l!.map((x) => (x.id === r.id ? { ...x, enabled: !enabled } : x))); });
   };
-  const add = <button type="button" className="button primary" onClick={() => edit()}><Icon n="plus" size={14} />{T("New rule", "ルールを作成")}</button>;
+  const add = <button type="button" className="button primary" onClick={() => edit()}><Icon n="plus" size={14} />{flows ? T("Create automation", "自動化を作成") : T("Create rule", "ルールを作成")}</button>;
   return (
     <div className="vocabulary rules">
       <Tabs value={tab} onChange={setTab} label={T("Kind of rule", "ルールの種類")} options={[["flow", T("Automation rules", "自動化ルール")], ["sweep", T("Auto-deletion rules", "自動削除ルール")]]} />
@@ -52,10 +54,10 @@ export function Automations() {
         : T("Clear out old records once a day. Rules apply to the records you created. Starred records are never moved to the trash.", "古い記録を1日1回整理します。自分が作成した記録に適用されます。スター付きの記録がゴミ箱に移動されることはありません。")}</p>{shown.length > 0 && add}</div>
       {problem && <p role="alert" className="problem">{problem}</p>}
       {list && (shown.length ? <table>
-        <thead><tr><th>{T("Rule", "ルール")}</th><th className="date">{T("Created", "作成日時")}</th><th className="state">{T("Status", "状態")}</th><th className="act" /></tr></thead>
-        <tbody>{shown.map((r) => <tr key={r.id} className={r.enabled ? "" : "paused"}><td><b>{r.name}</b><small>{say(r)}</small>{lost(r) && <small className="problem">{r.body.kind === "sweep" ? T("The folder no longer exists, so this rule does nothing.", "フォルダが存在しないため、このルールは実行されません。") : T("The folder no longer exists, so records stay where they are.", "フォルダが存在しないため、記録は移動されません。")}</small>}</td>
-          <td className="date">{when(r.createdAt)}</td><td className="state"><span><Toggle on={r.enabled} label={T(`Turn on ${r.name}`, `「${r.name}」をオンにする`)} onChange={(on) => toggle(r, on)} />{r.enabled ? T("On", "オン") : T("Off", "オフ")}</span></td>
-          <td className="act"><IconButton icon="edit" size={16} label={T(`Edit ${r.name}`, `「${r.name}」を編集`)} onClick={() => edit(r)} /><IconButton icon="trash" size={16} label={T(`Delete ${r.name}`, `「${r.name}」を削除`)} onClick={() => show(<Confirm title={T(`Delete “${r.name}”?`, `「${r.name}」を削除しますか？`)} action={T("Delete", "削除")} onYes={() => void attempt(() => api.removeRule(r.id), T("Rule deleted.", "ルールを削除しました。"))}>{T("Records it already changed stay as they are.", "すでに処理された記録はそのまま残ります。")}</Confirm>)} /></td></tr>)}</tbody>
+        <thead><tr><th className="signs"><span className="sr">{T("Kind", "種類")}</span></th><th>{flows ? T("Automation", "自動化") : T("Rule", "ルール")}</th><th className="date">{T("Create time", "作成日時")}</th><th className="state">{T("Status", "状態")}</th><th className="operate">{T("Operate", "操作")}</th></tr></thead>
+        <tbody>{shown.map((r) => <tr key={r.id} className={r.enabled ? "" : "paused"}><td className="signs"><span aria-hidden="true">{signs(r.body).map((n, i) => <Fragment key={n}>{i === 1 && <Icon n="right" size={10} />}<i><Icon n={n} /></i></Fragment>)}</span></td><td className="what"><b>{r.name}</b><small>{say(r)}</small>{lost(r) && <small className="problem">{r.body.kind === "sweep" ? T("The folder no longer exists, so this rule does nothing.", "フォルダが存在しないため、このルールは実行されません。") : T("The folder no longer exists, so records stay where they are.", "フォルダが存在しないため、記録は移動されません。")}</small>}</td>
+          <td className="date">{when(r.createdAt)}</td><td className="state"><span className={r.enabled ? "active" : ""}>{r.enabled ? T("Active", "有効") : T("Inactive", "無効")}</span></td>
+          <td className="operate"><span><Toggle on={r.enabled} label={T(`Turn on ${r.name}`, `「${r.name}」をオンにする`)} onChange={(on) => toggle(r, on)} /><IconButton icon="edit" size={16} label={T(`Edit ${r.name}`, `「${r.name}」を編集`)} onClick={() => edit(r)} /><IconButton icon="trash" size={16} label={T(`Delete ${r.name}`, `「${r.name}」を削除`)} onClick={() => show(<Confirm title={T(`Delete “${r.name}”?`, `「${r.name}」を削除しますか？`)} action={T("Delete", "削除")} onYes={() => void attempt(() => api.removeRule(r.id), T("Rule deleted.", "ルールを削除しました。"))}>{T("Records it already changed stay as they are.", "すでに処理された記録はそのまま残ります。")}</Confirm>)} /></span></td></tr>)}</tbody>
       </table> : <Empty art={flows ? "bolt" : "trash"} title={flows ? T("No automation rules yet", "自動化ルールはまだありません") : T("Nothing is deleted automatically", "自動で削除される記録はありません")} action={add}>{flows ? T("For example, move every record that mentions a client to that client’s folder.", "例：取引先の名前が出てくる記録を、その取引先のフォルダに移動する。") : T("Records and the trash are kept until someone deletes them.", "記録とゴミ箱の中身は、誰かが削除するまで残ります。")}</Empty>)}
     </div>
   );

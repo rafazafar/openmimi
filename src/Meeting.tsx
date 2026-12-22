@@ -109,10 +109,11 @@ export function MeetingPage({ id }: { id: string }) {
       {m?.status === "uploading" && <div className="notice"><Icon n="cloud" /><p>{T("This recording has not finished uploading. If it is not uploading in another tab, delete it and try again.", "この録音のアップロードは完了していません。別のタブでアップロード中でなければ、削除してやり直してください。")}</p></div>}
 
       <div className="desk">
-        {picture && <div className={`stage ${small ? "small" : ""}`}><div ref={setStage} /><IconButton icon={small ? "down" : "up"} size={14} label={small ? T("Show video", "動画を表示") : T("Hide video", "動画を隠す")} onClick={() => setSmall(!small)} /></div>}
         <section className={`card script ${together && tab === "minutes" ? "showing-minutes" : ""}`} aria-label={together && tab === "minutes" ? T("Minutes", "議事録") : T("Transcript", "文字起こし")}>
           {together && <Tabs value={tab} onChange={setTab} label={T("View", "表示")} options={[["transcript", T("Transcript", "文字起こし")], ["minutes", T("Minutes", "議事録")]]} />}
-          {together && tab === "minutes" ? <div className="minutes">{minutes}</div> :           !m ? !problem && <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div> : <>
+          {/* One place for both tabs, so that switching does not load the video again. */}
+          {picture && <div className={`stage ${small ? "small" : ""}`}><div ref={setStage} /><IconButton icon={small ? "down" : "up"} size={14} label={small ? T("Show video", "動画を表示") : T("Hide video", "動画を隠す")} onClick={() => setSmall(!small)} /></div>}
+          {together && tab === "minutes" ? <div className="minutes">{minutes}</div> : !m ? !problem && <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div> : <>
             <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>ElevenLabs Scribe v3</b></span>{settled && <button type="button" className="link" onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}</div>
             {translation.bar}
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
