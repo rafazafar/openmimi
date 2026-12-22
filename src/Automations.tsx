@@ -16,6 +16,8 @@ import { Dialog, Empty, Icon, IconButton, type IconName, Menu, Off, Select, Tabs
 const span = (days: number) => (days === 365 ? T("1 year", "1年") : days === 730 ? T("2 years", "2年") : T(`${days} days`, `${days}日`));
 const NEW_FLOW: Flow = { kind: "flow", words: [], media: "any", spoken: null, folder: null, minutes: false, template: null, minutesLanguage: null, translate: null, inside: null };
 const NEW_SWEEP: Sweep = { kind: "sweep", what: "records", days: 90, folder: null };
+/** 英語 rather than English, inside a Japanese sentence. */
+const inJapanese = (l: Written) => new Intl.DisplayNames("ja", { type: "language" }).of(l) ?? WRITTEN[l][1];
 const splitWords = (text: string) => [...new Set(text.split(/[,、\n]/).map((w) => w.trim().slice(0, 100)).filter(Boolean))].slice(0, MAX_RULE_WORDS);
 
 type Act = "minutes" | "folder" | "translate";
@@ -35,8 +37,8 @@ function useDescribe() {
     const quoted = b.words.slice(0, 3).map((w) => T(`“${w}”`, `「${w}」`)).join(T(" or ", "または")) + (b.words.length > 3 ? "…" : "");
     const when = [b.words.length > 0 && T(`mentions ${quoted}`, `${quoted}を含む`), b.media !== "any" && (b.media === "video" ? T("is a video", "動画") : T("is audio", "音声")), b.spoken && T(`is in ${spokenName(b.spoken)}`, `言語が${spokenName(b.spoken)}`)].filter(Boolean);
     const template = b.template && (BUILT_IN.find((t) => t.id === b.template) ? TT(BUILT_IN.find((t) => t.id === b.template)!.name) : custom.find((t) => t.id === b.template)?.name ?? T("a deleted template", "削除済みのテンプレート"));
-    const minutes = b.minutes && [T("generate minutes", "議事録を生成"), template && T(`with the template ${template}`, `（テンプレート「${template}」）`), b.minutesLanguage && T(`in ${WRITTEN[b.minutesLanguage][0]}`, `（${WRITTEN[b.minutesLanguage][1]}）`)].filter(Boolean).join(T(" ", ""));
-    const then = [minutes, b.folder && T(`move to “${place(b.folder) ?? "?"}”`, `「${place(b.folder) ?? "?"}」に移動`), b.translate && T(`translate to ${WRITTEN[b.translate][0]}`, `${WRITTEN[b.translate][1]}に翻訳`)].filter(Boolean);
+    const minutes = b.minutes && [T("generate minutes", "議事録を生成"), template && T(`with the template ${template}`, `（テンプレート「${template}」）`), b.minutesLanguage && T(`in ${WRITTEN[b.minutesLanguage][0]}`, `（${inJapanese(b.minutesLanguage)}）`)].filter(Boolean).join(T(" ", ""));
+    const then = [minutes, b.folder && T(`move to “${place(b.folder) ?? "?"}”`, `「${place(b.folder) ?? "?"}」に移動`), b.translate && T(`translate to ${WRITTEN[b.translate][0]}`, `${inJapanese(b.translate)}に翻訳`)].filter(Boolean);
     const into = b.inside && (place(b.inside) ?? "?"), start = into ? T(`When a record arrives in “${into}”`, `「${into}」に記録が追加されたとき`) : T("When transcription is completed", "文字起こしが完了したとき");
     return T(`${start}${when.length ? ` and it ${when.join(" and ")}` : ""}: ${then.join(", ")}.`, `${start}${when.length ? `（${when.join("、")}）` : ""}：${then.join("、")}`);
   };
