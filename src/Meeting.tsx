@@ -6,6 +6,7 @@ import { api } from "./api";
 import { AskPanel } from "./Ask";
 import { InsightsPanel } from "./Insights";
 import { Confirm, exportItems, save, shareItem, useActions } from "./Library";
+import { Divider } from "./Divider";
 import type { Media } from "./embed";
 import { FindPanel } from "./Find";
 import { MinutesPane } from "./Minutes";
@@ -130,6 +131,7 @@ export function MeetingPage({ id }: { id: string }) {
           {side === "insights" && <InsightsPanel m={m} tone={tone} edits={Boolean(settled)} onSeek={visit} run={change} />}
         </aside>}
         {!together && <aside className="minutes" aria-label={T("Minutes", "議事録")}>{minutes}</aside>}
+        {wide && side && <Divider />}
         <div className="rail" role="toolbar" aria-orientation="vertical" aria-label={T("Panels", "パネル")}>{PANELS().map(([k, icon, label]) => <IconButton key={k} icon={icon} label={label} aria-pressed={side === k} onClick={() => setSide(side === k ? "minutes" : k)} />)}</div>
         {m && m.status !== "uploading" && (m.stored || embed ? (!picture || stage) && <Player key={picture ? "picture" : "sound"} audio={audio} src={m.stored ? `/api/meetings/${id}/audio` : null} embed={embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={m.duration} start={start.current} time={time} onTime={setTime} marks={m.notes.bookmarks} kinds={kinds} onBookmark={edits ? (at, kind) => void bookmark(at, kind) : undefined} />
           : m.link && m.status !== "transcribing" && <div className="player elsewhere"><p>{T("This recording stays on its own website.", "この録音は元のウェブサイトにあります。")}</p><a className="button" href={m.link} target="_blank" rel="noopener noreferrer"><Icon n="link" />{T("Open the original", "元のページを開く")}</a></div>)}
