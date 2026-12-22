@@ -6,6 +6,7 @@ import { MAX_LINE } from "../shared/notes";
 import { isLanguage, isWorking, type Language, type Level, MAX_SIZE, PART_SIZE, type Segment, type UploadedPart } from "../shared/types";
 import { folderLevel, oneMeeting, reach, type Reach } from "./access";
 import { ownerOf } from "./auth";
+import { eventOf } from "./calendar";
 import type { Copied } from "../shared/events";
 import { EXPORTS } from "../shared/transcript";
 import { audioKey, getMeeting } from "./db";
@@ -57,7 +58,7 @@ meetings.post("/meetings", async (c) => {
   if (typeof b.size !== "number" || !Number.isInteger(b.size) || b.size <= 0) throw bad("The file is empty.");
   if (b.size > MAX_SIZE) throw bad("Files can be at most 4 GB.", 413);
   const id = crypto.randomUUID(), upload = await c.env.FILES.createMultipartUpload(audioKey(id), { httpMetadata: { contentType } });
-  await insert(c, { id, filename, language: b.language, contentType, size: b.size, folderId: b.folderId, uploadId: upload.uploadId, url: null });
+  await insert(c, { id, filename, language: b.language, contentType, size: b.size, folderId: b.folderId, uploadId: upload.uploadId, url: null, event: b.event });
   return c.json({ id }, 201);
 });
 /** Where a browser can send sound while it records, to read along. */
@@ -76,14 +77,14 @@ meetings.post("/links", async (c) => {
   await startRun(c.env, c.var.user.id, id, "audio", "'uploading'", { origin: new URL(c.req.url).origin });
   return c.json({ id }, 201);
 });
-type New = { id: string; filename: string; language: Language; contentType: string; size: number; folderId: unknown; uploadId: string; url: string | null };
+type New = { id: string; filename: string; language: Language; contentType: string; size: number; folderId: unknown; uploadId: string; url: string | null; event?: unknown };
 async function insert(c: Context<Record1>, m: New) {
   // A folder deleted or closed during a long recording must not cost the recording, so it falls back to no folder.
-  const { DB } = c.env, r = await reach(DB, c.var.user), folder = typeof m.folderId === "string" && folderLevel(r, m.folderId) === 2 ? m.folderId : null, owner = ownerOf(c.var.user);
+  const { DB } = c.env, r = await reach(DB, c.var.user), folder = typeof m.folderId === "string" && folderLevel(r, m.folderId) === 2 ? m.folderId : null, owner = ownerOf(c.var.user), event = owner === null ? null : eventOf(m.event);
   // It may have been a private one, so then only its owner can open the recording.
   const hidden = owner !== null && ((m.folderId && !folder) || (await getWorkspace(DB)).newRecords === "private");
-  await DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at, folder_id, owner_id, everyone, minutes_language, source_url) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?, (SELECT id FROM folders WHERE id = ?), ?, ?, ?, ?)")
-    .bind(m.id, m.filename, m.language, m.uploadId, m.contentType, m.size, Date.now(), folder, owner, hidden ? 0 : 2, c.var.user.settings.minutesLanguage ?? null, m.url).run();
+  await DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at, folder_id, owner_id, everyone, minutes_language, source_url, event_id, title) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?, (SELECT id FROM folders WHERE id = ?), ?, ?, ?, ?, ?, ?)")
+    .bind(m.id, m.filename, m.language, m.uploadId, m.contentType, m.size, Date.now(), folder, owner, hidden ? 0 : 2, c.var.user.settings.minutesLanguage ?? null, m.url, event?.id ?? null, event?.title ?? null).run();
 }
 
 async function openUpload(env: Env, id: string) {

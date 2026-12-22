@@ -23,7 +23,7 @@ export const serveKeys = () => vi.stubGlobal("fetch", async (url: string, init?:
 
 const background = { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext;
 /** Somebody signed in with Cloudflare Access. */
-export const person = (email: string, e: Env = access) => async (path: string, method = "GET", body?: unknown) =>
-  app.request(`https://mimi.test/api${path}`, { method, headers: { "x-requested-with": "test", "cf-access-jwt-assertion": await token({ email }), ...(body instanceof Uint8Array ? { "content-type": "image/png", "content-length": String(body.length) } : {}) }, body: body === undefined ? undefined : body instanceof Uint8Array ? body as BodyInit : JSON.stringify(body) }, e, background);
+export const person = (email: string, e: Env = access) => async (path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) =>
+  app.request(`https://mimi.test/api${path}`, { method, headers: { "x-requested-with": "test", "cf-access-jwt-assertion": await token({ email }), ...(body instanceof Uint8Array ? { "content-type": "image/png", "content-length": String(body.length) } : {}), ...headers }, body: body === undefined ? undefined : body instanceof Uint8Array ? body as BodyInit : JSON.stringify(body) }, e, background);
 export type Someone = ReturnType<typeof person>;
 export const idOf = async (who: Someone) => ((await (await who("/session")).json()) as Session).me!.id;
