@@ -246,6 +246,7 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .crumbs { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; color: var(--muted); overflow: hidden; white-space: nowrap; }
 .crumbs span { display: inline-flex; align-items: center; gap: 4px; }
 .crumbs a:hover { color: var(--blue); }
+span.folder-icon { display: flex; }
 .folder-icon { flex: none; color: light-dark(#3089f0, #5aa5f7); }
 .file-icon { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 5px; background: light-dark(#e3f0ff, #1b3552); color: var(--blue); }
 .file-icon.video { background: light-dark(#ffeedd, #46301a); color: var(--orange); }

@@ -49,12 +49,12 @@ async function shareable(c: C) {
 export const library = new Hono<App>();
 library.get("/usage", async (c) => c.json(await getUsage(c.env.DB)));
 
-library.get("/folders", async (c) => c.json(visibleFolders(await mine(c))));
+library.get("/folders", async (c) => c.json(await visibleFolders(c.env.DB, await mine(c))));
 /** Without a parent it makes a project. */
 library.post("/folders", async (c) => {
   const b = await json(c), name = text(b.name, "Name", 100), to = parent(b.parentId) ?? null, id = crypto.randomUUID(), hidden = b.private === true && c.var.user.personal;
   checkPlace(await mine(c), to);
-  await c.env.DB.prepare("INSERT INTO folders (id, name, parent_id, created_at, owner_id, everyone) VALUES (?, ?, ?, ?, ?, ?)").bind(id, name, to, Date.now(), ownerOf(c.var.user), hidden ? 0 : 2).run();
+  await c.env.DB.prepare("INSERT INTO folders (id, name, parent_id, created_at, updated_at, owner_id, everyone) VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6)").bind(id, name, to, Date.now(), ownerOf(c.var.user), hidden ? 0 : 2).run();
   return c.json({ id }, 201);
 });
 library.patch("/folders/:id", async (c) => {
@@ -64,7 +64,7 @@ library.patch("/folders/:id", async (c) => {
   if (to !== undefined) { const f = r.rows.get(id)!; checkPlace(r, to, id); checkOpening(r, { ownerId: f.ownerId, everyone: f.everyone, from: f.parentId }, to); }
   // Checked again inside the write, so two moves at the same moment cannot put two folders inside each other.
   const safe = "?4 NOT IN (WITH RECURSIVE up (id) AS (SELECT ?3 UNION SELECT f.parent_id FROM folders f JOIN up ON f.id = up.id) SELECT id FROM up WHERE id IS NOT NULL)";
-  changedOne(await c.env.DB.prepare(`UPDATE folders SET name = COALESCE(?1, name), parent_id = iif(?2, ?3, parent_id) WHERE id = ?4 AND (NOT ?2 OR ${safe})`).bind(name, Number(to !== undefined), to ?? null, id).run());
+  changedOne(await c.env.DB.prepare(`UPDATE folders SET name = COALESCE(?1, name), parent_id = iif(?2, ?3, parent_id), updated_at = ?5 WHERE id = ?4 AND (NOT ?2 OR ${safe})`).bind(name, Number(to !== undefined), to ?? null, id, Date.now()).run());
   // Inside another project it is a folder, and those are not described.
   if (to) await c.env.DB.prepare("DELETE FROM projects WHERE folder_id = ?1 AND EXISTS (SELECT 1 FROM folders WHERE id = ?1 AND parent_id IS NOT NULL)").bind(id).run();
   return c.body(null, 204);

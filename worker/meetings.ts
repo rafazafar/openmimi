@@ -29,6 +29,8 @@ export const meetings = new Hono<Record1>();
 /** What someone who may only view a record can still send: comments, and word that they took a copy. */
 const VIEWERS = /^\/api\/meetings\/[^/]+\/(comments(\/|$)|exports$)/;
 // Everything about one record passes here first, so no route below can forget to check.
+/** Requests that change what is in a record. Exporting, sharing and translating it do not. */
+const CHANGES = /\/meetings\/[^/]+(\/(summary|summarize|transcribe|speakers|segments|lines|merge|bookmarks|highlights|comments|attachments)(\/.*)?)?$/;
 meetings.use("/meetings/:id/*", async (c, next) => {
   const r = await reach(c.env.DB, c.var.user), m = await oneMeeting(c.env.DB, r, c.req.param("id"));
   if (!m || m.deletedAt) {
@@ -38,6 +40,7 @@ meetings.use("/meetings/:id/*", async (c, next) => {
   if (c.req.method !== "GET" && m.level < 2 && !VIEWERS.test(c.req.path)) throw bad("You can view this record but not change it.", 403);
   c.set("reach", r); c.set("level", m.level);
   await next();
+  if (c.req.method !== "GET" && c.res.ok && CHANGES.test(c.req.path)) await c.env.DB.prepare("UPDATE meetings SET updated_at = ? WHERE id = ?").bind(Date.now(), m.id).run();
 });
 
 /** Files are served back from this origin, so only media types are ever stored. */

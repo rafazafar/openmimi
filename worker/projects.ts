@@ -57,5 +57,6 @@ projects.put("/projects/:id", async (c) => {
   const { meta } = await DB.prepare(`INSERT INTO projects (folder_id, brief, words, rev) SELECT id, ?2, ?3, ?4 + 1 FROM folders WHERE id = ?1 AND parent_id IS NULL AND ?4 = COALESCE((SELECT rev FROM projects WHERE folder_id = ?1), 0)
     ON CONFLICT DO UPDATE SET brief = excluded.brief, words = excluded.words, rev = excluded.rev`).bind(id, brief.trim(), JSON.stringify(distinct(words)), rev).run();
   if (!meta.changes) throw bad("The project was changed elsewhere in the meantime. Reload the page to see the latest version.", 409);
+  await DB.prepare("UPDATE folders SET updated_at = ? WHERE id = ?").bind(Date.now(), id).run();
   return c.json({ rev: (rev as number) + 1 });
 });

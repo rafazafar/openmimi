@@ -19,7 +19,7 @@ export const isLevel = (v: unknown): v is Level => v === 0 || v === 1 || v === 2
 /** Shared by folders and records. `level` is what the person asking may do, `everyone` what the whole workspace may do. */
 export type Access = { ownerId: string | null; level: Level; everyone: Level; starred: boolean; /** Given to the person asking, by name. */ given: boolean };
 
-export type Folder = Access & { id: string; name: string; parentId: string | null; createdAt: number; /** Nothing is above it, which makes it a project. `parentId` cannot tell: it is also null for a folder shared out of a project this person cannot open. */ root: boolean };
+export type Folder = Access & { id: string; name: string; parentId: string | null; createdAt: number; /** The latest change to it or to anything in it that this person can open. */ updatedAt: number; /** Nothing is above it, which makes it a project. `parentId` cannot tell: it is also null for a folder shared out of a project this person cannot open. */ root: boolean };
 type Nested = { id: string; parentId: string | null };
 export const MAX_FOLDER_DEPTH = 8;
 /** The folder and everything it sits in, outermost first. */

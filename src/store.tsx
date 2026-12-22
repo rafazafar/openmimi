@@ -16,7 +16,7 @@ type Store = {
   loadFolders: () => Promise<void>;
   /** Something on the server changed, so every list on screen asks again. */
   changed: () => void;
-  removeMeetings: (list: { id: string; name: string }[]) => Promise<void>;
+  removeMeetings: (list: { id: string; name: string; folderId: string | null }[]) => Promise<void>;
   restoreMeetings: (ids: string[]) => Promise<boolean>;
   /** Runs a change and reports how it went. */
   attempt: (job: () => Promise<unknown>, done?: string) => Promise<boolean>;
@@ -58,9 +58,10 @@ export function Provider({ session, signOut, refresh, children }: { session: Ses
     return attempt(() => Promise.all(ids.map(api.restore)), T("Restored.", "元に戻しました。"));
   };
   /** Takes records off the screen at once, and brings back any the server could not move to the trash. */
-  const removeMeetings = async (list: { id: string; name: string }[]) => {
+  const removeMeetings = async (list: { id: string; name: string; folderId: string | null }[]) => {
     setGone((g) => new Set([...g, ...list.map((m) => m.id)]));
-    if (list.some((m) => location.pathname === `/m/${m.id}`)) go("/records");
+    const open = list.find((m) => location.pathname === `/m/${m.id}`);
+    if (open) go(open.folderId ? `/folders/${open.folderId}` : "/records/unassigned");
     const failed = (await Promise.all(list.map((m) => api.remove(m.id).then(() => null, (e) => ({ m, e: message(e) }))))).filter((x) => x !== null), moved = list.filter((m) => !failed.some((f) => f.m.id === m.id));
     // The list asks the server again below, so nothing needs to stay hidden here.
     setGone((g) => new Set([...g].filter((id) => !list.some((m) => m.id === id) || moved.some((m) => m.id === id))));

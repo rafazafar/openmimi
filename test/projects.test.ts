@@ -35,6 +35,28 @@ test("a folder without a parent is a project, and folders cannot leave projects"
   expect((await ann(`/folders/${other}`, "PATCH", { name: "Client C", parentId: null })).status).toBe(204);
 });
 
+test("projects are listed by the latest change to what a person can open in them", async () => {
+  const old = await make(ann, "Old"), inner = await make(ann, "Inner", old), other = await make(ann, "Other"), hidden = await make(bob, "Bob's part", other, true);
+  const talk = await record(ann, inner), mine = await record(bob, hidden), quiet = await record(ann, other);
+  await env.DB.batch([env.DB.prepare("UPDATE folders SET updated_at = NULL, created_at = 5 WHERE id IN (?, ?, ?, ?)").bind(old, inner, other, hidden), env.DB.prepare("UPDATE meetings SET created_at = 10 WHERE id IN (?, ?)").bind(talk, mine), env.DB.prepare("UPDATE meetings SET created_at = 20 WHERE id = ?").bind(quiet)]);
+  const order = async (who: Someone) => (await read<Folder[]>(who("/folders"))).filter((f) => f.id === old || f.id === other).map((f) => f.name), at = async (who: Someone, id: string) => (await seen(who, id))!.updatedAt;
+  expect([await order(ann), await at(ann, old), await at(ann, other)]).toEqual([["Other", "Old"], 10, 20]);
+  // Looking and exporting are not changes. A comment is, also deep inside.
+  await ann(`/meetings/${talk}`); await ann(`/meetings/${talk}/exports`, "POST", { format: "txt" });
+  expect(await order(ann)).toEqual(["Other", "Old"]);
+  expect((await cat(`/meetings/${talk}/comments`, "POST", { text: "Hm" })).status).toBe(201);
+  expect(await order(ann)).toEqual(["Old", "Other"]);
+  // A change that failed does not count, and nobody learns that something happened in a place they cannot open.
+  expect((await ann(`/meetings/${quiet}/segments/99`, "PATCH", { text: "x" })).ok).toBe(false);
+  expect((await bob(`/meetings/${mine}`, "PATCH", { title: "Secret" })).status).toBe(204);
+  expect([await at(cat, other), await order(cat)]).toEqual([20, ["Old", "Other"]]);
+  expect(await order(bob)).toEqual(["Other", "Old"]);
+  expect((await describe(ann, old, "New brief", [])).status).toBe(200);
+  expect(await order(bob)).toEqual(["Old", "Other"]);
+  const fresh = await make(ann, "Fresh");
+  expect((await read<Folder[]>(ann("/folders")))[0]!.id).toBe(fresh);
+});
+
 test("a folder shared out of a closed project is not shown as a project", async () => {
   const project = await make(ann, "Closed", null, true), folder = await make(ann, "Open part", project);
   await share(ann, "folders", folder, bob, 2);
