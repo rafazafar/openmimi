@@ -4,8 +4,9 @@ import { api } from "./api";
 import { saveTable } from "./Library";
 import { Avatar, needsAccounts } from "./people";
 import { CURRENCIES, type Currency, length, message, setPref, T, usePrefs, when } from "./prefs";
+import { whyNoLog } from "./Security";
 import { useApp } from "./store";
-import { Dialog, Icon, Select, Tabs } from "./ui";
+import { Dialog, go, Icon, Select, Tabs } from "./ui";
 
 const DAY = 86_400_000;
 type Column = { key: number; label: string; full: string; records: number; seconds: number };
@@ -75,7 +76,7 @@ export function Analytics() {
   const download = () => saveTable(T("Usage data", "利用データ"), [[T("Period", "期間"), T("Transcribed (minutes)", "文字起こし（分）"), T("Records", "記録")], ...data.map((c) => [c.full, Math.round(c.seconds / 6) / 10, c.records])]);
   return (
     <div className="analytics">
-      <Tabs value="usage" onChange={() => undefined} label={T("Analytics", "分析")} options={[["usage", T("Usage data", "利用データ")], ["log", T("Log management", "ログ管理"), true]]} />
+      <Tabs<"usage" | "log"> value="usage" onChange={(t) => { if (t === "log") go("/settings/security"); }} label={T("Analytics", "分析")} options={[["usage", T("Usage data", "利用データ")], ["log", T("Log management", "ログ管理"), whyNoLog(session) !== undefined]]} />
       <div className="library-bar">
         <Select aria-label={T("Period", "期間")} value={String(period)} options={[["7", T("Last 7 days", "過去7日間")], ["30", T("Last 30 days", "過去30日間")], ["90", T("Last 90 days", "過去90日間")], ["365", T("Last 12 months", "過去12か月")]]} onChange={(p) => setPeriod(Number(p) as Period)} />
         <span title={session.accounts ? undefined : needsAccounts()}><Select<"all" | "me"> aria-label={T("Whose activity", "対象")} disabled={!session.accounts} value={who} options={[["all", T("Whole workspace", "ワークスペース全体")], ["me", T("Only me", "自分のみ")]]} onChange={setWho} /></span>

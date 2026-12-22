@@ -6,7 +6,10 @@ import { MAX_LINE } from "../shared/notes";
 import { isLanguage, isWorking, type Language, type Level, MAX_SIZE, PART_SIZE, type UploadedPart } from "../shared/types";
 import { folderLevel, oneMeeting, reach, type Reach } from "./access";
 import { ownerOf } from "./auth";
+import type { Copied } from "../shared/events";
+import { EXPORTS } from "../shared/transcript";
 import { audioKey, getMeeting } from "./db";
+import { log } from "./events";
 import { type App, bad, changedOne, json, sendRecording, text } from "./http";
 import { checkOpening, deleteForever, needFolder, parent } from "./library";
 import { linkTitle, typeByName } from "./links";
@@ -21,7 +24,8 @@ import { getWorkspace } from "./workspace";
 export type Record1 = { Bindings: Env; Variables: App["Variables"] & { reach: Reach; level: Level } };
 export const meetings = new Hono<Record1>();
 
-const COMMENTS = /^\/api\/meetings\/[^/]+\/comments(\/|$)/;
+/** What someone who may only view a record can still send: comments, and word that they took a copy. */
+const VIEWERS = /^\/api\/meetings\/[^/]+\/(comments(\/|$)|exports$)/;
 // Everything about one record passes here first, so no route below can forget to check.
 meetings.use("/meetings/:id/*", async (c, next) => {
   const r = await reach(c.env.DB, c.var.user), m = await oneMeeting(c.env.DB, r, c.req.param("id"));
@@ -29,7 +33,7 @@ meetings.use("/meetings/:id/*", async (c, next) => {
     if (c.req.method === "DELETE") return c.body(null, 204);
     throw bad("This meeting does not exist.", 404);
   }
-  if (c.req.method !== "GET" && m.level < 2 && !COMMENTS.test(c.req.path)) throw bad("You can view this record but not change it.", 403);
+  if (c.req.method !== "GET" && m.level < 2 && !VIEWERS.test(c.req.path)) throw bad("You can view this record but not change it.", 403);
   c.set("reach", r); c.set("level", m.level);
   await next();
 });
@@ -120,6 +124,8 @@ meetings.post("/meetings/:id/summarize", async (c) => {
 meetings.get("/meetings/:id", async (c) => {
   const id = c.req.param("id"), m = await getMeeting(c.env.DB, c.var.reach, id);
   if (!m) throw bad("This meeting does not exist.", 404);
+  // Reading your own records is nobody else's business.
+  if (c.var.user.personal && m.ownerId !== c.var.user.id) await log(c.env.DB, c.var.user, { action: "view" }, { kind: "meeting", id });
   if (isWorking(m.status)) {
     // A run that died without reporting back would otherwise look busy forever.
     const row = await c.env.DB.prepare("SELECT run_id FROM meetings WHERE id = ?").bind(id).first<{ run_id: string }>();
@@ -175,7 +181,15 @@ meetings.patch("/meetings/:id/segments/:idx", async (c) => {
 /** Moves a record to the trash. An upload that never finished has nothing worth keeping. */
 meetings.delete("/meetings/:id", async (c) => {
   const id = c.req.param("id"), kept = await c.env.DB.prepare("UPDATE meetings SET deleted_at = ? WHERE id = ? AND status <> 'uploading'").bind(Date.now(), id).run();
-  if (!kept.meta.changes) await deleteForever(c.env, id);
+  if (kept.meta.changes) await log(c.env.DB, c.var.user, { action: "trash" }, { kind: "meeting", id }); else await deleteForever(c.env, id);
+  return c.body(null, 204);
+});
+
+/** The browser makes the file, so it tells us when it does. */
+meetings.post("/meetings/:id/exports", async (c) => {
+  const { format } = await json(c), id = c.req.param("id");
+  if (typeof format !== "string" || !(format === "copy" || format === "map" || Object.hasOwn(EXPORTS, format))) throw bad("Unknown format.");
+  await log(c.env.DB, c.var.user, { action: "export", format: format as Copied }, { kind: "meeting", id });
   return c.body(null, 204);
 });
 

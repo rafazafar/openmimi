@@ -49,7 +49,7 @@ function outline(s: Summary, name: string): Node {
 }
 
 const FIT = 24;
-export function MindMap({ summary, name, onPick }: { summary: Summary; name: string; onPick: (segment: number) => void }) {
+export function MindMap({ summary, name, onPick, onSaved }: { summary: Summary; name: string; onPick: (segment: number) => void; onSaved?: () => void }) {
   const prefs = usePrefs(), frame = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), [view, setView] = useState({ x: 0, y: 0, k: 1 }), touched = useRef(false), drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const map = useMemo(() => layout(outline(summary, name)), [summary, name, prefs.lang]);
   // Drawn with plain colours, not variables, so that the same drawing can be saved as a picture.
@@ -72,7 +72,7 @@ export function MindMap({ summary, name, onPick }: { summary: Summary; name: str
     const image = new Image(); image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`; await image.decode();
     const scale = Math.min(2, 8000 / Math.max(w, h)), canvas = document.createElement("canvas"); canvas.width = w * scale; canvas.height = h * scale;
     const g = canvas.getContext("2d")!; g.fillStyle = ink.card!; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const a = document.createElement("a"); a.href = canvas.toDataURL("image/png"); a.download = `${name.replace(/[/\\:*?"<>|]/g, "-")}.png`; a.click();
+    const a = document.createElement("a"); a.href = canvas.toDataURL("image/png"); a.download = `${name.replace(/[/\\:*?"<>|]/g, "-")}.png`; a.click(); onSaved?.();
   };
   const fill: Record<Look, [string | undefined, string | undefined]> = { root: [ink.ink, ink.card], title: [ink.blue, "#fff"], section: [ink.pale, ink.ink], leaf: ["none", ink.ink] };
   return (

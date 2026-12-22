@@ -6,6 +6,7 @@ import { LINK_DAYS, type PublicLink, type SharedRecord } from "../shared/types";
 import { oneMeeting, reach } from "./access";
 import { ownerOf, passwordMatches } from "./auth";
 import { audioKey, getSegments, getSpeakers } from "./db";
+import { log } from "./events";
 import { type App, bad, json, sendRecording, text } from "./http";
 import { getWorkspace } from "./workspace";
 
@@ -37,13 +38,18 @@ publicLinks.put("/meetings/:id/public", async (c) => {
   if (!(b.days === undefined || b.days === null || (LINK_DAYS as readonly unknown[]).includes(b.days))) throw bad("Unknown setting.");
   if (!(await getWorkspace(DB)).publicLinks) throw bad("Public links are turned off for this workspace.", 403);
   const password = b.password == null ? null : await hash(text(b.password, "Password", 100), random(16));
-  const saved = await DB.prepare(`INSERT INTO public_links (token, meeting_id, transcript, notes, media, expires_at, password, created_by, created_at) SELECT ?1, ?2, COALESCE(?3, 1), COALESCE(?4, 1), COALESCE(?5, 1), ?6, ?7, ?8, ?9 WHERE COALESCE(?3, 1) + COALESCE(?4, 1) > 0
+  const had = await find(DB, id), saved = await DB.prepare(`INSERT INTO public_links (token, meeting_id, transcript, notes, media, expires_at, password, created_by, created_at) SELECT ?1, ?2, COALESCE(?3, 1), COALESCE(?4, 1), COALESCE(?5, 1), ?6, ?7, ?8, ?9 WHERE COALESCE(?3, 1) + COALESCE(?4, 1) > 0
     ON CONFLICT (meeting_id) DO UPDATE SET transcript = COALESCE(?3, transcript), notes = COALESCE(?4, notes), media = COALESCE(?5, media), expires_at = iif(?10, ?6, expires_at), password = iif(?11, ?7, password) WHERE COALESCE(?3, transcript) + COALESCE(?4, notes) > 0`)
     .bind(random(20), id, transcript, notes, media, typeof b.days === "number" ? now + b.days * 86_400_000 : null, password, ownerOf(c.var.user), now, Number(b.days !== undefined), Number(b.password !== undefined)).run();
   if (!saved.meta.changes) throw bad("Share the transcript, the minutes or both.");
+  await log(DB, c.var.user, { action: "link", state: had ? "changed" : "made" }, { kind: "meeting", id });
   return c.json(tidy(await find(DB, id)));
 });
-publicLinks.delete("/meetings/:id/public", async (c) => { await c.env.DB.prepare("DELETE FROM public_links WHERE meeting_id = ?").bind(c.req.param("id")).run(); return c.body(null, 204); });
+publicLinks.delete("/meetings/:id/public", async (c) => {
+  const id = c.req.param("id"), { meta } = await c.env.DB.prepare("DELETE FROM public_links WHERE meeting_id = ?").bind(id).run();
+  if (meta.changes) await log(c.env.DB, c.var.user, { action: "link", state: "removed" }, { kind: "meeting", id });
+  return c.body(null, 204);
+});
 
 /* ---------- opening it, for anyone ---------- */
 type Public = { Bindings: Env };
@@ -79,6 +85,7 @@ publicPages.get("/:token/data", async (c) => {
   const { DB } = c.env, m = await open(DB, c.req.param("token"));
   if (!m) throw gone();
   if (!(await unlocked(c, m))) return c.json<SharedRecord>({ locked: true });
+  await log(DB, null, { action: "visit" }, { kind: "meeting", id: m.id });
   const link = m.media && !m.size && m.link ? readLink(m.link) : null, summary = m.notes ? readSummary(m.summary) : null;
   const [segments, speakers, space] = await Promise.all([m.transcript ? getSegments(DB, m.id) : [], m.transcript ? getSpeakers(DB, m.id) : {}, getWorkspace(DB)]);
   return c.json<SharedRecord>({

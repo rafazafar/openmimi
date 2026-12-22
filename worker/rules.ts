@@ -5,6 +5,7 @@ import { isLanguage, type Language } from "../shared/types";
 import { folderLevel, oneMeeting, reach } from "./access";
 import { ownerOf, type User } from "./auth";
 import { getSegments } from "./db";
+import { forgetOld, log, logTrashed } from "./events";
 import { type App, bad, changedOne, json, text } from "./http";
 import { claim, deleteForever, needFolder } from "./library";
 import { pickTemplate } from "./minutes";
@@ -122,13 +123,14 @@ function due(s: Sweep, owner: string | null): [string, ...unknown[]] {
 }
 /** Deleting for good takes several requests a record, so a large backlog is spread over days. */
 const AT_ONCE = 150;
-/** Runs every deletion rule. Called once a day. */
+/** Runs every deletion rule and trims the activity log. Called once a day. */
 export async function sweep(env: Env) {
+  await forgetOld(env.DB).catch((e) => console.error("The activity log was not trimmed", e));
   const { results } = await env.DB.prepare("SELECT id, body, owner_id AS owner FROM rules WHERE enabled AND body->>'kind' = 'sweep'").all<{ id: string; body: string; owner: string | null }>();
   let left = AT_ONCE;
   for (const r of results) try {
     const s = JSON.parse(r.body) as Sweep, [where, ...values] = due(s, r.owner);
-    if (s.what === "records") { await env.DB.prepare(`UPDATE meetings AS m SET deleted_at = ${Date.now()} WHERE ${where}`).bind(...values).run(); continue; }
-    for (const m of (await env.DB.prepare(`SELECT m.id FROM meetings m WHERE ${where} ORDER BY m.deleted_at LIMIT ${left}`).bind(...values).all<{ id: string }>()).results) if (await claim(env.DB, m.id, Date.now() - s.days * DAY)) { left--; await deleteForever(env, m.id); }
+    if (s.what === "records") { const { results: gone } = await env.DB.prepare(`UPDATE meetings AS m SET deleted_at = ${Date.now()} WHERE ${where} RETURNING id`).bind(...values).all<{ id: string }>(); await logTrashed(env.DB, gone.map((m) => m.id)); continue; }
+    for (const m of (await env.DB.prepare(`SELECT m.id FROM meetings m WHERE ${where} ORDER BY m.deleted_at LIMIT ${left}`).bind(...values).all<{ id: string }>()).results) if (await claim(env.DB, m.id, Date.now() - s.days * DAY)) { left--; await deleteForever(env, m.id); await log(env.DB, null, { action: "delete", name: null }, { kind: "meeting", id: m.id }); }
   } catch (e) { console.error("A deletion rule failed", r.id, e); }
 }

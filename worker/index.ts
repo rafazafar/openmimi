@@ -6,6 +6,7 @@ import type { Session } from "../shared/types";
 import { analytics } from "./analytics";
 import { ask } from "./ask";
 import { COOKIE, missingSettings, passwordMatches, startSession, usesAccess, whoIs } from "./auth";
+import { events } from "./events";
 import { type App, bad, json, text } from "./http";
 import { library } from "./library";
 import { usesMail } from "./mail";
@@ -14,6 +15,7 @@ import { templates } from "./minutes";
 import { bookmarkKinds } from "./notes";
 import { people } from "./people";
 import { publicLinks, publicPages } from "./public";
+import { resources } from "./resources";
 import { rules, sweep } from "./rules";
 import { vocabulary } from "./words";
 import { getWorkspace, workspace } from "./workspace";
@@ -37,7 +39,7 @@ app.use(async (c, next) => { if (c.req.method !== "GET" && !c.req.header("x-requ
 
 app.get("/session", async (c) => {
   const user = await whoIs(c), access = usesAccess(c.env), me = user && { id: user.id, name: user.name, email: user.email, picture: user.picture, settings: user.settings };
-  return c.json<Session>({ signedIn: user !== null, missing: missingSettings(c.env), access, accounts: access, admin: user?.admin ?? false, summaries: Boolean(c.env.OPENAI_API_KEY), mail: access && usesMail(c.env), me, workspace: user && (await getWorkspace(c.env.DB)) });
+  return c.json<Session>({ signedIn: user !== null, missing: missingSettings(c.env), access, accounts: access, admin: user?.admin ?? false, firstAdmin: Boolean(c.env.ADMIN_EMAIL), summaries: Boolean(c.env.OPENAI_API_KEY), mail: access && usesMail(c.env), me, workspace: user && (await getWorkspace(c.env.DB)) });
 });
 app.post("/login", async (c) => {
   if (usesAccess(c.env)) throw bad("This site signs people in with Cloudflare Access.");
@@ -52,7 +54,7 @@ app.post("/logout", (c) => { deleteCookie(c, COOKIE, { path: "/" }); return c.bo
 
 // Everything from here on needs a signed-in person.
 app.use(async (c, next) => { const user = await whoIs(c); if (!user) throw bad("Sign in first.", 401); c.set("user", user); await next(); });
-app.route("/", people).route("/", publicLinks).route("/", library).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary).route("/", rules).route("/", analytics);
+app.route("/", people).route("/", publicLinks).route("/", library).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary).route("/", rules).route("/", analytics).route("/", resources).route("/", events);
 
 /** The app, and the only pages that open without signing in. */
 const site = new Hono<App>();

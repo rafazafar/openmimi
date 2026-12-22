@@ -1,7 +1,9 @@
 import type { Analytics, Period } from "../shared/analytics";
 import type { AskEvent, Chat, ChatItem } from "../shared/ask";
+import type { Copied, Event, Group } from "../shared/events";
 import type { Summary } from "../shared/minutes";
 import type { BookmarkKind, Color } from "../shared/notes";
+import type { Resources } from "../shared/resources";
 import type { Flow, Rule, Sweep } from "../shared/rules";
 import type { CustomTemplate } from "../shared/templates";
 import type { Translation, VocabularyWord } from "../shared/words";
@@ -59,6 +61,12 @@ export const api = {
   list: (w: Where) => read<MeetingListItem[]>("view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`),
   people: () => read<Person[]>("/people"),
   members: () => read<Member[]>("/members"),
+  resources: () => read<Resources>("/resources"),
+  transfer: async (from: string, to: string, keep: boolean) => (await (await call("/resources/transfer", "POST", { from, to, keep })).json()) as { records: number; folders: number },
+  /** The activity log, newest first, from just before the entry `before`. */
+  events: (filter: { group?: Group; user?: string }, before?: number, limit?: number) => read<{ events: Event[]; more: boolean }>(`/events?${new URLSearchParams(Object.entries({ ...filter, before, limit }).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])))}`),
+  /** Notes in the activity log that somebody took a copy. The copy is made either way. */
+  exported: (id: string, format: Copied) => void call(`/meetings/${id}/exports`, "POST", { format }).catch(() => undefined),
   setRole: (id: string, role: Role) => call(`/members/${id}/role`, "PUT", { role }),
   /** null puts a choice back to its default. */
   changeMe: (change: { name?: string } & { [K in keyof UserSettings]: UserSettings[K] | null }) => call("/me", "PATCH", change),

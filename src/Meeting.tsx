@@ -58,7 +58,7 @@ export function MeetingPage({ id }: { id: string }) {
   const name = m?.name ?? seenName(id), path = folders && m ? folderPath(folders, m.folderId) : [], hasText = Boolean(m?.segments.length), edits = m?.level === 2, settled = m !== null && edits && !working && m.status !== "uploading";
   const current = m ? m.segments.findLastIndex((s) => s.start <= time + 0.05) : -1;
   const again = () => show(<AgainDialog language={m!.language} hasText={hasText} onRun={(l) => void change(api.transcribe(id, l))} />);
-  const copy = () => void navigator.clipboard.writeText(exportMeeting(asShown(), "md", words())).then(() => say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")), () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
+  const copy = () => void navigator.clipboard.writeText(exportMeeting(asShown(), "md", words())).then(() => { api.exported(id, "copy"); say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")); }, () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
 
   const kinds = useKinds(), kindsRef = useMemo(() => kinds, [JSON.stringify(kinds.all)]), [finding, setFinding] = useState(false), [seeking, setSeeking] = useState<Seeking>(null), [target, setTarget] = useState<Target>(null), [fresh, setFresh] = useState<string | null>(null);
   const look = useCallback((s: Seeking, start: number | null) => { setSeeking(s); if (start !== null) setJump((j) => ({ t: start, n: j.n + 1 })); }, []);
@@ -94,7 +94,7 @@ export function MeetingPage({ id }: { id: string }) {
           {actions.share ? <button type="button" className="button wide-only" onClick={(e) => actions.share!("meetings", m, e.currentTarget)}><Icon n="share" />{T("Share", "共有")}</button> : <Off className="button wide-only" label={T("Share", "共有")} why={needsAccounts()}><Icon n="share" />{T("Share", "共有")}</Off>}
           <button type="button" className="button wide-only roomy" title={T("Find & replace", "検索と置換")} disabled={!hasText} aria-expanded={finding} onClick={() => (finding ? setFinding(false) : find())}><Icon n="replace" /><span>{T("Find & replace", "検索と置換")}</span></button>
           <span className="badged wide-only"><IconButton icon="clip" label={T("Attachments", "添付ファイル")} onClick={attach} />{m.notes.attachments.length > 0 && <i>{m.notes.attachments.length}</i>}</span>
-          {hasText && <Menu label={T("Download", "ダウンロード")} items={exportItems((f) => save(m.name, f, exportMeeting(asShown(), f, words())))}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
+          {hasText && <Menu label={T("Download", "ダウンロード")} items={exportItems((f) => { save(m.name, f, exportMeeting(asShown(), f, words())); api.exported(id, f); })}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
           {edits && <IconButton icon="folderMove" label={T("Move to Folder", "フォルダに移動")} onClick={() => actions.askMove([m])} />}
           {translation.button}
           <Menu label={T("More", "その他")} items={[

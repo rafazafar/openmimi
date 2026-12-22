@@ -8,6 +8,9 @@ export const bad = (message: string, status: 400 | 401 | 403 | 404 | 409 | 413 |
 /** For routes that change something for the whole workspace. */
 export const adminOnly: MiddlewareHandler<App> = async (c, next) => { if (!c.var.user.admin) throw bad("Only an admin can change this.", 403); await next(); };
 
+/** For what admins may see of others. Without a first admin everyone counts as one, and then nobody may. */
+export const firstAdminSet: MiddlewareHandler<App> = async (c, next) => { if (c.var.user.personal && !c.env.ADMIN_EMAIL) throw bad("Set ADMIN_EMAIL on the server first.", 503); await next(); };
+
 export async function json(c: { req: { json(): Promise<unknown> } }): Promise<Record<string, unknown>> {
   const v: unknown = await c.req.json().catch(() => null);
   if (typeof v !== "object" || v === null || Array.isArray(v)) throw bad("Expected a JSON object.");

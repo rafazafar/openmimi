@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { isWritten } from "../shared/languages";
-import { type Member, type Person, ROLES, type UserSettings } from "../shared/types";
+import { type Member, type Person, type Role, ROLES, type UserSettings } from "../shared/types";
 import { isFirstAdmin } from "./auth";
+import { log } from "./events";
 import { adminOnly, type App, bad, changedOne, json, sendPicture, storePicture, text } from "./http";
 
 /** What each personal choice may be. */
@@ -27,6 +28,7 @@ export const people = new Hono<App>()
     if (!c.env.ADMIN_EMAIL) throw bad("Set ADMIN_EMAIL on the server first.", 503);
     if (isFirstAdmin(c.env, await DB.prepare("SELECT email FROM users WHERE id = ?").bind(id).first<string>("email"))) throw bad("This admin is set on the server.", 403);
     changedOne(await DB.prepare("UPDATE users SET role = ? WHERE id = ? AND email IS NOT NULL").bind(role, id).run());
+    await log(DB, c.var.user, { action: "role", role: role as Role }, { kind: "person", id });
     return c.body(null, 204);
   })
   .patch("/me", async (c) => {

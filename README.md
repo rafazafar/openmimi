@@ -115,11 +115,16 @@ npx wrangler secret put ACCESS_TEAM_DOMAIN
 Two more settings are optional:
 
 - **`ADMIN_EMAIL`**: the address of the first admin. Admins change the workspace settings, see everyone's usage and make others admins under **Workspace settings > Members**. Without it, everyone who signs in can change the workspace settings.
-- **Public links**: an admin turns them on under **Workspace settings > Preferences**. The owner of a record can then make a link that opens it without signing in. They choose whether it shows the transcript, the minutes and the recording, when it expires, and whether it asks for a password. In **Zero Trust**, also add an Access application for the path `/p` of your address, with a **Bypass** policy for everyone. Nothing else opens without signing in.
+- **Public links**: an admin turns them on under **Workspace settings > Security**. The owner of a record can then make a link that opens it without signing in. They choose whether it shows the transcript, the minutes and the recording, when it expires, and whether it asks for a password. In **Zero Trust**, also add an Access application for the path `/p` of your address, with a **Bypass** policy for everyone. Nothing else opens without signing in.
 
 OpenMimi then ignores `APP_PASSWORD` and checks the signature of every Access sign-in, so it stays locked even if the Access rule is removed.
 
-New recordings are open to everyone in the workspace unless you change that under **Workspace settings > Preferences**. Recordings made before you switched stay open to everyone.
+New recordings are open to everyone in the workspace unless you change that under **Workspace settings > Security**. Recordings made before you switched stay open to everyone.
+
+With `ADMIN_EMAIL` set, admins also get two more pages under **Workspace settings**:
+
+- **Resource Management** shows how many recordings and how much storage each person has. When someone leaves, an admin can transfer everything they own to a colleague. Admins see totals, not private recordings, and cannot transfer recordings to themselves.
+- **Security** has an activity log of who opened, exported, shared or deleted what. It goes back 365 days. Names of recordings the admin cannot open stay hidden.
 
 ### Emails
 

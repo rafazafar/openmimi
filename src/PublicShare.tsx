@@ -29,8 +29,8 @@ export function PublicShare({ id, video, tabs, at }: { id: string; video: boolea
     <Dialog title={T("Share publicly", "公開で共有")} head={tabs} at={at} onClose={() => show(null)} onSubmit={() => void savePassword()}>
       <div className="public-share" aria-busy={link === undefined || busy}>
         <div className="public-head"><Icon n="globe" size={28} /><span><b>{T("Public sharing", "公開共有")}</b><small>{!allowed ? T("Turned off for this workspace.", "このワークスペースでは無効です。") : over ? T("The link has expired. Choose a new expiration below.", "リンクの有効期限が切れています。下で新しい期限を選んでください。") : T("Anyone with the link can view without login.", "リンクを知っている人は、ログインせずに閲覧できます。")}</small></span>
-          <Toggle on={on} label={T("Public sharing", "公開共有")} why={problem || T("An admin can turn on public links in the workspace preferences.", "管理者がワークスペースの環境設定で公開リンクを有効にできます。")} onChange={allowed && link !== undefined && !busy ? (v) => { setSecret(null); void run(async () => { if (v) return api.setPublicLink(id, {}); await api.removePublicLink(id); return null; }); } : undefined} /></div>
-        {!allowed && session.admin && <Link className="button" to="/settings/workspace-preferences" onClick={() => show(null)}>{T("Open workspace preferences", "ワークスペースの環境設定を開く")}</Link>}
+          <Toggle on={on} label={T("Public sharing", "公開共有")} why={problem || T("An admin can turn on public links in the workspace settings, under Security.", "管理者がワークスペースのセキュリティ設定で公開リンクを有効にできます。")} onChange={allowed && link !== undefined && !busy ? (v) => { setSecret(null); void run(async () => { if (v) return api.setPublicLink(id, {}); await api.removePublicLink(id); return null; }); } : undefined} /></div>
+        {!allowed && session.admin && <Link className="button" to="/settings/security" onClick={() => show(null)}>{T("Open security settings", "ワークスペースのセキュリティ設定を開く")}</Link>}
         {problem && <p role="alert" className="problem">{problem}</p>}
         {on && link && <>
           <h3>{T("What do you want to share?", "共有する内容")}</h3>

@@ -17,7 +17,7 @@ export function Vocabulary() {
     await attempt(async () => { const n = await api.addWords(good); say(`${T(`Added ${n} ${n === 1 ? "word" : "words"}.`, `${n}語を追加しました。`)}${skipped ? ` ${T(`Skipped ${skipped} that cannot be used.`, `使用できない${skipped}語を除外しました。`)}` : ""}`); });
   };
   const upload = async (f: File) => show(<AddDialog value={parseWords(await f.text()).join("\n")} onAdd={(w) => void add(w)} />);
-  const download = () => { saveTable("vocabulary", list!.map((w) => [w.word])); };
+  const download = () => { saveTable("vocabulary", list!.map((w) => [w.word]), true); };
   const remove = (words: VocabularyWord[]) => show(<Confirm title={words.length === 1 ? T(`Delete “${words[0]!.word}”?`, `「${words[0]!.word}」を削除しますか？`) : T(`Delete ${words.length} words?`, `${words.length}語を削除しますか？`)} action={T("Delete", "削除")} onYes={() => void attempt(() => Promise.all(words.map((w) => api.removeWord(w.id))), T("Deleted.", "削除しました。")).then(() => setPicked(new Set()))}>{T("Transcripts you already have stay as they are.", "作成済みの文字起こしはそのまま残ります。")}</Confirm>);
   const pick = (ids: string[], on: boolean) => setPicked((p) => { const n = new Set(p); for (const id of ids) if (on) n.add(id); else n.delete(id); return n; });
   return (

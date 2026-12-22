@@ -60,7 +60,7 @@ export function MinutesPane({ m, edits, onSeek, onSaved, onReload, run }: Props)
   const name = (id: string) => custom.find((t) => t.id === id)?.name ?? (() => { const b = BUILT_IN.find((t) => t.id === id); return b && TT(b.name); })();
   const pick = (id: string): MenuItem => ({ label: name(id) ?? id, on: m.template === id, run: () => generate({ template: id }) });
   const stars = favorites.filter((id) => name(id)), rest = custom.filter((t) => !stars.includes(t.id)), basics = BUILT_IN.filter((t) => !stars.includes(t.id));
-  const copy = () => void navigator.clipboard.writeText(exportMeeting(m, "md", words())).then(() => say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")), () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
+  const copy = () => void navigator.clipboard.writeText(exportMeeting(m, "md", words())).then(() => { api.exported(m.id, "copy"); say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")); }, () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
   const tick = (section: number, block: number) => {
     const summary = { ...s!, sections: s!.sections.map((x, i) => (i !== section ? x : { ...x, blocks: x.blocks.map((b, j) => (j === block ? { ...b, done: !b.done } : b)) })) };
     onSaved({ summary, rev: rev.current });
@@ -88,7 +88,7 @@ export function MinutesPane({ m, edits, onSeek, onSaved, onReload, run }: Props)
             { label: T("Language setting", "言語設定"), icon: "globe", hint: m.minutesLanguage ? WRITTEN[m.minutesLanguage as Written]?.[1] : T("Follow transcript", "文字起こしに合わせる"), run: () => show(<LanguageDialog value={m.minutesLanguage ?? ""} onRun={(language) => generate({ language })} />) },
           ]}><IconButton icon="more" label={T("More for the minutes", "議事録のメニュー")} /></Menu>}</>}
       </div>
-      {view === "map" && s ? <MindMap summary={s} name={m.name} onPick={(idx) => { const x = lineOf(m.segments, idx); if (x) onSeek(x.start); }} />
+      {view === "map" && s ? <MindMap summary={s} name={m.name} onSaved={() => api.exported(m.id, "map")} onPick={(idx) => { const x = lineOf(m.segments, idx); if (x) onSeek(x.start); }} />
         : <div className="minutes-body">
           {m.status === "summarizing" && <p className="hint" role="status"><span className="spin" aria-hidden="true" />{T("Generating minutes…", "議事録を生成しています…")}</p>}
           {s ? editing ? <Editor key={m.id} start={s} at={editing.at} rev={rev.current} onStore={store} onDone={() => setEditing(null)} />

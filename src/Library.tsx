@@ -55,7 +55,10 @@ function MoveDialog({ title, from, moving, onMove }: { title: string; from: stri
 
 /* ---------- actions ---------- */
 /** A table that spreadsheet programs open. The mark at the start tells Excel that it is not in an old encoding. */
-export const saveTable = (name: string, rows: (string | number)[][]) => save(name, "csv", `\ufeff${rows.map((r) => r.map((x) => (/[",\r\n]/.test(String(x)) ? `"${String(x).replaceAll('"', '""')}"` : x)).join(",")).join("\r\n")}\r\n`);
+/** A spreadsheet would run text that starts like a formula, and anyone can name a record. */
+const cell = (raw: boolean) => (x: string | number) => { const s = !raw && typeof x === "string" && /^[=+\-@\t\r]/.test(x) ? `'${x}` : String(x); return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
+/** `raw` keeps text exactly as it is, for lists that are read back in. */
+export const saveTable = (name: string, rows: (string | number)[][], raw = false) => save(name, "csv", `\ufeff${rows.map((r) => r.map(cell(raw)).join(",")).join("\r\n")}\r\n`);
 export const save = (name: string, format: ExportFormat | "csv", text: string) => {
   const a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
   a.href = url; a.download = `${name.replace(/[/\\:*?"<>|]/g, "-")}.${format}`; a.click();
@@ -77,7 +80,7 @@ export function useActions() {
     deleteFolder: (f: Folder) => show(<Confirm title={T(`Delete the folder “${f.name}”?`, `フォルダ「${f.name}」を削除しますか？`)} action={T("Delete folder", "フォルダを削除")} onYes={() => { if (location.pathname === `/folders/${f.id}`) go(f.parentId ? `/folders/${f.parentId}` : "/records"); void attempt(() => api.removeFolder(f.id), T("Folder deleted.", "フォルダを削除しました。")); }}>{T(`Only the folder is deleted. The meetings and folders in it move to ${nameOf(f.parentId)}.`, `削除されるのはフォルダだけです。中の記録とフォルダは「${nameOf(f.parentId)}」に移動します。`)}</Confirm>),
     rename: (m: Named) => show(<NameDialog title={T("Rename", "名前を変更")} label={T("Title", "タイトル")} action={T("Save", "保存")} value={m.name} max={200} onSave={(name) => void attempt(() => api.rename(m.id, name))} />),
     askMove: (list: Named[]) => show(<MoveDialog title={T("Move to Folder", "フォルダに移動")} from={list.every((m) => m.folderId === list[0]!.folderId) ? list[0]!.folderId : undefined} onMove={(to) => void move(list.map((m) => m.id), to)} />),
-    download: (m: Named, format: ExportFormat) => attempt(async () => save(m.name, format, exportMeeting(await api.get(m.id), format, words()))),
+    download: (m: Named, format: ExportFormat) => attempt(async () => { save(m.name, format, exportMeeting(await api.get(m.id), format, words())); api.exported(m.id, format); }),
     remove: (list: Named[], then?: () => void) => { void removeMeetings(list); then?.(); },
   };
 }

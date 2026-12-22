@@ -11,18 +11,20 @@ import { languageChoices } from "./New";
 import { Avatar, needsAccounts, squarePicture } from "./people";
 import { length, message, type Prefs, setPref, size, T, usePrefs } from "./prefs";
 import { AccountBar, Logo, WorkspaceLogo } from "./Shell";
+import { Resources } from "./Resources";
+import { needsFirstAdmin, Security } from "./Security";
 import { TemplateLibrary } from "./Templates";
 import { Vocabulary } from "./Vocabulary";
 import { useApp } from "./store";
 import { Empty, Icon, IconButton, type IconName, later, Link, Off, Select, useEscape } from "./ui";
 
 const LOCKED = () => T("Set by OpenMimi", "OpenMimi の固定設定");
-function Row({ name, hint, off, why, children }: { name: string; hint?: ReactNode; off?: boolean; why?: string; children?: ReactNode }) {
+export function Row({ name, hint, off, why, children }: { name: string; hint?: ReactNode; off?: boolean; why?: string; children?: ReactNode }) {
   return <div className={`row ${off ? "off" : ""}`} title={off ? why ?? later() : undefined}><div><b>{name}</b>{hint && <small>{hint}</small>}</div>{children}</div>;
 }
 /** A switch. Without `onChange` it only shows how things are, and says why. */
 export const Toggle = ({ on, label, why, onChange }: { on: boolean; label: string; why?: string; onChange?: (on: boolean) => void }) => <button type="button" role="switch" aria-checked={on} aria-disabled={!onChange || undefined} aria-label={label} title={onChange ? undefined : why ?? later()} className={`toggle ${onChange ? "live-switch" : ""}`} onClick={onChange && (() => onChange(!on))} />;
-const adminsOnly = () => T("Only an admin can change this.", "変更できるのは管理者だけです。");
+export const adminsOnly = () => T("Only an admin can change this.", "変更できるのは管理者だけです。");
 const OffButton = ({ children }: { children: string }) => <Off className="button" label={children}>{children}</Off>;
 
 /** A picture that is also the button for choosing another. */
@@ -114,9 +116,6 @@ function WorkspacePreferences() {
       <Row name={T("Generate minutes automatically", "議事録を自動生成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Generate minutes automatically", "議事録を自動生成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
       <Row name={T("Video recording for online meetings", "オンライン会議の録画")} hint={T("Films the shared tab as well as its sound. It can be switched for each recording. Takes about 700 MB an hour.", "共有したタブの映像も保存します。録音ごとに変更できます。1時間あたり約700 MBです。")}><Toggle on={session.workspace?.recordVideo ?? false} label={T("Video recording for online meetings", "オンライン会議の録画")} why={adminsOnly()} onChange={session.admin ? (recordVideo) => void attempt(async () => { await api.changeWorkspace({ recordVideo }); await refresh(); }) : undefined} /></Row>
       <Row name={T("Folder permissions", "フォルダの権限")} off={!session.accounts} why={needsAccounts()} hint={T("Set for each folder and record. Open its menu and choose Share.", "フォルダや記録ごとに設定します。メニューから「共有」を選んでください。")} />
-      <Row name={T("Who can open new records", "新しい記録にアクセスできるユーザー")} off={!session.accounts} why={needsAccounts()} hint={T("Applies to records made from now on. A private folder always stays private.", "今後作成する記録に適用されます。非公開フォルダの中は常に非公開です。")}>
-        <Select aria-label={T("Who can open new records", "新しい記録にアクセスできるユーザー")} disabled={!session.accounts || !session.admin} value={session.workspace?.newRecords ?? "everyone"} options={[["everyone", T("Everyone in the workspace", "ワークスペースの全員")], ["private", T("Only the creator", "作成者のみ")]]} onChange={(newRecords) => void attempt(async () => { await api.changeWorkspace({ newRecords }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
-      <Row name={T("Public links", "公開リンク")} off={!session.accounts} why={needsAccounts()} hint={T("Owners can share a record with people outside the workspace by link. Turning this off closes every link.", "オーナーは、リンクを使ってワークスペース外のユーザーに記録を共有できます。オフにすると、すべてのリンクが無効になります。")}><Toggle on={session.workspace?.publicLinks ?? false} label={T("Public links", "公開リンク")} why={session.accounts ? adminsOnly() : needsAccounts()} onChange={session.accounts && session.admin ? (publicLinks) => void attempt(async () => { await api.changeWorkspace({ publicLinks }); await refresh(); }) : undefined} /></Row>
     </>
   );
 }
@@ -128,7 +127,7 @@ const personal = (s: Session): Page[] => [
 const shared = (s: Session): Page[] => [
   { id: "workspace", icon: "gear", name: T("Workspace settings", "ワークスペース設定"), body: Workspace }, { id: "workspace-preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: WorkspacePreferences },
   { id: "members", icon: "people", name: T("Members", "メンバー"), ...(!s.accounts ? { why: needsAccounts() } : !s.admin ? { why: T("Only an admin can open this.", "開けるのは管理者だけです。") } : { body: Members }) }, { id: "automations", icon: "bolt", name: T("Automations", "自動化"), body: Automations }, { id: "templates", icon: "template", name: T("Template library", "テンプレート"), body: TemplateLibrary }, { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集"), body: Vocabulary },
-  { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク"), body: BookmarkSettings }, { id: "resources", icon: "folder", name: T("Resource Management", "リソース管理") }, { id: "analytics", icon: "pie", name: T("Analytics", "分析"), body: Analytics }, { id: "security", icon: "shield", name: T("Security", "セキュリティ") }, { id: "configuration", icon: "tools", name: T("Configuration", "構成") }];
+  { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク"), body: BookmarkSettings }, { id: "resources", icon: "folder", name: T("Resource Management", "リソース管理"), ...(!s.accounts ? { why: needsAccounts() } : !s.firstAdmin ? { why: needsFirstAdmin() } : !s.admin ? { why: T("Only an admin can open this.", "開けるのは管理者だけです。") } : { body: Resources }) }, { id: "analytics", icon: "pie", name: T("Analytics", "分析"), body: Analytics }, { id: "security", icon: "shield", name: T("Security", "セキュリティ"), body: Security }];
 
 export function Settings({ page }: { page: string }) {
   const { session } = useApp(), [open, setOpen] = useState(false), groups = [[T("Personal", "個人"), personal(session)], [T("Workspace settings", "ワークスペース設定"), shared(session)]] as const;

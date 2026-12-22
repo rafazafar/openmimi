@@ -71,6 +71,12 @@ export async function oneMeeting<T extends object>(db: D1Database, r: Reach, id:
   return m && (tidy(r)(m) as unknown as Omit<MeetingListItem, "match"> & T);
 }
 
+/** Names of the records that still exist, null where this person may not open them. */
+export async function readableNames(db: D1Database, r: Reach, ids: string[]): Promise<Map<string, { name: string | null; trashed: number }>> {
+  const { results } = await db.prepare(`SELECT m.id, iif(${LEVEL} > 0, ${NAME}, NULL) AS name, m.deleted_at IS NOT NULL AS trashed FROM ${FROM} WHERE m.id IN (SELECT value FROM json_each(?3))`).bind(r.user.id, r.sql, JSON.stringify(ids)).all<{ id: string; name: string | null; trashed: number }>();
+  return new Map(results.map((m) => [m.id, m]));
+}
+
 /** Everybody who can open a folder or record, for the share dialog. */
 export async function sharing(db: D1Database, r: Reach, kind: "folder" | "meeting", id: string, folderId: string | null): Promise<Sharing> {
   const above: FolderRow[] = [];

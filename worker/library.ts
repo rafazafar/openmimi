@@ -3,6 +3,7 @@ import { folderHeight, folderPath, isLevel, MAX_FOLDER_DEPTH, type Status, VIEWS
 import { folderLevel, listMeetings, oneMeeting, reach, type Reach, sharing, visibleFolders } from "./access";
 import { ownerOf } from "./auth";
 import { audioKey, getUsage } from "./db";
+import { log } from "./events";
 import { type App, bad, changedOne, json, text } from "./http";
 import { later, mailShared } from "./mail";
 
@@ -66,8 +67,8 @@ library.patch("/folders/:id", async (c) => {
 });
 /** Removes only the folder. What was in it moves up one level and stays exactly as private as it was. */
 library.delete("/folders/:id", async (c) => {
-  const id = c.req.param("id"), up = "(SELECT parent_id FROM folders WHERE id = ?1)", { DB } = c.env;
-  needFolder(await mine(c), id, 2);
+  const id = c.req.param("id"), up = "(SELECT parent_id FROM folders WHERE id = ?1)", { DB } = c.env, r = await mine(c);
+  needFolder(r, id, 2);
   const keep = (table: "folders" | "meetings", inside: "parent_id" | "folder_id", key: "folder_id" | "meeting_id") => [
     DB.prepare(`INSERT INTO grants (user_id, ${key}, level, created_at)
       SELECT g.user_id, x.id, g.level, ?2 FROM ${table} x JOIN (SELECT user_id, level FROM grants WHERE folder_id = ?1 UNION ALL SELECT owner_id, 2 FROM folders WHERE id = ?1 AND owner_id IS NOT NULL) g
@@ -76,6 +77,7 @@ library.delete("/folders/:id", async (c) => {
     DB.prepare(`UPDATE ${table} SET ${inside} = ${up}, everyone = min(everyone, (SELECT everyone FROM folders WHERE id = ?1)) WHERE ${inside} = ?1`).bind(id),
   ];
   await DB.batch([...keep("meetings", "folder_id", "meeting_id"), ...keep("folders", "parent_id", "folder_id"), DB.prepare("DELETE FROM folders WHERE id = ?1").bind(id)]);
+  await log(DB, c.var.user, { action: "delete", name: r.places.get(id)!.everyone > 0 ? r.rows.get(id)!.name : null }, { kind: "folder", id });
   return c.body(null, 204);
 });
 
@@ -106,7 +108,9 @@ for (const kind of ["folder", "meeting"] as const) {
     const { everyone } = await json(c), { it } = await shareable(c), { user } = c.var;
     if (!isLevel(everyone)) throw bad("Unknown access level.");
     if (it.ownerId ? it.ownerId !== user.id : it.level < 2) throw bad("Only the owner can change who has access.", 403);
+    const was = await c.env.DB.prepare(`SELECT everyone FROM ${kind}s WHERE id = ?`).bind(it.id).first<number>("everyone");
     changedOne(await c.env.DB.prepare(`UPDATE ${kind}s SET everyone = ?, owner_id = COALESCE(owner_id, ?) WHERE id = ? AND (owner_id IS NULL OR owner_id = ?)`).bind(everyone, everyone < 2 ? user.id : null, it.id, user.id).run());
+    if (was !== everyone) await log(c.env.DB, user, { action: "share", person: null, level: everyone }, { kind, id: it.id });
     return c.body(null, 204);
   });
   /** Gives one person access, changes it, or takes it away with level 0. */
@@ -115,12 +119,13 @@ for (const kind of ["folder", "meeting"] as const) {
     if (!isLevel(level)) throw bad("Unknown access level.");
     // Anyone may leave something that was shared with them.
     if (it.level < 2 && !(level === 0 && person === c.var.user.id)) throw bad("You can view this but not share it.", 403);
+    const had = await DB.prepare(`SELECT level FROM grants WHERE ${key} = ? AND user_id = ?`).bind(it.id, person).first<number>("level");
     if (level === 0) await DB.prepare(`DELETE FROM grants WHERE ${key} = ? AND user_id = ?`).bind(it.id, person).run();
     else {
-      const had = await DB.prepare(`SELECT 1 FROM grants WHERE ${key} = ? AND user_id = ?`).bind(it.id, person).first();
       changedOne(await DB.prepare(`INSERT INTO grants (user_id, ${key}, level, created_at) SELECT id, ?2, ?3, ?4 FROM users WHERE id = ?1 AND email IS NOT NULL ON CONFLICT (${key}, user_id) WHERE ${key} IS NOT NULL DO UPDATE SET level = excluded.level`).bind(person, it.id, level, Date.now()).run());
       if (!had && person !== c.var.user.id) later(c, mailShared(c.env, c.var.user, person, kind, it.id));
     }
+    if ((had ?? 0) !== level) await log(DB, c.var.user, { action: "share", person, level }, { kind, id: it.id });
     return c.body(null, 204);
   });
 }
@@ -138,10 +143,20 @@ export async function deleteForever(env: Env, id: string) {
   for (let more = true; more;) { const { objects, truncated } = await FILES.list({ prefix: `${id}/` }); if (objects.length) await FILES.delete(objects.map((o) => o.key)); more = truncated; }
   await DB.prepare("DELETE FROM meetings WHERE id = ?").bind(id).run();
 }
-const trashed = async (c: C, id: string) => { const m = await oneMeeting(c.env.DB, await mine(c), id); if (!m?.deletedAt || m.level < 2) throw bad("Not found.", 404); };
+const trashed = async (c: C, id: string) => {
+  const r = await mine(c), m = await oneMeeting<{ realFolder: string | null }>(c.env.DB, r, id, ", m.folder_id AS realFolder");
+  if (!m?.deletedAt || m.level < 2) throw bad("Not found.", 404);
+  return { name: m.name, open: m.everyone > 0 && (m.realFolder === null || (r.places.get(m.realFolder)?.everyone ?? 0) > 0) };
+};
 library.post("/trash/:id/restore", async (c) => {
   await trashed(c, c.req.param("id"));
   changedOne(await c.env.DB.prepare(`UPDATE meetings SET deleted_at = NULL, restored_at = ? WHERE id = ? AND deleted_at <> ${CLAIMED}`).bind(Date.now(), c.req.param("id")).run());
+  await log(c.env.DB, c.var.user, { action: "restore" }, { kind: "meeting", id: c.req.param("id") });
   return c.body(null, 204);
 });
-library.delete("/trash/:id", async (c) => { await trashed(c, c.req.param("id")); await deleteForever(c.env, c.req.param("id")); return c.body(null, 204); });
+library.delete("/trash/:id", async (c) => {
+  const id = c.req.param("id"), { name, open } = await trashed(c, id);
+  await deleteForever(c.env, id);
+  await log(c.env.DB, c.var.user, { action: "delete", name: open ? name : null }, { kind: "meeting", id });
+  return c.body(null, 204);
+});
