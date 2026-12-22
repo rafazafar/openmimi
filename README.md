@@ -39,6 +39,8 @@ Record a meeting, get the transcript and minutes, find anything later, and share
 
 **Ask AI.** Ask about one meeting or all of them. Answers link to where it was said.
 
+**Work from your calendar.** With [Cloudflare Access](#who-can-sign-in), each person can [connect Google Calendar or Outlook](#calendars), see what is coming up, join a call and record it from its event, and open the record from there later.
+
 **Mark what matters.** Add bookmarks, highlights, comments and attachments.
 
 **Keep it organized.** Give each client or piece of work its own project, with its folders and members, and search every title and transcript with <kbd>⌘</kbd> <kbd>K</kbd>. Deleted recordings go to the trash first. Rules can sort, translate and prepare recordings, or clear out old ones.
@@ -135,6 +137,43 @@ With `ADMIN_EMAIL` set, admins also get two more pages under **Workspace setting
 
 OpenMimi can email people when a recording is finished, when something is shared with them, and about comments. It needs Cloudflare Access and a [Resend](https://resend.com) account with a verified domain. Set `RESEND_API_KEY`, `EMAIL_FROM` (such as `OpenMimi <notify@example.com>`) and `APP_URL` (the address people open). Everyone chooses their own emails under **Settings > Notification**.
 
+### Calendars
+
+Each person can connect their own Google or Outlook calendar under **Integrations & Apps**, and sees only their own events. It needs Cloudflare Access, and an app that you register with Google, Microsoft or both. OpenMimi reads the next 14 days of the main calendar, only while someone has it open, and stores no events. All-day events and events you declined are left out. Nothing is recorded automatically.
+
+In the steps below, `<your address>` is where people open OpenMimi, such as `mimi.example.com`.
+
+**Google**
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Google Calendar API**.
+2. Open **Google Auth Platform** and name the app. Under **Audience**:
+   - With Google Workspace, choose **Internal**. Only people in your organization can connect.
+   - Otherwise choose **External**, then publish the app to **Production**. An app left in **Testing** disconnects people after 7 days. Until Google has verified it, people see a warning that the app is unverified, and at most 100 people can connect.
+3. Under **Data Access**, add the scopes `openid`, `.../auth/userinfo.email` and `https://www.googleapis.com/auth/calendar.events.owned.readonly`.
+4. Under **Clients**, create a client of type **Web application** with the authorized redirect URI `https://<your address>/api/calendar/google/callback`.
+5. Give OpenMimi the client ID and secret.
+
+```bash
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+```
+
+**Microsoft**
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com/), open **App registrations** and select **New registration**. Choose who can connect, and add a redirect URI of type **Web**: `https://<your address>/api/calendar/microsoft/callback`.
+2. Under **API permissions**, add these delegated Microsoft Graph permissions: `Calendars.ReadBasic`, `offline_access`, `openid`, `email` and `profile`. Some organizations require an admin to consent to them.
+3. Under **Certificates & secrets**, create a client secret and note when it expires.
+4. Give OpenMimi the application (client) ID and the secret value.
+
+```bash
+npx wrangler secret put MICROSOFT_CLIENT_ID
+npx wrangler secret put MICROSOFT_CLIENT_SECRET
+```
+
+If you registered the app for your organization only (single tenant), also set `MICROSOFT_TENANT` to your tenant ID.
+
+What OpenMimi keeps to reach a calendar is encrypted with the client secret. If you replace a secret, everyone who used it has to connect again. **Disconnect** deletes it, and also withdraws the access at Google. Microsoft has no way for an app to do that, so people remove it in their Microsoft account.
+
 ## Chrome extension
 
 The extension records a meeting in a browser tab together with your microphone, and sends it to your OpenMimi. You start it from the toolbar, and it keeps recording while you use other tabs. If your OpenMimi uses ElevenLabs, you can also read a live transcript next to the meeting, or send a YouTube or TikTok page to be transcribed without playing it.
@@ -162,6 +201,7 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 | Live sound from the browser | ElevenLabs | While you record with real-time transcription on |
 | A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
 | Names of records, projects and folders, comments, and the address of the person notified | Resend | If you set up emails |
+| Your sign-in address, and a request for the events of a period | Google or Microsoft | If you connect your calendar |
 | Transcript text | OpenAI, or the server in `OPENAI_BASE_URL` | If you set `OPENAI_API_KEY` |
 
 Without those keys, audio and transcript text are processed by Workers AI in your Cloudflare account. OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.
@@ -170,11 +210,14 @@ Without those keys, audio and transcript text are processed by Workers AI in you
 
 | Name | Set it in | Purpose |
 | --- | --- | --- |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secrets | The app for connecting [Google Calendar](#calendars). |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Secrets | The app for connecting [Outlook](#calendars). |
+| `MICROSOFT_TENANT` | A secret | The tenant ID, if the Microsoft app is for your organization only. Default: `common`. |
 | `ELEVENLABS_BASE_URL` | `vars` in `wrangler.jsonc` | A regional ElevenLabs server, for example `https://api.eu.residency.elevenlabs.io`. |
 | `OPENAI_BASE_URL` | A secret | Another server that supports OpenAI's Responses API, for example `https://router.example.com/v1`. It must be reachable from the internet over HTTPS. |
 | `SUMMARY_MODEL` | A secret | The model for all AI features. It must support structured output. Without `OPENAI_API_KEY`, it can name a Workers AI model that starts with `@cf/`. |
 
-Setting the last two as secrets keeps the address of a private server out of the repository.
+Setting `OPENAI_BASE_URL` and `SUMMARY_MODEL` as secrets keeps the address of a private server out of the repository.
 
 ## Run locally
 

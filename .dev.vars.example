@@ -22,3 +22,11 @@ RESEND_API_KEY=
 EMAIL_FROM=
 # Where people open this app, such as https://mimi.example.com
 APP_URL=
+
+# Optional. Lets people connect their calendars. Needs an app registered with Google or Microsoft, and Cloudflare Access. See "Calendars" in README.md.
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# MICROSOFT_CLIENT_ID=
+# MICROSOFT_CLIENT_SECRET=
+# The tenant ID, if the Microsoft app is for your organization only.
+# MICROSOFT_TENANT=
