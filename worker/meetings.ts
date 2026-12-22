@@ -1,16 +1,16 @@
 import { type Context, Hono } from "hono";
-import { isWritten } from "../shared/languages";
+import { isWritten, type Written } from "../shared/languages";
 import { linkName, readLink } from "../shared/links";
 import { parseSummary } from "../shared/minutes";
 import { MAX_LINE } from "../shared/notes";
-import { isLanguage, isWorking, type Language, type Level, MAX_SIZE, PART_SIZE, type UploadedPart } from "../shared/types";
+import { isLanguage, isWorking, type Language, type Level, MAX_SIZE, PART_SIZE, type Segment, type UploadedPart } from "../shared/types";
 import { folderLevel, oneMeeting, reach, type Reach } from "./access";
 import { ownerOf } from "./auth";
 import type { Copied } from "../shared/events";
 import { EXPORTS } from "../shared/transcript";
 import { audioKey, getMeeting } from "./db";
 import { log } from "./events";
-import { type App, bad, changedOne, json, sendRecording, text } from "./http";
+import { adminOnly, type App, bad, changedOne, json, sendRecording, text } from "./http";
 import { checkOpening, deleteForever, needFolder, parent } from "./library";
 import { linkTitle, typeByName } from "./links";
 import { notice, pickTemplate } from "./minutes";
@@ -85,6 +85,14 @@ async function openUpload(env: Env, id: string) {
   if (!m) throw bad("This upload is not open.", 409);
   return { size: m.size, upload: env.FILES.resumeMultipartUpload(audioKey(id), m.upload_id) };
 }
+async function joinParts(env: Env, id: string, parts: unknown) {
+  const { upload, size } = await openUpload(env, id);
+  const valid = Array.isArray(parts) && parts.every((p): p is UploadedPart => Number.isInteger(p?.partNumber) && typeof p?.etag === "string");
+  if (!valid) throw bad("Bad list of parts.");
+  // If an earlier attempt joined the parts and then lost its reply, the object is already there.
+  const object = (await env.FILES.head(audioKey(id))) ?? (await upload.complete(parts));
+  if (object.size !== size) throw bad("The upload is incomplete. Delete it and try again.");
+}
 meetings.put("/meetings/:id/parts/:n", async (c) => {
   const n = Number(c.req.param("n")), length = Number(c.req.header("content-length"));
   if (!Number.isInteger(n) || n < 1 || !c.req.raw.body || !(length > 0 && length <= PART_SIZE)) throw bad("Bad upload part.");
@@ -95,15 +103,49 @@ meetings.post("/meetings/:id/complete", async (c) => {
   const id = c.req.param("id"), { parts } = await json(c);
   // The browser repeats this call when a reply gets lost, and by then the work may have started.
   if (await c.env.DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND status <> 'uploading'").bind(id).first()) return c.body(null, 202);
-  const { upload, size } = await openUpload(c.env, id);
-  const valid = Array.isArray(parts) && parts.every((p): p is UploadedPart => Number.isInteger(p?.partNumber) && typeof p?.etag === "string");
-  if (!valid) throw bad("Bad list of parts.");
-  // If an earlier attempt joined the parts and then lost its reply, the object is already there.
-  const object = (await c.env.FILES.head(audioKey(id))) ?? (await upload.complete(parts));
-  if (object.size !== size) throw bad("The upload is incomplete. Delete it and try again.");
+  await joinParts(c.env, id, parts);
   await startRun(c.env, id, "audio", "'uploading'");
   return c.body(null, 202);
 });
+
+/** Finishes an upload with a transcript and minutes from another service, so nothing is transcribed or generated. */
+meetings.post("/meetings/:id/import", adminOnly, async (c) => {
+  const id = c.req.param("id"), b = await json(c), { DB } = c.env, title = text(b.title, "Title", 200);
+  const { segments, speakers, translation } = readTranscript(b), summary = b.summary === null ? null : parseSummary(b.summary);
+  if (b.summary !== null && !summary) throw bad("These are not valid minutes.");
+  if (typeof b.duration !== "number" || !(b.duration > 0)) throw bad("The duration must be a number of seconds.");
+  if (typeof b.createdAt !== "number" || !Number.isInteger(b.createdAt) || b.createdAt <= 0 || b.createdAt > Date.now()) throw bad("The date must be in the past.");
+  // A reply can get lost, and by then the record is complete.
+  if (await DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND status = 'ready'").bind(id).first()) return c.body(null, 204);
+  await joinParts(c.env, id, b.parts);
+  const open = "EXISTS (SELECT 1 FROM meetings WHERE id = ?1 AND status = 'uploading')";
+  await DB.batch([
+    DB.prepare(`INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?2) WHERE ${open}`).bind(id, JSON.stringify(segments)),
+    DB.prepare(`INSERT INTO speakers SELECT ?1, key, value FROM json_each(?2) WHERE ${open}`).bind(id, JSON.stringify(speakers)),
+    ...(translation ? [
+      DB.prepare(`INSERT INTO translations SELECT ?1, ?2, 'ready', NULL, 'import', ?3 WHERE ${open}`).bind(id, translation.language, Date.now()),
+      DB.prepare(`INSERT INTO translated SELECT ?1, ?2, key, value FROM json_each(?3) WHERE value <> '' AND ${open}`).bind(id, translation.language, JSON.stringify(translation.lines)),
+    ] : []),
+    // Rules for new records would sort or even remove what somebody already sorted, so they count as done.
+    DB.prepare("UPDATE meetings SET status = 'ready', upload_id = NULL, automated = 1, title = ?2, duration = ?3, created_at = ?4, summary = ?5, summary_rev = summary_rev + 1 WHERE id = ?1 AND status = 'uploading'").bind(id, title, b.duration, b.createdAt, summary && JSON.stringify(summary)),
+  ]);
+  return c.body(null, 204);
+});
+/** Lines are numbered here. Speakers without a name keep their number. */
+function readTranscript(b: Record<string, unknown>) {
+  const time = (v: unknown): v is number => typeof v === "number" && v >= 0, lines = b.segments, names = b.speakers;
+  if (!Array.isArray(lines) || lines.length > 20000) throw bad("Bad transcript.");
+  const segments = lines.map((l: Partial<Segment> | null, idx): Segment => {
+    if (!l || !time(l.start) || !time(l.end) || l.end < l.start) throw bad(`Line ${idx + 1} has no valid time.`);
+    return { idx, start: l.start, end: l.end, speaker: text(l.speaker, "Speaker", 80), text: text(l.text, "Text", MAX_LINE) };
+  });
+  if (typeof names !== "object" || names === null || Array.isArray(names)) throw bad("Bad list of speakers.");
+  const t = b.translation as { language?: unknown; lines?: unknown } | null | undefined;
+  // One text for each line. An empty one is not translated yet.
+  const translation = t ? { language: t.language, lines: t.lines } : null;
+  if (translation && !(isWritten(translation.language) && Array.isArray(translation.lines) && translation.lines.length === segments.length && translation.lines.every((l) => typeof l === "string" && l.length <= MAX_LINE))) throw bad("Bad translation.");
+  return { segments, translation: translation as { language: Written; lines: string[] } | null, speakers: Object.fromEntries(Object.entries(names).map(([k, v]) => [k, text(v, "Name", 80)])) };
+}
 
 meetings.post("/meetings/:id/transcribe", async (c) => {
   const { language } = await json(c), id = c.req.param("id");
