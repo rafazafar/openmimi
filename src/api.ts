@@ -53,7 +53,7 @@ export const api = {
   changeRule: (id: string, change: { name?: string; enabled?: boolean; body?: Flow | Sweep }) => call(`/rules/${id}`, "PATCH", change),
   removeRule: (id: string) => call(`/rules/${id}`, "DELETE"),
   /** How many records a deletion rule would take today. */
-  ruleCount: async (body: Sweep) => ((await (await call("/rules/count", "POST", { body })).json()) as { count: number }).count,
+  ruleCount: async (body: Sweep, id?: string) => ((await (await call("/rules/count", "POST", { body, id })).json()) as { count: number }).count,
   analytics: (days: Period, mine: boolean) => read<Analytics>(`/analytics?days=${days}&offset=${-new Date().getTimezoneOffset()}${mine ? "&mine=1" : ""}`),
   search: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
   list: (w: Where) => read<MeetingListItem[]>("view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`),

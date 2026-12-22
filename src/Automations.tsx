@@ -104,7 +104,7 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
 function SweepDialog({ r, onSave }: { r?: Rule<Sweep>; onSave: Save }) {
   const { folders } = useApp(), [b, setB] = useState<Sweep>(r?.body ?? NEW_SWEEP), [typed, setTyped] = useState<string | null>(r?.name ?? null), [count, setCount] = useState<number | null>(null), records = b.what === "records";
   const name = typed ?? (records ? T(`Trash records after ${span(b.days)}`, `${span(b.days)}後にゴミ箱へ移動`) : T(`Empty the trash after ${span(b.days)}`, `${span(b.days)}後にゴミ箱を空にする`));
-  useEffect(() => { let stale = false; setCount(null); api.ruleCount(b).then((n) => { if (!stale) setCount(n); }, () => undefined); return () => { stale = true; }; }, [b.what, b.days, b.folder]);
+  useEffect(() => { let stale = false; setCount(null); api.ruleCount(b, r?.id).then((n) => { if (!stale) setCount(n); }, () => undefined); return () => { stale = true; }; }, [b.what, b.days, b.folder]);
   const spaces = [["", T("All folders", "すべてのフォルダ")], ...places(folders)] as (readonly [string, string])[];
   if (b.folder && !spaces.some(([id]) => id === b.folder)) spaces.push([b.folder, T("Folder no longer exists", "存在しないフォルダ")]);
   return (

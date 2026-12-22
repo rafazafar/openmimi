@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { type AskEvent, type Chat, type ChatItem, type ChatMessage, CITE, MAX_QUESTION, type Source } from "../shared/ask";
 import { readSummary, summaryText } from "../shared/minutes";
 import { clock, speakerName } from "../shared/transcript";
-import { listMeetings, oneMeeting, reach, type Reach } from "./access";
+import { listMeetings, oneMeeting, reach } from "./access";
 import { type Message, object, type Purpose, streamed, structured } from "./ai";
 import { ownerOf } from "./auth";
 import { getSegments, getSpeakers } from "./db";
@@ -31,18 +31,22 @@ const PLAN = object({
 /** Characters of records given to the AI at once. */
 const ROOM = 160_000;
 /** Finds what is worth reading for a question about all records: the AI picks from the titles, and names words to search for. */
-async function library(env: Env, purpose: Purpose, r: Reach, talk: Message[], today: string): Promise<{ text: string; sources: Found[]; read: number }> {
-  const all: Found[] = (await listMeetings(env.DB, r, { view: "recent" })).map((m, i) => ({ n: i + 1, id: m.id, name: m.name, createdAt: m.createdAt }));
+async function library(env: Env, purpose: Purpose, all: Found[], talk: Message[], today: string): Promise<{ text: string; sources: Found[]; read: number }> {
   if (!all.length) return { text: "There are no records yet.", sources: [], read: 0 };
   const plan = await structured<{ records: number[]; searches: string[] }>(env, purpose, {
     name: "plan", schema: PLAN, input: talk,
     instructions: `Someone asks about their meetings. Decide what to read before answering. Today is ${today}.
 Pick the records whose title or date fits the question. When the question is broad, pick the most recent ones. Give search words when the answer could be in any record: short words as they would be spoken, in each language the meetings may use.
 Do not answer the question itself. Records, newest first:\n${all.slice(0, 400).map((m) => `${m.n}. ${new Date(m.createdAt).toISOString().slice(0, 10)} ${m.name}`).join("\n")}` });
-  const picked = [...new Set(plan.records)].slice(0, 8).flatMap((n) => all.find((m) => m.n === n) ?? []), parts: string[] = [];
+  const picked = [...new Set(plan.records)].slice(0, 8).flatMap((n) => all.find((m) => m.n === n) ?? []), parts: string[] = [], whole = new Set<Found>();
   let room = ROOM;
-  for (const x of await Promise.all(picked.map((m) => wholeRecord(env.DB, m)))) { const t = x.full.length <= room ? x.full : x.short.slice(0, Math.max(0, room)); if (t) parts.push(t); room -= t.length; }
-  const words = plan.searches.map((s) => s.trim().toLowerCase()).filter((s) => s.length > 1).slice(0, 8), rest = all.filter((m) => !picked.includes(m)), hit = new Set<string>();
+  for (const [i, x] of (await Promise.all(picked.map((m) => wholeRecord(env.DB, m)))).entries()) {
+    // Room is kept back for lines found by searching, which are all there is of a record that did not fit.
+    const fits = x.full.length <= room - ROOM / 8, t = fits ? x.full : x.short.slice(0, Math.max(0, room - ROOM / 8));
+    if (fits) whole.add(picked[i]!);
+    if (t) parts.push(t); room -= t.length;
+  }
+  const words = plan.searches.map((s) => s.trim().toLowerCase()).filter((s) => s.length > 1).slice(0, 8), rest = all.filter((m) => !whole.has(m)), hit = new Set<string>();
   if (words.length && rest.length) {
     const { results } = await env.DB.prepare(
       `SELECT s.meeting_id AS id, s.speaker, s.start, s.text, (SELECT name FROM speakers p WHERE p.meeting_id = s.meeting_id AND p.id = s.speaker) AS name FROM segments s JOIN json_each(?1) m ON m.value = s.meeting_id JOIN meetings o ON o.id = s.meeting_id
@@ -56,7 +60,7 @@ Do not answer the question itself. Records, newest first:\n${all.slice(0, 400).m
       parts.push(t); room -= t.length; hit.add(m.id);
     }
   }
-  return { text: parts.join("\n\n") || "Nothing in the records fits this question.", sources: all, read: picked.length + hit.size };
+  return { text: parts.join("\n\n") || "Nothing in the records fits this question.", sources: all, read: new Set([...picked.map((m) => m.id), ...hit]).size };
 }
 
 export const ask = new Hono<App>();
@@ -80,19 +84,24 @@ ask.post("/ask", async (c) => {
   const old = typeof b.chat === "string" ? await mine(DB, user.id, b.chat) : null, meetingId = old ? old.meetingId : typeof b.meeting === "string" ? b.meeting : null;
   const m = meetingId === null ? null : await oneMeeting(DB, r, meetingId);
   if (meetingId !== null && (!m || m.deletedAt)) throw bad("This meeting does not exist.", 404);
-  const chat = old ?? { id: crypto.randomUUID(), title: question.replace(/\s+/g, " ").slice(0, 80) }, before = old ? await messagesOf(DB, old.id) : [], now = Date.now();
+  const chat = old ?? { id: crypto.randomUUID(), title: question.replace(/\s+/g, " ").slice(0, 80) }, before = old ? await messagesOf(DB, old.id) : [], last = before.at(-1), again = last?.role === "user" && last.content === question, now = Date.now();
   await DB.batch([
     old ? DB.prepare("UPDATE chats SET updated_at = ? WHERE id = ?").bind(now, chat.id) : DB.prepare("INSERT INTO chats VALUES (?, ?, ?, ?, ?)").bind(chat.id, user.id, meetingId, chat.title, now),
-    DB.prepare("INSERT INTO messages (chat_id, role, content) VALUES (?, 'user', ?)").bind(chat.id, question),
+    // Trying again after a failure asks the same thing, which is there already.
+    ...(again ? [] : [DB.prepare("INSERT INTO messages (chat_id, role, content) VALUES (?, 'user', ?)").bind(chat.id, question)]),
   ]);
+  if (again) before.pop();
 
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>(), out = writable.getWriter(), encoder = new TextEncoder(), purpose: Purpose = { kind: "ask", user: ownerOf(user) };
   const send = (e: AskEvent) => out.write(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
   const answer = async () => {
     await send({ type: "chat", id: chat.id, title: chat.title });
     // The last exchanges are enough to follow a conversation, and keep long ones affordable.
-    const talk: Message[] = [...before.slice(-12).map(({ role, content }) => ({ role, content })), { role: "user", content: question }];
-    const found = m ? { text: (await wholeRecord(DB, { n: 1, ...m })).full, sources: [{ n: 1, ...m }], read: 1 } : await library(c.env, purpose, r, talk, today);
+    const all: Found[] = m ? [{ n: 1, ...m }] : (await listMeetings(DB, r, { view: "recent" })).map((x, i) => ({ n: i + 1, id: x.id, name: x.name, createdAt: x.createdAt }));
+    // Records are numbered anew for every question, so the numbers in earlier answers are brought up to date.
+    const renumbered = (x: ChatMessage) => (m || x.role === "user" ? x.content : x.content.replace(CITE, (_, n: string, at: string) => { const id = x.sources.find((s) => s.n === Number(n))?.id, now = all.find((y) => y.id === id); return now ? `[${now.n}@${at}]` : ""; }));
+    const talk: Message[] = [...before.slice(-12).map((x) => ({ role: x.role, content: renumbered(x) })), { role: "user", content: question }];
+    const found = m ? { text: (await wholeRecord(DB, all[0]!)).full, sources: all, read: 1 } : await library(c.env, purpose, all, talk, today);
     if (!m) await send({ type: "reading", records: found.read });
     const reply = await streamed(c.env, purpose, { instructions: `${RULES}\nToday is ${today}.${user.personal ? ` You are talking to ${user.name}.` : ""}\n\n${found.text}`, input: talk }, (t) => send({ type: "text", text: t }));
     const cited = new Set([...reply.matchAll(CITE)].map((x) => Number(x[1]))), sources = found.sources.filter((s) => cited.has(s.n)).map(({ n, id, name }): Source => ({ n, id, name }));

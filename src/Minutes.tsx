@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { WRITTEN, type Written } from "../shared/languages";
 import type { Block, Summary } from "../shared/minutes";
 import { BUILT_IN } from "../shared/templates";
@@ -41,11 +41,16 @@ export function MinutesPane({ m, edits, onSeek, onSaved, onReload, run }: Props)
   useEffect(() => { if (!ready) setEditing(null); }, [ready]);
 
   /** Saves one version at a time, each on top of the one before. */
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const store = (summary: Summary) => {
-    const job = queue.current.then(async () => { const r = await api.saveMinutes(m.id, summary, rev.current); rev.current = r.rev; onSaved({ summary, rev: r.rev }); return true; });
+  const queue = useRef<Promise<unknown>>(Promise.resolve()), newest = useRef<Summary>(undefined);
+  /** `base` is the version the change was made to, which for an open editor is not always the newest one loaded. */
+  const store = (summary: Summary, base: RefObject<number>): Promise<boolean | "outdated"> => {
+    newest.current = summary;
+    const job = queue.current.then(async () => { const r = await api.saveMinutes(m.id, summary, base.current); base.current = r.rev; rev.current = Math.max(rev.current, r.rev); onSaved({ summary, rev: r.rev }); return true; });
     queue.current = job.catch(() => undefined);
-    return job.catch((e) => { say(message(e), true); if (e instanceof ApiError && e.status === 409) { setEditing(null); onReload(); } return false; });
+    return job.catch((e) => {
+      if (e instanceof ApiError && e.status === 409) { say(T("The minutes were changed elsewhere, so your last edit was not saved. This is the latest version.", "議事録が別の場所で変更されたため、最後の編集は保存されませんでした。最新の内容を表示しています。"), true); setEditing(null); onReload(); return "outdated"; }
+      say(message(e), true, { label: T("Try again", "再試行"), run: () => void store(newest.current!, base) }); return false;
+    });
   };
   const generate = (how: { template?: string | null; language?: string | null } = {}) => {
     const go = () => void run(api.summarize(m.id, how));
@@ -59,7 +64,7 @@ export function MinutesPane({ m, edits, onSeek, onSaved, onReload, run }: Props)
   const tick = (section: number, block: number) => {
     const summary = { ...s!, sections: s!.sections.map((x, i) => (i !== section ? x : { ...x, blocks: x.blocks.map((b, j) => (j === block ? { ...b, done: !b.done } : b)) })) };
     onSaved({ summary, rev: rev.current });
-    void store(summary).then((ok) => { if (!ok) onReload(); });
+    void store(summary, rev).then((ok) => { if (ok !== true) onReload(); });
   };
 
   return (
@@ -86,7 +91,7 @@ export function MinutesPane({ m, edits, onSeek, onSaved, onReload, run }: Props)
       {view === "map" && s ? <MindMap summary={s} name={m.name} onPick={(idx) => { const x = lineOf(m.segments, idx); if (x) onSeek(x.start); }} />
         : <div className="minutes-body">
           {m.status === "summarizing" && <p className="hint" role="status"><span className="spin" aria-hidden="true" />{T("Generating minutes…", "議事録を生成しています…")}</p>}
-          {s ? editing ? <Editor key={m.id} start={s} at={editing.at} onStore={store} onDone={() => setEditing(null)} />
+          {s ? editing ? <Editor key={m.id} start={s} at={editing.at} rev={rev.current} onStore={store} onDone={() => setEditing(null)} />
             : <Reader s={s} m={m} onSeek={onSeek} onTick={edits && ready ? tick : undefined} onEdit={edits && ready ? (at) => setEditing({ at }) : undefined} />
             : m.status !== "summarizing" && (!session.summaries ? <p className="hint">{T("Add OPENAI_API_KEY on the server to generate minutes with decisions and action items.", "サーバーに OPENAI_API_KEY を設定すると、決定事項とアクションアイテムつきの議事録を生成できます。")}</p>
               : can ? <button type="button" className="button primary" onClick={() => generate()}><Icon n="spark" />{T("Generate minutes", "議事録を生成")}</button>
@@ -115,12 +120,15 @@ function Reader({ s, m, onSeek, onTick, onEdit }: { s: Summary; m: Meeting; onSe
 
 const KINDS = (): [Kind, IconName, string][] => [["heading", "heading", T("Heading", "見出し")], ["text", "text", T("Text", "本文")], ["bullet", "list", T("Bulleted list", "箇条書き")], ["todo", "todo", T("To-do list", "チェックリスト")]];
 /** The minutes as a list of lines, saved a moment after every change. */
-function Editor({ start, at, onStore, onDone }: { start: Summary; at: number | null; onStore: (s: Summary) => Promise<boolean>; onDone: () => void }) {
+function Editor({ start, at, rev, onStore, onDone }: { start: Summary; at: number | null; rev: number; onStore: (s: Summary, base: RefObject<number>) => Promise<boolean | "outdated">; onDone: () => void }) {
   const [title, setTitle] = useState(start.title), [rows, setRows] = useState(() => { const r = toRows(start); return r.length ? r : [row("text")]; }), [on, setOn] = useState<number | null>(at === null ? null : rows[at]?.key ?? null), [state, setState] = useState<"saved" | "waiting" | "failed">("saved");
-  const box = useRef<HTMLDivElement>(null), focus = useRef<{ key: number; end: boolean } | null>(at === null || !rows[at] ? null : { key: rows[at]!.key, end: true }), now = useRef({ title, rows }), dirty = useRef(false);
+  const box = useRef<HTMLDivElement>(null), focus = useRef<{ key: number; end: boolean } | null>(at === null || !rows[at] ? null : { key: rows[at]!.key, end: true }), now = useRef({ title, rows }), base = useRef(rev), dirty = useRef(false);
   now.current = { title, rows };
-  const flush = useRef(async () => { if (!dirty.current) return; dirty.current = false; const { title, rows } = now.current; const ok = await onStore(toSummary(title || start.title, rows)); if (!dirty.current) setState(ok ? "saved" : "failed"); });
+  const flush = useRef(async () => { if (!dirty.current) return; dirty.current = false; const { title, rows } = now.current; const ok = await onStore(toSummary(title || start.title, rows), base); if (ok === false) dirty.current = true; if (!dirty.current || ok === false) setState(ok === false ? "failed" : "saved"); });
   useEffect(() => { if (state !== "waiting") return; const t = setTimeout(() => void flush.current(), 900); return () => clearTimeout(t); }, [title, rows, state]);
+  // A lost connection usually comes back, so an edit that could not be saved is tried again.
+  useEffect(() => { if (state !== "failed") return; const t = setTimeout(() => void flush.current(), 8000); return () => clearTimeout(t); }, [state, rows, title]);
+  useEffect(() => { if (state === "saved") return; const warn = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener("beforeunload", warn); return () => removeEventListener("beforeunload", warn); }, [state]);
   useEffect(() => { const f = flush.current; return () => { void f(); }; }, []);
   useLayoutEffect(() => {
     const f = focus.current; if (!f) return; focus.current = null;

@@ -31,7 +31,7 @@ async function open(url: string): Promise<Response> {
 export async function copyLink(env: Env, id: string, url: string): Promise<{ type: string; size: number; name: string | null } | null> {
   const res = await open(url), declared = res.headers.get("content-type")?.split(";")[0]!.trim().toLowerCase() ?? "", name = given(res);
   if (!res.ok || !res.body) { await res.body?.cancel(); const e = `The link could not be opened (${res.status}). Check that anyone can open it without signing in.`; throw res.status >= 500 || res.status === 429 ? new Error(e) : new NonRetryableError(e); }
-  const type = /^(audio|video)\/[\w.+-]+$/.test(declared) ? declared : typeByName(name ?? new URL(url).pathname);
+  const type = /^(audio|video)\/[\w.+-]+$/.test(declared) ? declared : typeByName(name ?? "") ?? typeByName(new URL(url).pathname);
   if (declared.startsWith("text/html") || !type) { await res.body.cancel(); if (declared.startsWith("text/html")) return null; throw new NonRetryableError("This link does not lead to an audio or video file."); }
   if (Number(res.headers.get("content-length")) > MAX_SIZE) { await res.body.cancel(); throw new NonRetryableError("Files can be at most 4 GB."); }
   // In parts, because many servers do not say how long a file is.

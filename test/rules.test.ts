@@ -4,6 +4,7 @@ import type { Analytics } from "../shared/analytics";
 import { type Flow, matches, type Rule, type Sweep } from "../shared/rules";
 import type { Meeting, MeetingListItem } from "../shared/types";
 import app from "../worker/index";
+import { claim } from "../worker/library";
 import { sweep } from "../worker/rules";
 import { idOf, person, serveKeys } from "./people";
 
@@ -90,6 +91,23 @@ test("old records go to the trash, and from there for good, only where a rule sa
   await app.scheduled({} as ScheduledController, env);
   expect(await Promise.all([aged, young, starred, his, nobody, binned, fresh].map(state))).toEqual(["trash", "kept", "kept", "kept", "kept", "gone", "trash"]);
   expect(await env.FILES.head(`${binned}/audio`)).toBeNull();
+});
+
+test("a rule from before accounts is counted on the records it will really take", async () => {
+  await record(null, 99, { deleted: 40 });
+  const id = crypto.randomUUID(), body: Sweep = { ...old, what: "trash" };
+  await env.DB.prepare("INSERT INTO rules VALUES (?, 'Old', 0, ?, NULL, 0)").bind(id, JSON.stringify(body)).run();
+  const d = person("dan@example.com");
+  expect(await read(d("/rules/count", "POST", { body }))).toEqual({ count: 0 });
+  expect(await read(d("/rules/count", "POST", { body, id }))).toEqual({ count: 1 });
+});
+test("restoring wins over the nightly clean-up, or fails", async () => {
+  const me = await idOf(a), id = await record(me, 99, { deleted: 40 }), cutoff = Date.now() - 30 * DAY;
+  await a(`/trash/${id}/restore`, "POST");
+  expect(await claim(env.DB, id, cutoff)).toBe(false);
+  const late = await record(me, 99, { deleted: 40 });
+  expect(await claim(env.DB, late, cutoff)).toBe(true);
+  expect((await a(`/trash/${late}/restore`, "POST")).status).toBe(404);
 });
 
 test("analytics add up days as the person asking sees them", async () => {

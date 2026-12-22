@@ -113,3 +113,22 @@ test("stars are personal", async () => {
   await ann(`/meetings/${id}/star`, "PUT");
   expect([await lists(ann, "?view=starred", id), await lists(bob, "?view=starred", id)]).toEqual([true, false]);
 });
+
+test("only the owner can take something out of a private folder", async () => {
+  const ann = person("ann-move@example.com"), bob = person("bob-move@example.com"), id = async (r: Promise<Response>) => ((await (await r).json()) as { id: string }).id, bobId = await idOf(bob);
+  const hr = await id(ann("/folders", "POST", { name: "HR", private: true })), sub = await id(ann("/folders", "POST", { name: "Reviews", parentId: hr }));
+  const m = await id(ann("/meetings", "POST", { filename: "a.mp3", contentType: "audio/mpeg", size: 3, language: "en", folderId: hr }));
+  const his = await id(bob("/folders", "POST", { name: "Bob's", private: true }));
+  await ann(`/folders/${hr}/sharing/${bobId}`, "PUT", { level: 2 });
+  expect((await bob(`/meetings/${m}`, "PATCH", { folderId: null })).status).toBe(403);
+  expect((await bob(`/folders/${sub}`, "PATCH", { parentId: null })).status).toBe(403);
+  expect((await bob(`/meetings/${m}`, "PATCH", { folderId: sub })).status).toBe(204);
+  expect((await bob(`/meetings/${m}`, "PATCH", { folderId: his })).status).toBe(204);
+  expect((await ann(`/meetings/${m}`, "PATCH", { folderId: null })).status).toBe(204);
+});
+test("a recording for a folder that is gone stays with the person who made it", async () => {
+  const ann = person("ann-lost@example.com"), bob = person("bob-lost@example.com");
+  const { id } = (await (await ann("/meetings", "POST", { filename: "a.mp3", contentType: "audio/mpeg", size: 3, language: "en", folderId: "gone" })).json()) as { id: string };
+  expect((await ann(`/meetings/${id}`)).status).toBe(200);
+  expect((await bob(`/meetings/${id}`)).status).toBe(404);
+});

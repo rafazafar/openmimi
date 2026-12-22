@@ -8,7 +8,7 @@ import { folderLevel, oneMeeting, reach, type Reach } from "./access";
 import { ownerOf } from "./auth";
 import { audioKey, getMeeting } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
-import { deleteForever, needFolder, parent } from "./library";
+import { checkOpening, deleteForever, needFolder, parent } from "./library";
 import { linkTitle, typeByName } from "./links";
 import { notice, pickTemplate } from "./minutes";
 import { notes, settleHighlights } from "./notes";
@@ -69,7 +69,8 @@ type New = { id: string; filename: string; language: Language; contentType: stri
 async function insert(c: Context<Record1>, m: New) {
   // A folder deleted or closed during a long recording must not cost the recording, so it falls back to no folder.
   const { DB } = c.env, r = await reach(DB, c.var.user), folder = typeof m.folderId === "string" && folderLevel(r, m.folderId) === 2 ? m.folderId : null, owner = ownerOf(c.var.user);
-  const hidden = owner !== null && (await getWorkspace(DB)).newRecords === "private";
+  // It may have been a private one, so then only its owner can open the recording.
+  const hidden = owner !== null && ((m.folderId && !folder) || (await getWorkspace(DB)).newRecords === "private");
   await DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at, folder_id, owner_id, everyone, minutes_language, source_url) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?, (SELECT id FROM folders WHERE id = ?), ?, ?, ?, ?)")
     .bind(m.id, m.filename, m.language, m.uploadId, m.contentType, m.size, Date.now(), folder, owner, hidden ? 0 : 2, c.var.user.settings.minutesLanguage ?? null, m.url).run();
 }
@@ -144,6 +145,7 @@ meetings.get("/meetings/:id", async (c) => {
 meetings.patch("/meetings/:id", async (c) => {
   const b = await json(c), title = b.title === undefined ? null : text(b.title, "Title", 200), to = parent(b.folderId);
   if (to) needFolder(c.var.reach, to, 2);
+  if (to !== undefined) checkOpening(c.var.reach, (await c.env.DB.prepare("SELECT owner_id AS ownerId, everyone, folder_id AS \"from\" FROM meetings WHERE id = ?").bind(c.req.param("id")).first<{ ownerId: string | null; everyone: number; from: string | null }>())!, to);
   changedOne(await c.env.DB.prepare("UPDATE meetings SET title = COALESCE(?1, title), folder_id = iif(?2, ?3, folder_id) WHERE id = ?4").bind(title, Number(to !== undefined), to ?? null, c.req.param("id")).run());
   return c.body(null, 204);
 });
@@ -172,8 +174,9 @@ meetings.put("/meetings/:id/speakers/:speaker", async (c) => {
 meetings.patch("/meetings/:id/segments/:idx", async (c) => {
   const b = await json(c), { id, idx } = c.req.param();
   const words = b.text === undefined ? null : text(b.text, "Text", MAX_LINE), speaker = b.speaker === undefined ? null : text(b.speaker, "Speaker", 80);
+  const old = await c.env.DB.prepare("SELECT text FROM segments WHERE meeting_id = ? AND idx = ?").bind(id, Number(idx)).first<string>("text");
   changedOne(await c.env.DB.prepare("UPDATE segments SET text = COALESCE(?, text), speaker = COALESCE(?, speaker) WHERE meeting_id = ? AND idx = ?").bind(words, speaker, id, Number(idx)).run());
-  if (words !== null) { await settleHighlights(c.env.DB, id); await dropTranslated(c.env.DB, id, [Number(idx)]).run(); }
+  if (words !== null && words !== old) { await settleHighlights(c.env.DB, id); await dropTranslated(c.env.DB, id, [Number(idx)]).run(); }
   return c.body(null, 204);
 });
 /** Moves a record to the trash. An upload that never finished has nothing worth keeping. */

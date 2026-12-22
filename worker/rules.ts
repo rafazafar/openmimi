@@ -6,7 +6,7 @@ import { folderLevel, reach } from "./access";
 import { ownerOf, type User } from "./auth";
 import { getSegments } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
-import { deleteForever, needFolder } from "./library";
+import { claim, deleteForever, needFolder } from "./library";
 import { pickTemplate } from "./minutes";
 import { startTranslation } from "./words";
 
@@ -48,9 +48,11 @@ rules.patch("/rules/:id", async (c) => {
 rules.delete("/rules/:id", async (c) => { changedOne(await c.env.DB.prepare(`DELETE FROM rules WHERE id = ?1 AND ${mine(2)}`).bind(c.req.param("id"), ownerOf(c.var.user)).run()); return c.body(null, 204); });
 /** How many records a deletion rule would take right now, so nobody is surprised by it. */
 rules.post("/rules/count", async (c) => {
-  const body = await readBody(c.env.DB, c.var.user, (await json(c)).body);
+  const b = await json(c), body = await readBody(c.env.DB, c.var.user, b.body);
   if (body.kind !== "sweep") throw bad("This rule is not complete.");
-  const [where, ...values] = due(body, ownerOf(c.var.user));
+  // A rule from before accounts works on the records from before accounts.
+  const known = typeof b.id === "string" ? await c.env.DB.prepare(`SELECT owner_id AS owner FROM rules WHERE id = ?1 AND ${mine(2)}`).bind(b.id, ownerOf(c.var.user)).first<{ owner: string | null }>() : null;
+  const [where, ...values] = due(body, known ? known.owner : ownerOf(c.var.user));
   return c.json({ count: await c.env.DB.prepare(`SELECT count(*) AS n FROM meetings m WHERE ${where}`).bind(...values).first<number>("n") });
 });
 
@@ -88,6 +90,6 @@ export async function sweep(env: Env) {
   for (const r of results) try {
     const s = JSON.parse(r.body) as Sweep, [where, ...values] = due(s, r.owner);
     if (s.what === "records") { await env.DB.prepare(`UPDATE meetings AS m SET deleted_at = ${Date.now()} WHERE ${where}`).bind(...values).run(); continue; }
-    for (const m of (await env.DB.prepare(`SELECT m.id FROM meetings m WHERE ${where} ORDER BY m.deleted_at LIMIT ${left}`).bind(...values).all<{ id: string }>()).results) { left--; await deleteForever(env, m.id); }
+    for (const m of (await env.DB.prepare(`SELECT m.id FROM meetings m WHERE ${where} ORDER BY m.deleted_at LIMIT ${left}`).bind(...values).all<{ id: string }>()).results) if (await claim(env.DB, m.id, Date.now() - s.days * DAY)) { left--; await deleteForever(env, m.id); }
   } catch (e) { console.error("A deletion rule failed", r.id, e); }
 }

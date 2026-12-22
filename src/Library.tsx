@@ -34,11 +34,12 @@ function FolderDialog({ onSave }: { onSave: (name: string, hidden: boolean) => v
     </Dialog>
   );
 }
+/** The most everyone can do in a place, counting the folders above it. */
+const openness = (all: Folder[], id: string | null) => Math.min(2, ...folderPath(all, id).map((f) => f.everyone));
 function MoveDialog({ title, from, moving, onMove }: { title: string; from: string | null | undefined; moving?: string; onMove: (to: string | null) => void }) {
   const { show, folders } = useApp(), all = folders ?? [], [to, setTo] = useState<string | null | undefined>(from), height = moving ? folderHeight(all, moving) : 0;
   const blocked = (id: string) => moving !== undefined && (folderPath(all, id).some((f) => f.id === moving) || folderPath(all, id).length + height > MAX_FOLDER_DEPTH);
-  /** The most everyone can do in a place, counting the folders above it. */
-  const open = (id: string | null) => Math.min(2, ...folderPath(all, id).map((f) => f.everyone)), exposes = to !== undefined && from !== undefined && open(to) > open(from);
+  const open = (id: string | null) => openness(all, id), exposes = to !== undefined && from !== undefined && open(to) > open(from);
   const row = (id: string | null, name: string, depth: number) => (
     <label key={id ?? ""} style={{ paddingLeft: 12 + depth * 20 }}><input type="radio" name="to" checked={to === id} disabled={id !== null && (blocked(id) || all.find((f) => f.id === id)!.level < 2)} onChange={() => setTo(id)} /><Icon n={id !== null && open(id) === 0 ? "lock" : "folder"} /><span>{name}</span>{id === from && <small>{T("Current location", "現在の場所")}</small>}</label>
   );
@@ -84,15 +85,19 @@ export const exportItems = (run: (f: ExportFormat) => void): MenuItem[] => (Obje
 
 /* ---------- dragging into folders ---------- */
 const DRAG = "application/x-openmimi";
-type Dragged = { folder: string } | { meetings: string[] };
+/** `from` is where each of them was. */
+type Dragged = ({ folder: string } | { meetings: string[] }) & { from: (string | null)[] };
 const drag = (what: Dragged) => (e: DragEvent) => { e.dataTransfer.setData(DRAG, JSON.stringify(what)); e.dataTransfer.effectAllowed = "move"; };
 /** undefined is a place nothing can be dropped on. */
 function useDrop(to: string | null | undefined) {
-  const { move, moveFolder } = useActions(), [over, setOver] = useState(false), ours = (e: DragEvent) => e.dataTransfer.types.includes(DRAG);
+  const { move, moveFolder } = useActions(), { folders, show } = useApp(), [over, setOver] = useState(false), ours = (e: DragEvent) => e.dataTransfer.types.includes(DRAG);
   if (to === undefined) return { over: false, props: {} };
   return { over, props: {
     onDragOver: (e: DragEvent) => { if (ours(e)) { e.preventDefault(); setOver(true); } }, onDragLeave: () => setOver(false),
-    onDrop: (e: DragEvent) => { if (!ours(e)) return; e.preventDefault(); setOver(false); const d = JSON.parse(e.dataTransfer.getData(DRAG)) as Dragged; if ("meetings" in d) void move(d.meetings, to); else if (d.folder !== to) void moveFolder(d.folder, to); },
+    onDrop: (e: DragEvent) => { if (!ours(e)) return; e.preventDefault(); setOver(false); const d = JSON.parse(e.dataTransfer.getData(DRAG)) as Dragged; if ("folder" in d && d.folder === to) return;
+      const run = () => void ("meetings" in d ? move(d.meetings, to) : moveFolder(d.folder, to)), all = folders ?? [];
+      // A slip of the mouse should not show something private to everyone.
+      if (openness(all, to) > Math.min(...d.from.map((id) => openness(all, id)))) show(<Confirm title={T("Move out of a private folder?", "非公開フォルダから移動しますか？")} action={T("Move", "移動")} plain onYes={run}>{T("More people will be able to open it there.", "移動先では、より多くのユーザーがアクセスできるようになります。")}</Confirm>); else run(); },
   } };
 }
 
@@ -126,7 +131,7 @@ function Table({ folders, meetings, showPlace }: { folders: Folder[]; meetings: 
         </tr></thead>
         <tbody>
           {places.map((f) => <FolderRow key={f.id} f={f} />)}
-          {shown.map((m) => <MeetingRow key={m.id} m={m} on={picked.has(m.id)} onPick={(on) => pick(m.id, on)} dragging={picked.has(m.id) ? chosen.map((x) => x.id) : [m.id]} showPlace={showPlace} />)}
+          {shown.map((m) => <MeetingRow key={m.id} m={m} on={picked.has(m.id)} onPick={(on) => pick(m.id, on)} dragging={picked.has(m.id) ? chosen : [m]} showPlace={showPlace} />)}
         </tbody>
       </table>
       {!places.length && !shown.length && <p className="none">{T("No records of this type.", "この種類の記録はありません。")}</p>}
@@ -140,16 +145,16 @@ const Private = () => <span className="private" title={T("Private", "非公開")
 function FolderRow({ f }: { f: Folder }) {
   const a = useActions(), drop = useDrop(f.level === 2 ? f.id : undefined);
   return (
-    <tr draggable={f.level === 2} onDragStart={drag({ folder: f.id })} {...drop.props} className={drop.over ? "over" : ""}>
+    <tr draggable={f.level === 2} onDragStart={drag({ folder: f.id, from: [f.parentId] })} {...drop.props} className={drop.over ? "over" : ""}>
       <td className="tick" /><td className="name"><div><FolderIcon /><Link to={`/folders/${f.id}`}>{f.name}</Link>{f.everyone === 0 && <Private />}<span className="tools"><Star on={f.starred} onChange={(on) => a.star("folders", f.id, on)} /><Menu label={f.name} items={folderItems(f, a)}><IconButton icon="more" label={T(`More for ${f.name}`, `${f.name} のメニュー`)} /></Menu></span></div></td>
       <td className="long">--</td><td className="date">{when(f.createdAt)}</td><td className="who"><Creator id={f.ownerId} /></td>
     </tr>
   );
 }
-function MeetingRow({ m, on, onPick, dragging, showPlace }: { m: MeetingListItem; on: boolean; onPick: (on: boolean) => void; dragging: string[]; showPlace?: boolean }) {
+function MeetingRow({ m, on, onPick, dragging, showPlace }: { m: MeetingListItem; on: boolean; onPick: (on: boolean) => void; dragging: MeetingListItem[]; showPlace?: boolean }) {
   const a = useActions(), { folders } = useApp(), state = stateName(m.status), place = showPlace && folders?.find((f) => f.id === m.folderId), edit = m.level === 2;
   return (
-    <tr draggable={edit} onDragStart={drag({ meetings: dragging })} aria-selected={on} className={on ? "on" : ""}>
+    <tr draggable={edit} onDragStart={drag({ meetings: dragging.map((x) => x.id), from: dragging.map((x) => x.folderId) })} aria-selected={on} className={on ? "on" : ""}>
       <td className="tick"><Checkbox label={T(`Select ${m.name}`, `${m.name} を選択`)} on={on} onChange={onPick} /></td>
       <td className="name"><div><FileIcon type={m.contentType} /><Link to={`/m/${m.id}`}>{m.name}</Link>{m.everyone === 0 && <Private />}{state && <span className={`pill ${m.status}`}>{state}</span>}{place && <span className="pill place">{place.name}</span>}
         <span className="tools"><Star on={m.starred} onChange={(x) => a.star("meetings", m.id, x)} /><Menu label={m.name} items={[
@@ -249,8 +254,8 @@ export function Home() {
 }
 
 function TreeItem({ to, folder, icon, children, depth = 0, on, tools }: { to: string; folder?: string | null; icon: IconName; children: string; depth?: number; on: boolean; tools?: ReactNode }) {
-  const drop = useDrop(folder ?? null), inside = folder !== undefined;
-  return <div className={`tree-item ${on ? "on" : ""} ${drop.over ? "over" : ""}`} style={{ paddingLeft: 12 + depth * 20 }} {...(inside ? drop.props : {})} {...(folder ? { draggable: true, onDragStart: drag({ folder }) } : {})}><Link to={to} draggable={false} aria-current={on ? "page" : undefined}><Icon n={icon} /><span>{children}</span></Link>{tools}</div>;
+  const drop = useDrop(folder ?? null), { folders } = useApp(), inside = folder !== undefined;
+  return <div className={`tree-item ${on ? "on" : ""} ${drop.over ? "over" : ""}`} style={{ paddingLeft: 12 + depth * 20 }} {...(inside ? drop.props : {})} {...(folder ? { draggable: true, onDragStart: drag({ folder, from: [(folders ?? []).find((f) => f.id === folder)?.parentId ?? null] }) } : {})}><Link to={to} draggable={false} aria-current={on ? "page" : undefined}><Icon n={icon} /><span>{children}</span></Link>{tools}</div>;
 }
 function Tree({ where }: { where: Where }) {
   const { folders, session } = useApp(), a = useActions(), v = views(), folder = "folder" in where ? where.folder : undefined;

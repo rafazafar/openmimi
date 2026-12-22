@@ -48,6 +48,6 @@ test("links are understood, and private addresses refused", () => {
   expect(kind("https://www.tiktok.com/@a/video/123?lang=en")).toEqual(["tiktok", "https://www.tiktok.com/@a/video/123"]);
   expect(kind("https://www.dropbox.com/scl/fi/x/a.mp4?rlkey=k&dl=0")).toEqual(["file", "https://www.dropbox.com/scl/fi/x/a.mp4?rlkey=k&dl=1"]);
   expect(kind("https://drive.google.com/file/d/AB-c/view?usp=sharing")![1]).toBe("https://drive.usercontent.google.com/download?id=AB-c&export=download&confirm=t");
-  for (const s of ["", "hello", "ftp://a.com/x.mp3", "http://127.0.0.1/a.mp3", "http://[::1]/a.mp3", "http://localhost/a", "http://printer.local/a", "https://u:p@a.com/x", "https://a.com:8080/x"]) expect(kind(s)).toBeNull();
+  for (const s of ["", "hello", "ftp://a.com/x.mp3", "http://127.0.0.1/a.mp3", "http://[::1]/a.mp3", "http://localhost/a", "http://printer.local/a", "https://u:p@a.com/x", "https://a.com:8080/x", "http://localhost./a.mp3", "http://metadata.google.internal./x.mp3", "http://nas.lan/a.mp3"]) expect(kind(s)).toBeNull();
   expect(linkName(readLink("https://a.com/x/%E4%BC%9A.mp3")!)).toBe("会.mp3");
 });

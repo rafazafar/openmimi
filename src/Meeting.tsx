@@ -155,7 +155,7 @@ function AgainDialog({ language, hasText, onRun }: { language: Language; hasText
     <Dialog title={T("Re-transcribe", "再度文字起こし")} onClose={() => show(null)} onSubmit={() => { show(null); onRun(choice); }}
       actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary">{T("Transcribe", "文字起こしを開始")}</button></>}>
       <label className="field"><span>{T("Spoken language", "話されている言語")}</span><Select value={choice} options={languageChoices()} onChange={setChoice} /></label>
-      {hasText && <p className="hint">{T("This replaces the transcript, including your corrections. Highlights stay where the same words are found again.", "修正した内容も含めて、現在の文字起こしは置き換えられます。ハイライトは、同じ言葉が見つかった箇所にのみ残ります。")}</p>}
+      {hasText && <p className="hint">{T("This replaces the transcript with your corrections, the minutes and any translations. Highlights stay where the same words are found again.", "修正した内容を含む現在の文字起こし、議事録、翻訳は置き換えられます。ハイライトは、同じ言葉が見つかった箇所にのみ残ります。")}</p>}
     </Dialog>
   );
 }

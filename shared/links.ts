@@ -4,9 +4,9 @@ export type Link = { kind: "youtube" | "tiktok" | "file"; /** The address to rea
 export function readLink(text: string): Link | null {
   let u: URL;
   try { u = new URL(/^[a-z]+:/i.test(text.trim()) ? text.trim() : `https://${text.trim()}`); } catch { return null; }
-  const host = u.hostname.toLowerCase().replace(/^(www|m)\./, "");
+  const host = u.hostname.toLowerCase().replace(/\.+$/, "").replace(/^(www|m)\./, "");
   // Names only: a bare address or a name without a dot points inside somebody's network.
-  if (!/^https?:$/.test(u.protocol) || !host.includes(".") || /^[\d.]+$/.test(host) || host.includes(":") || u.username || u.port || /\.(local|internal|localhost|home\.arpa)$/.test(host)) return null;
+  if (!/^https?:$/.test(u.protocol) || !host.includes(".") || /^[\d.]+$/.test(host) || host.includes(":") || u.username || u.port || /\.(local|localhost|internal|intranet|private|corp|home|lan|arpa)$/.test(host)) return null;
   const youtube = host === "youtu.be" ? u.pathname.slice(1) : /^(music\.)?youtube(-nocookie)?\.com$/.test(host) ? u.searchParams.get("v") ?? /^\/(?:shorts|live|embed)\/([^/]+)/.exec(u.pathname)?.[1] : null;
   if (youtube && /^[\w-]{11}$/.test(youtube)) return { kind: "youtube", url: `https://www.youtube.com/watch?v=${youtube}`, video: youtube };
   if (/(^|\.)tiktok\.com$/.test(host)) return { kind: "tiktok", url: `${u.origin}${u.pathname}`, video: /\/video\/(\d+)/.exec(u.pathname)?.[1] ?? null };

@@ -68,3 +68,21 @@ test("talk time is measured per speaker", () => {
   expect(t.speakers[0]!.pace.value).toBe(6);
   expect(t.speakers.reduce((n, x) => n + x.share, 0)).toBeCloseTo(1);
 });
+test("earlier answers keep pointing at the same record, and trying again asks once", async () => {
+  const who = person("zoe@example.com");
+  await record(who, "zoe-1", ["Sounds fine."]);
+  const e = await events(await who("/ask", "POST", { question: "What sounds?" })), chat = (e[0] as Extract<AskEvent, { type: "chat" }>).id, { sources } = e.at(-1) as Extract<AskEvent, { type: "done" }>;
+  const old = sources.find((s) => s.id === "zoe-1")!.n;
+  await env.DB.prepare("UPDATE meetings SET created_at = created_at + 5000 WHERE id = 'zoe-1'").run();
+  await record(who, "zoe-2", ["Something else."]);
+  await env.DB.prepare("UPDATE meetings SET created_at = created_at + 9000 WHERE id = 'zoe-2'").run();
+  const list = (await (await who("/meetings")).json()) as { id: string }[], now = list.findIndex((m) => m.id === "zoe-1") + 1;
+  expect(now).not.toBe(old);
+  // A question that never got its answer.
+  await env.DB.prepare("INSERT INTO messages (chat_id, role, content) VALUES (?, 'user', 'And now?')").bind(chat).run();
+  const said = answer(await events(await who("/ask", "POST", { question: "And now?", chat })));
+  expect(said.slice(said.indexOf("Q: "))).toContain(`[${now}@0:00]`);
+  expect(said.slice(said.indexOf("Q: "))).not.toContain(`[${old}@0:00]`);
+  const saved = (await (await who(`/chats/${chat}`)).json()) as Chat;
+  expect(saved.messages.filter((m) => m.content === "And now?").length).toBe(1);
+});

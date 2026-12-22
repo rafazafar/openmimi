@@ -23,6 +23,12 @@ function checkPlace(r: Reach, to: string | null, moving?: string) {
   if (path.length + (moving ? folderHeight(all, moving) : 1) > MAX_FOLDER_DEPTH) throw bad(`Folders can go ${MAX_FOLDER_DEPTH} levels deep.`);
 }
 
+/** Moving something can open it to the whole workspace. Only its owner may do that, or for something without one, whoever owns a folder it was in. */
+export function checkOpening(r: Reach, it: { ownerId: string | null; everyone: number; from: string | null }, to: string | null) {
+  const all = [...r.rows.values()], at = (folder: string | null) => Math.min(it.everyone, folder === null ? 2 : (r.places.get(folder)?.everyone ?? 0));
+  if (at(to) > at(it.from) && it.ownerId !== r.user.id && !(it.ownerId === null && folderPath(all, it.from).some((f) => f.ownerId === r.user.id))) throw bad("Only the owner can move this to a place where more people can open it.", 403);
+}
+
 type Item = { kind: "folder" | "meeting"; id: string; folderId: string | null; ownerId: string | null; level: number };
 /** A folder or record someone wants to share or star. */
 async function item(c: C, r: Reach): Promise<Item> {
@@ -51,7 +57,7 @@ library.post("/folders", async (c) => {
 library.patch("/folders/:id", async (c) => {
   const b = await json(c), id = c.req.param("id"), name = b.name === undefined ? null : text(b.name, "Name", 100), to = parent(b.parentId), r = await mine(c);
   needFolder(r, id, 2);
-  if (to !== undefined) checkPlace(r, to, id);
+  if (to !== undefined) { const f = r.rows.get(id)!; checkPlace(r, to, id); checkOpening(r, { ownerId: f.ownerId, everyone: f.everyone, from: f.parentId }, to); }
   // Checked again inside the write, so two moves at the same moment cannot put two folders inside each other.
   const safe = "?4 NOT IN (WITH RECURSIVE up (id) AS (SELECT ?3 UNION SELECT f.parent_id FROM folders f JOIN up ON f.id = up.id) SELECT id FROM up WHERE id IS NOT NULL)";
   changedOne(await c.env.DB.prepare(`UPDATE folders SET name = COALESCE(?1, name), parent_id = iif(?2, ?3, parent_id) WHERE id = ?4 AND (NOT ?2 OR ${safe})`).bind(name, Number(to !== undefined), to ?? null, id).run());
@@ -115,6 +121,9 @@ for (const kind of ["folder", "meeting"] as const) {
 }
 
 /* ---------- trash ---------- */
+const CLAIMED = -1;
+/** Takes a record out of reach of "Restore" before it is deleted. False when somebody restored it first. */
+export const claim = async (db: D1Database, id: string, before: number) => (await db.prepare(`UPDATE meetings SET deleted_at = ${CLAIMED} WHERE id = ? AND deleted_at < ?`).bind(id, before).run()).meta.changes > 0;
 export async function deleteForever(env: Env, id: string) {
   const { DB, FILES, PROCESS } = env, m = await DB.prepare("SELECT status, run_id, upload_id FROM meetings WHERE id = ?").bind(id).first<{ status: Status; run_id: string | null; upload_id: string }>();
   if (!m) return;
@@ -127,7 +136,7 @@ export async function deleteForever(env: Env, id: string) {
 const trashed = async (c: C, id: string) => { const m = await oneMeeting(c.env.DB, await mine(c), id); if (!m?.deletedAt || m.level < 2) throw bad("Not found.", 404); };
 library.post("/trash/:id/restore", async (c) => {
   await trashed(c, c.req.param("id"));
-  await c.env.DB.prepare("UPDATE meetings SET deleted_at = NULL, restored_at = ? WHERE id = ?").bind(Date.now(), c.req.param("id")).run();
+  changedOne(await c.env.DB.prepare(`UPDATE meetings SET deleted_at = NULL, restored_at = ? WHERE id = ? AND deleted_at <> ${CLAIMED}`).bind(Date.now(), c.req.param("id")).run());
   return c.body(null, 204);
 });
 library.delete("/trash/:id", async (c) => { await trashed(c, c.req.param("id")); await deleteForever(c.env, c.req.param("id")); return c.body(null, 204); });
