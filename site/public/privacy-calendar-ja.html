@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenMimi カレンダー連携のプライバシーポリシー</title>
+<meta name="description" content="OpenMimi がカレンダーから読み取るもの、保存するもの、接続の解除方法について。">
+<link rel="canonical" href="https://openmimi.zafar.dev/privacy-calendar-ja">
+<link rel="alternate" hreflang="en" href="https://openmimi.zafar.dev/privacy-calendar">
+<link rel="alternate" hreflang="ja" href="https://openmimi.zafar.dev/privacy-calendar-ja">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="logo" href="/ja"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" aria-hidden="true"><path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6"/></svg>openmimi</a>
+  <a href="https://github.com/rafazafar/openmimi">GitHub</a><a href="/privacy-calendar" hreflang="en" lang="en">English</a>
+</header>
+<main class="wrap policy">
+  <h1>カレンダー連携のプライバシーポリシー</h1>
+  <p class="note">最終更新日：2026年12月23日</p>
+  <p>Google カレンダーや Outlook カレンダーを OpenMimi に接続すると、今後の会議を確認して、参加や録音ができます。OpenMimi は、あなたやあなたの組織が自分のサーバーで運用するものです。OpenMimi の開発者がカレンダーのデータを受け取ることはありません。</p>
+  <h2>読み取るデータ</h2>
+  <ul>
+    <li><b>メインのカレンダーの予定</b>　今日から最大14日間の予定について、タイトル、開始と終了の時刻、場所、参加用のリンク、予定へのリンク、出欠の回答を読み取ります。Google の場合は、説明欄に会議のリンクがあるかどうかも確認します。</li>
+    <li><b>カレンダーのアカウントのメールアドレス</b>　どのアカウントが接続されているかを表示するためです。</li>
+  </ul>
+  <p>読み取り専用です。予定を追加、変更、削除することはできません。</p>
+  <h2>読み取るタイミングと保存するデータ</h2>
+  <p>予定を表示するページを開いたときと、そのページを開いている間に、お使いの OpenMimi が Google または Microsoft から予定を取得します。予定の一覧は保存されず、同じ OpenMimi を使うほかの人には表示されません。</p>
+  <p>OpenMimi のデータベースに保存されるのは、次の3つです。</p>
+  <ul>
+    <li><b>カレンダーを読み取るためのキー</b>　Google または Microsoft が発行するもので、暗号化して保存します。</li>
+    <li><b>メールアドレス</b>　カレンダーのアカウントのものです。</li>
+    <li><b>録音した予定のタイトルと ID</b>　録音と一緒に保存されます。タイトルは録音の名前になるため、その録音を開ける人には表示されます。</li>
+  </ul>
+  <h2>データの提供先</h2>
+  <p>OpenMimi がカレンダーのデータを販売したり、広告や AI モデルの学習に使ったりすることはありません。予定の一覧がほかに送信されることもありません。予定のタイトルが付いた録音の名前は、お使いの OpenMimi が利用するメールや AI のサービスに送信される場合があります。<a href="https://github.com/rafazafar/openmimi#what-leaves-your-account">OpenMimi がほかのサービスに送信するもの</a>を確認するか、運用している人にお問い合わせください。</p>
+  <p>OpenMimi は、Google API から受け取った情報の使用と転送について、<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API サービスのユーザーデータに関するポリシー</a>（限定的使用の要件を含む）を遵守します。</p>
+  <h2>接続の解除とデータの削除</h2>
+  <p>「連携とアプリ」で「接続を解除」を選ぶと、キーとメールアドレスが削除され、Google にはアクセス権の取り消しが通知されます。<a href="https://myaccount.google.com/connections">Google アカウント</a>や <a href="https://account.microsoft.com/privacy">Microsoft アカウント</a>で、自分でアクセス権を取り消すこともできます。録音は、削除するまで残ります。</p>
+  <h2>お問い合わせ</h2>
+  <p><a href="https://github.com/rafazafar/openmimi/issues">GitHub</a> でお問い合わせください。内容は公開されるため、個人情報や機密情報は書かないでください。OpenMimi はオープンソースなので、<a href="https://github.com/rafazafar/openmimi/blob/main/worker/calendar.ts">実際の動作をコードで確認</a>することもできます。</p>
+</main>
+<footer><div class="wrap"><p>OpenMimi の「ミミ」は、日本語の「耳」です。</p><p><a href="https://github.com/rafazafar/openmimi">GitHub</a>　<a href="https://github.com/rafazafar/openmimi/blob/main/LICENSE">MIT ライセンス</a>　<a href="/privacy-ja">拡張機能のプライバシー</a>　<a href="/privacy-calendar-ja">カレンダー連携のプライバシー</a>　Notta は各権利者の商標です。</p></div></footer>
+</body>
+</html>
