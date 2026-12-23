@@ -13,6 +13,7 @@ import { Icon, IconButton, Menu, Select } from "./ui";
 export type Part = { idx: number; start: number; quote: string };
 type LineActions = {
   onSeek: (t: number) => void; onEdit: (idx: number, c: { text: string; speaker: string }) => Promise<boolean>; onRename: (speaker: string, name: string) => Promise<boolean>;
+  onRemoveBookmark: (bookmark: Bookmark) => void;
   onComment: (t: Target) => void; onMerge: (idx: number) => void; onBookmark: (at: number, kind: string) => void; onCopy: (text: string) => void;
 };
 /** A moment to scroll to. `n` goes up each time, so the same moment can be visited twice. */
@@ -103,7 +104,7 @@ function marked(text: string, highlights: Highlight[], pattern: RegExp | null, h
 const canPoint = matchMedia("(hover: hover)").matches;
 /** `lang` is only here so that a change of interface language redraws the line. */
 type LineProps = LineActions & { s: Segment; first: boolean; name: string; tone: number; now: boolean; names: Record<string, string>; speakers: string[]; locked: boolean; lang: string; highlights: Highlight[]; marks: Bookmark[]; comments: number; pattern: RegExp | null; hit: number; kinds: Kinds; /** The same line in another language, and whether it stands in for the original. */ translated: string | undefined; only: boolean; onPress: (h: Highlight, e: HTMLElement) => void };
-const Line = memo(function Line({ s, first, name, tone, now, names, speakers, locked, highlights, marks, comments, pattern, hit, kinds, translated, only, onPress, onSeek, onEdit, onRename, onComment, onMerge, onBookmark, onCopy }: LineProps) {
+const Line = memo(function Line({ s, first, name, tone, now, names, speakers, locked, highlights, marks, comments, pattern, hit, kinds, translated, only, onPress, onSeek, onEdit, onRename, onComment, onMerge, onBookmark, onRemoveBookmark, onCopy }: LineProps) {
   const [editing, setEditing] = useState<{ text: string; speaker: string } | null>(null), [renaming, setRenaming] = useState<string | null>(null), [near, setNear] = useState(!canPoint);
   const saveName = async () => { const n = renaming?.trim(); if (n && n !== name) await onRename(s.speaker, n); setRenaming(null); };
   const open = () => { if (!locked) setEditing({ text: s.text, speaker: s.speaker }); }, comment = () => onComment({ at: s.start, quote: s.text.slice(0, 300) });
@@ -116,7 +117,13 @@ const Line = memo(function Line({ s, first, name, tone, now, names, speakers, lo
               onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
           : <button type="button" className="speaker" disabled={locked} title={T("Rename this speaker everywhere", "この話者の名前をまとめて変更")} onClick={() => setRenaming(name)}>{name}</button>}
         <button type="button" className="time" onClick={() => onSeek(s.start)} aria-label={T(`Play from ${clock(s.start)}`, `${clock(s.start)} から再生`)}>{clock(s.start)}</button>
-        {marks.map((b) => { const k = kinds.of(b.kind); return <button key={b.id} type="button" className={`flag c-${k.color}`} title={[k.name, b.note].filter(Boolean).join(": ")} aria-label={T(`${k.name} at ${clock(b.at)}`, `${clock(b.at)} の「${k.name}」`)} onClick={() => onSeek(b.at)}><Icon n="mark" size={14} solid /></button>; })}
+        {marks.map((b) => {
+          const k = kinds.of(b.kind), at = clock(b.at);
+          const action = locked ? T(`Play from ${at}`, `${at} から再生`) : T(`Remove bookmark at ${at}`, `${at} のブックマークを削除`);
+          const label = [action, k.name, b.note].filter(Boolean).join(" · ");
+          return <button key={b.id} type="button" className={`flag c-${k.color}`} title={label} aria-label={label}
+            onClick={() => locked ? onSeek(b.at) : onRemoveBookmark(b)}><Icon n="mark" size={14} solid /></button>;
+        })}
         {comments > 0 && <button type="button" className="talked" aria-label={T(`${comments} comments`, `コメント${comments}件`)} onClick={() => onComment(null)}><Icon n="comment" size={14} />{comments}</button>}
         {near && !editing && <span className="line-tools">
           <IconButton icon="comment" size={16} className="wide-only" label={T("Comment", "コメント")} onClick={comment} />

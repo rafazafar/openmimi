@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { saveVersion, selectVersion } from "../shared/summaryVersions";
+import type { Bookmark } from "../shared/notes";
 import { readLink } from "../shared/links";
 import { clock, exportMeeting } from "../shared/transcript";
 import { ENGINES, folderPath, isWorking, type Language, type Meeting } from "../shared/types";
@@ -76,6 +77,13 @@ export function MeetingPage({ id }: { id: string }) {
     let made = "";
     if (await change(api.bookmark(id, kind, at).then((x) => { made = x; }))) say(T(`Bookmarked at ${clock(at)}.`, `${clock(at)} にブックマークしました。`), false, { label: T("Add a note", "メモを追加"), run: () => { setFresh(made); setSide("marks"); } });
   }, [change, id, say]);
+  const removeBookmark = useCallback(async (b: Bookmark) => {
+    if (await change(api.removeBookmark(id, b.id))) {
+      say(T(`Removed bookmark at ${clock(b.at)}.`, `${clock(b.at)} のブックマークを削除しました。`), false, {
+        label: T("Undo", "元に戻す"), run: () => void change(api.bookmark(id, b.kind, b.at, b.note)),
+      });
+    }
+  }, [change, id, say]);
   const comment = useCallback((t: Target) => { setTarget(t); setSide("comments"); }, []);
   const merge = useCallback((idx: number) => void change(api.merge(id, idx)), [change, id]);
   const mergeAll = () => show(<Confirm title={T("Merge lines by the same speaker?", "同じ話者の行を結合しますか？")} action={T("Merge", "結合")} plain onYes={() => void change(api.merge(id).then((n) => say(n ? T(`Merged ${n} ${n === 1 ? "line" : "lines"}.`, `${n}行を結合しました。`) : T("There was nothing to merge.", "結合できる行はありませんでした。"))))}>{T("Neighboring lines by one speaker become a single line. To split them again you would have to re-transcribe.", "続けて話した同じ話者の行が1行になります。元に戻すには再度文字起こしが必要です。")}</Confirm>);
@@ -128,7 +136,7 @@ export function MeetingPage({ id }: { id: string }) {
             {translation.bar}
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
             {m.status === "failed" && !hasText && <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
-            {hasText && <Transcript m={m} speakers={speakers} current={current} audio={audio} jump={jump} locked={working || !edits} lang={lang} seeking={seeking} translation={translation.shown} kinds={kindsRef} onSeek={seek} onEdit={edit} onRename={rename} onComment={comment} onMerge={merge} onBookmark={bookmark} onCopy={copyText}
+            {hasText && <Transcript m={m} speakers={speakers} current={current} audio={audio} jump={jump} locked={working || !edits} lang={lang} seeking={seeking} translation={translation.shown} kinds={kindsRef} onSeek={seek} onEdit={edit} onRename={rename} onComment={comment} onMerge={merge} onBookmark={bookmark} onRemoveBookmark={removeBookmark} onCopy={copyText}
               onHighlight={(parts, color) => void change(api.highlight(id, color, parts))} onRecolor={(x, color) => void change(api.changeHighlight(id, x, color))} onUnhighlight={(x) => void change(api.removeHighlight(id, x))} />}
           </>}
         </section>
