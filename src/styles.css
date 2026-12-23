@@ -552,7 +552,7 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
 .timeline path:last-child { stroke: var(--blue-fill); clip-path: inset(0 calc(100% - var(--done)) 0 0); }
 .timeline svg + input { position: absolute; inset: 0; height: 100%; opacity: 0; }
 .timeline:has(svg)::after { content: ""; position: absolute; pointer-events: none; left: var(--done); top: 0; bottom: 0; width: 2px; background: var(--blue-fill); }
-.timeline:focus-within { outline: 1px solid var(--blue); }
+.timeline:has(input:focus-visible) { outline: 1px solid var(--blue); }
 .timeline button { position: absolute; top: -10px; width: 14px; height: 14px; transform: translateX(-50%); display: grid; place-items: center; }
 .timeline button::after { content: ""; width: 6px; height: 6px; transform: rotate(45deg); border-radius: 1px; background: var(--blue-fill); }
 .timeline button:hover::after { width: 9px; height: 9px; }
@@ -576,9 +576,18 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
 .transport small { color: white; }
 .subtitles { pointer-events: none; position: absolute; inset: auto 5% 64px; text-align: center; font-size: clamp(14px, 2.4cqw, 36px); line-height: 1.55; overflow-wrap: anywhere; }
 .subtitles span { background: #000c; padding: 2px 6px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.cinema.idle:not(:has(:focus-visible)) .transport { opacity: 0; pointer-events: none; }
-.cinema.idle:not(:has(:focus-visible)) .subtitles { bottom: 6%; }
-.cinema.idle:not(:has(:focus-visible)) video { cursor: none; }
+@media (hover: hover) {
+  .stage:not(:hover):not(:has(:focus-visible)) .transport,
+  .stage:not(.small):has(.cinema):not(:hover):not(:has(:focus-visible)) > .icon-button { opacity: 0; pointer-events: none; }
+  .stage:not(:hover):not(:has(:focus-visible)) .subtitles { bottom: 6%; }
+  .cinema:is(:fullscreen, .expanded).idle:not(:has(:focus-visible)) .transport { opacity: 0; pointer-events: none; }
+  .cinema:is(:fullscreen, .expanded).idle:not(:has(:focus-visible)) .subtitles { bottom: 6%; }
+  .cinema:is(:fullscreen, .expanded).idle:not(:has(:focus-visible)) video { cursor: none; }
+}
+@media (hover: none) {
+  .cinema.idle:not(:has(:focus-visible)) .transport { opacity: 0; pointer-events: none; }
+  .cinema.idle:not(:has(:focus-visible)) .subtitles { bottom: 6%; }
+}
 @container (max-width: 450px) {
   .transport > div { gap: 1px; }
   .transport .elapsed span { display: none; }
@@ -594,8 +603,7 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
 .meeting:has(.cinema.theater) > header, .shared:has(.cinema.theater) > header { display: none; }
 .stage:has(.cinema.expanded) > div { height: 100dvh !important; border-radius: 0; }
 .stage:has(.cinema:is(.expanded,.theater)) > button { display: none; }
-.desk:has(.stage:not(.small) .cinema) > .player:not(.broken), .shared:has(.shared-script:not(.behind) .cinema) > .player:not(.broken) { display: none; }
-.script:has(.stage:not(.small) .cinema) { padding-bottom: 24px; scroll-padding-top: calc(38dvh + 72px); }
+.script:has(.stage:not(.small) .cinema) { scroll-padding-bottom: 140px; scroll-padding-top: calc(38dvh + 72px); }
 .script:has(.stage:not(.small) .cinema.theater) { scroll-padding-top: 60px; }
 .transport .video-marks { position: relative; height: 0; }
 .transport .video-marks button { position: absolute; top: 2px; min-width: 8px; height: 10px; transform: translateX(-50%); background: #ffb257; }

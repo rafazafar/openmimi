@@ -39,7 +39,7 @@ export function Player({ segments, summary, captionSource, audio, src, embed, st
           <video ref={hold} src={src} playsInline onClick={toggle} {...heard} />
         </VideoControls>, stage) : <audio ref={hold} src={src} {...heard} />)}
       {broken ? <p>{T("This browser cannot play the recording.", "このブラウザでは録音を再生できません。")}</p> : <>
-        <Timeline src={!stage ? src : null} segments={segments} summary={summary} time={time} total={total}
+        <Timeline src={src} segments={segments} summary={summary} time={time} total={total}
           seek={t => { if (audio.current) audio.current.currentTime = t; onTime(t); }} />
         {total > 0 && marks.length > 0 && <div className="ticks">{marks.map((b) => <button key={b.id} type="button" className={`c-${kinds.of(b.kind).color}`} style={{ left: `${Math.min(1, b.at / total) * 100}%` }} title={[clock(b.at), kinds.of(b.kind).name, b.note].filter(Boolean).join(" · ")} aria-label={T(`Go to bookmark at ${clock(b.at)}`, `${clock(b.at)} のブックマークへ移動`)} onClick={() => { if (audio.current) audio.current.currentTime = b.at; onTime(b.at); }} />)}</div>}
         <div className="ends"><span>{clock(time)}</span><span>{clock(total)}</span></div>
