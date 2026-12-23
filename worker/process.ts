@@ -14,9 +14,10 @@ import { backgroundFor, wordsFor } from "./projects";
 import { transcribe, type Transcription } from "./providers";
 import { applyRules } from "./rules";
 import { reason, RETRY } from "./steps";
+import { readMinutes, writeMinutes } from "./savedMinutes";
 import { dropTranslated } from "./words";
 
-export type ProcessParams = { meetingId: string; from: "audio" | "transcript"; /** Missing on runs from before projects. */ by?: string; /** The site's own address, such as https://mimi.example.com. */ origin?: string };
+export type ProcessParams = { minutes?: { language?: string | null; template?: string | null }; meetingId: string; from: "audio" | "transcript"; /** Missing on runs from before projects. */ by?: string; /** The site's own address, such as https://mimi.example.com. */ origin?: string };
 
 /** Every write checks run_id, so a run that was replaced or whose meeting was deleted changes nothing. */
 export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
@@ -60,7 +61,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
             DB.prepare(`INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(segments)),
             DB.prepare(`INSERT INTO speakers SELECT ?1, key, value FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(t.speaker_names ?? {})),
             dropTranslated(DB, id, null),
-            DB.prepare("UPDATE meetings SET status = 'summarizing', summary = NULL, summary_edited = 0, insights = NULL, duration = ?3 WHERE id = ?1 AND run_id = ?2").bind(id, run, t.audio_duration_secs ?? segments.at(-1)!.end),
+            DB.prepare("UPDATE meetings SET status = 'summarizing', summary = NULL, summary_versions = '{}', summary_rev = summary_rev + 1, summary_edited = 0, insights = NULL, duration = ?3 WHERE id = ?1 AND run_id = ?2").bind(id, run, t.audio_duration_secs ?? segments.at(-1)!.end),
           ]);
           await settleHighlights(DB, id, true);
         });
@@ -78,10 +79,12 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
     if (!hasAi(this.env)) return finish("finish without summary", "ready", null);
     try {
       await step.do("summarize", RETRY, async () => {
-        const [segments, names, m] = await Promise.all([getSegments(DB, id), getSpeakers(DB, id), DB.prepare("SELECT template, minutes_language AS language, owner_id AS owner FROM meetings WHERE id = ?").bind(id).first<{ template: string | null; language: string | null; owner: string | null }>()]);
-        if (!segments.length) throw new NonRetryableError("There is no transcript to generate minutes from.");
-        const summary = await summarize(this.env, { kind: "minutes", user: m?.owner ?? null }, segments, names, { template: await templateSections(DB, m?.template ?? null), language: m?.language ?? null, background: await backgroundFor(DB, await reach(DB, { id: by }), id) });
-        await DB.prepare("UPDATE meetings SET summary = ?, summary_rev = summary_rev + 1, summary_edited = 0 WHERE id = ? AND run_id = ?").bind(JSON.stringify(summary), id, run).run();
+        const [segments, names, m] = await Promise.all([getSegments(DB, id), getSpeakers(DB, id), readMinutes(DB, id)]);
+        if (!segments.length || !m) throw new NonRetryableError("There is no transcript to generate minutes from.");
+        const { template = m.template, language = m.minutesLanguage } = event.payload.minutes ?? {};
+        const summary = await summarize(this.env, { kind: "minutes", user: m?.owner ?? null }, segments, names, { template: await templateSections(DB, template), language, background: await backgroundFor(DB, await reach(DB, { id: by }), id) });
+        const saved = await writeMinutes(DB, id, m, language ?? "", summary, { template, run });
+        if (!saved) throw new NonRetryableError("The meeting changed while the minutes were being generated.");
       });
     } catch (e) {
       // The transcript is still good, so the meeting is ready and only the summary is missing.

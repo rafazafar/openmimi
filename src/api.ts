@@ -109,7 +109,7 @@ export const api = {
   transcribe: (id: string, language: Language) => call(`/meetings/${id}/transcribe`, "POST", { language }),
   /** What is left out stays as it was for this record. */
   summarize: (id: string, how: { template?: string | null; language?: string | null }) => call(`/meetings/${id}/summarize`, "POST", how),
-  saveMinutes: async (id: string, summary: Summary, rev: number) => (await (await call(`/meetings/${id}/summary`, "PUT", { summary, rev })).json()) as { rev: number },
+  saveMinutes: async (id: string, summary: Summary, rev: number, language: string | null) => (await (await call(`/meetings/${id}/summary`, "PUT", { summary, rev, language })).json()) as { rev: number },
   /** Changes many lines at once, and tells how many still read as `was`. */
   changeLines: async (id: string, lines: { idx: number; was: string; text: string }[]) => ((await (await call(`/meetings/${id}/lines`, "PUT", { lines })).json()) as { changed: number }).changed,
   /** Joins a line with the one above it, or all neighbouring lines by the same speaker. */

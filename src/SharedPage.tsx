@@ -92,7 +92,7 @@ function Opened({ r, token }: { r: Shared; token: string }) {
             {plays ? <button type="button" className="time" onClick={() => seek(x.start)} aria-label={T(`Play from ${stamp(x.start)}`, `${stamp(x.start)} から再生`)}>{stamp(x.start)}</button> : <span className="time">{stamp(x.start)}</span>}<Face /><div><b>{speakerName(r.speakers, x.speaker, words())}</b><p>{x.text}</p></div></li>)}</ol>}
         </section>}
       </div>
-      {plays && (!picture || stage) && <Player key={picture ? "picture" : "sound"} audio={audio} src={r.stored ? `/p/${token}/media` : null} embed={r.embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={r.duration} start={0} time={time} onTime={setTime} marks={[]} kinds={NO_KINDS} />}
+      {plays && (!picture || stage) && <Player segments={r.segments} summary={s} key={picture ? "picture" : "sound"} audio={audio} src={r.stored ? `/p/${token}/media` : null} embed={r.embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={r.duration} start={0} time={time} onTime={setTime} marks={[]} kinds={NO_KINDS} />}
     </div>
   );
 }

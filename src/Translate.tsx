@@ -41,9 +41,12 @@ export function useTranslation(m: Meeting | null, edits: boolean, reload: () => 
       {working ? <small role="status"><span className="spin" aria-hidden="true" />{T("Translating…", "翻訳しています…")}</small> : state.missing > 0 && <small>{T(`${state.missing} ${state.missing === 1 ? "line is" : "lines are"} not translated.`, `${state.missing}行が未翻訳です。`)}{may && <button type="button" className="link" onClick={() => void run(language)}>{T("Translate", "翻訳する")}</button>}</small>}
       <span className="grow" /><IconButton icon="x" size={14} label={T("Hide translation", "翻訳を隠す")} onClick={() => setLanguage(null)} />
     </div>);
+  const display = near && <Menu label={T("Transcript display", "文字起こしの表示")} items={items}>
+    <button type="button" className="display-mode"><Icon n="translate" size={14} />{!language ? T("Original", "原文") : only ? nameOf(language) : T("Bilingual", "対訳")}<Icon n="down" size={12} /></button>
+  </Menu>;
   /** For phones, where the button has no room. Opening a translation brings its bar, which holds everything else. */
-  if (near && !language) return { shown, button, bar, menu: { label: T("Show translation", "翻訳を表示"), icon: "translate" as const, run: () => setLanguage(near) } satisfies MenuItem };
-  return { shown, button, bar, menu: { label: T("Translate", "翻訳"), icon: "translate" as const, run: may ? ask : undefined, why: T("You can translate once the transcript is ready.", "文字起こしが完了すると翻訳できます。") } satisfies MenuItem };
+  if (near && !language) return { shown, display, button, bar, menu: { label: T("Show translation", "翻訳を表示"), icon: "translate" as const, run: () => setLanguage(near) } satisfies MenuItem };
+  return { shown, display, button, bar, menu: { label: T("Translate", "翻訳"), icon: "translate" as const, run: may ? ask : undefined, why: T("You can translate once the transcript is ready.", "文字起こしが完了すると翻訳できます。") } satisfies MenuItem };
 }
 /** The record as it is on screen, for downloading and copying. */
 export const withTranslation = (m: Meeting, t: Shown | null): Meeting => (t ? { ...m, segments: m.segments.map((s) => { const x = t.lines[s.idx]; return x ? { ...s, text: t.only ? x : `${s.text}\n${x}` } : s; }) } : m);

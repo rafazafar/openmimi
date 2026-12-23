@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { saveVersion, selectVersion } from "../shared/summaryVersions";
 import { readLink } from "../shared/links";
 import { clock, exportMeeting } from "../shared/transcript";
 import { ENGINES, folderPath, isWorking, type Language, type Meeting } from "../shared/types";
@@ -28,7 +29,14 @@ const PANELS = (): [Panel, IconName, string][] => [["ask", "spark", T("Ask AI", 
 
 export function MeetingPage({ id }: { id: string }) {
   const { changed, folders, show, version, say, session } = useApp(), actions = useActions(), { lang } = usePrefs();
-  const [m, setM] = useState<Meeting | null>(null), [problem, setProblem] = useState(""), [side, setSide] = useState<Side>("minutes"), [tab, setTab] = useState<"transcript" | "minutes">("transcript"), [nav, setNav] = useState(false);
+  const [record, setM] = useState<Meeting | null>(null), [problem, setProblem] = useState(""), [side, setSide] = useState<Side>("minutes"), [tab, setTab] = useState<"transcript" | "minutes">("transcript"), [nav, setNav] = useState(false);
+  const preference = "openmimi.minutes." + id;
+  const [language, setLanguage] = useState(() => { try { return localStorage.getItem(preference); } catch { return null; } });
+  const choose = (key: string) => {
+    setLanguage(key);
+    try { localStorage.setItem(preference, key); } catch { /* Storage is optional. */ }
+  };
+  const m = useMemo(() => record && language !== null ? selectVersion(record, language) : record, [record, language]);
   const audio = useRef<Media>(null), start = useRef(Number(/^#t=([\d.]+)$/.exec(location.hash)?.[1] ?? 0)), [time, setTime] = useState(start.current), [jump, setJump] = useState<Jump>({ t: start.current, n: start.current ? 1 : 0 });
 
   const asked = useRef(0);
@@ -74,7 +82,8 @@ export function MeetingPage({ id }: { id: string }) {
   const translation = useTranslation(m, settled, load), asShown = () => withTranslation(m!, translation.shown);
   const link = m?.link ? readLink(m.link) : null, embed = useMemo(() => (m && !m.stored && link && link.kind !== "file" && link.video ? { site: link.kind, video: link.video } : null), [m?.stored, m?.link]);
   const [stage, setStage] = useState<HTMLElement | null>(null), [flat, setFlat] = useState(false), [small, setSmall] = useState(false), picture = m !== null && m.status !== "uploading" && !flat && (embed !== null || (m.stored && m.contentType.startsWith("video/")));
-  const beside = side === "minutes", minutes = m && <MinutesPane m={m} edits={Boolean(edits)} onSeek={seek} onSaved={(s) => setM((x) => x && { ...x, ...s, edited: true })} onReload={() => void load()} run={change} />;
+  const beside = side === "minutes", minutes = m && <MinutesPane m={m} edits={Boolean(edits)} onSeek={visit} current={m.segments[current]?.idx} choose={choose}
+    onSaved={({ summary, rev, language }) => setM(x => x && rev >= x.rev ? { ...saveVersion(x, language, summary), rev } : x)} onReload={() => void load()} run={change} />;
   const wide = useWide(), together = !beside || !wide, panel = PANELS().find(([k]) => k === side), shut = () => setSide("minutes"), tone = (s: string) => speakers.indexOf(s) % 6;
   const panelHead = (more?: ReactNode) => <header><Icon n={panel![1]} /><h2>{panel![2]}</h2>{more}<IconButton icon="x" label={T("Close", "閉じる")} onClick={shut} /></header>;
   return (
@@ -115,7 +124,7 @@ export function MeetingPage({ id }: { id: string }) {
           {/* One place for both tabs, so that switching does not load the video again. */}
           {picture && <div className={`stage ${small ? "small" : ""}`}><div ref={setStage} /><IconButton icon={small ? "down" : "up"} size={14} label={small ? T("Show video", "動画を表示") : T("Hide video", "動画を隠す")} onClick={() => setSmall(!small)} /></div>}
           {together && tab === "minutes" ? <div className="minutes">{minutes}</div> : !m ? !problem && <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div> : <>
-            <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>{ENGINES[session.speech]}</b></span>{settled && <button type="button" className="link" onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}</div>
+            <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>{ENGINES[session.speech]}</b></span>{settled && <button type="button" className="link" aria-label={T("Re-transcribe", "再度文字起こし")} onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && !m.translations.length && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}{translation.display}</div>
             {translation.bar}
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
             {m.status === "failed" && !hasText && <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
@@ -133,7 +142,7 @@ export function MeetingPage({ id }: { id: string }) {
         {!together && <aside className="minutes" aria-label={T("Minutes", "議事録")}>{minutes}</aside>}
         {wide && side && <Divider />}
         <div className="rail" role="toolbar" aria-orientation="vertical" aria-label={T("Panels", "パネル")}>{PANELS().map(([k, icon, label]) => <IconButton key={k} icon={icon} label={label} aria-pressed={side === k} onClick={() => setSide(side === k ? "minutes" : k)} />)}</div>
-        {m && m.status !== "uploading" && (m.stored || embed ? (!picture || stage) && <Player key={picture ? "picture" : "sound"} audio={audio} src={m.stored ? `/api/meetings/${id}/audio` : null} embed={embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={m.duration} start={start.current} time={time} onTime={setTime} marks={m.notes.bookmarks} kinds={kinds} onBookmark={edits ? (at, kind) => void bookmark(at, kind) : undefined} />
+        {m && m.status !== "uploading" && (m.stored || embed ? (!picture || stage) && <Player segments={m.segments} summary={m.summary} captionSource={m} key={picture ? "picture" : "sound"} audio={audio} src={m.stored ? `/api/meetings/${id}/audio` : null} embed={embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={m.duration} start={start.current} time={time} onTime={setTime} marks={m.notes.bookmarks} kinds={kinds} onBookmark={edits ? (at, kind) => void bookmark(at, kind) : undefined} />
           : m.link && m.status !== "transcribing" && <div className="player elsewhere"><p>{T("This recording stays on its own website.", "この録音は元のウェブサイトにあります。")}</p><a className="button" href={m.link} target="_blank" rel="noopener noreferrer"><Icon n="link" />{T("Open the original", "元のページを開く")}</a></div>)}
       </div>
     </div>
@@ -158,7 +167,7 @@ function AgainDialog({ language, hasText, onRun }: { language: Language; hasText
     <Dialog title={T("Re-transcribe", "再度文字起こし")} onClose={() => show(null)} onSubmit={() => { show(null); onRun(choice); }}
       actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary">{T("Transcribe", "文字起こしを開始")}</button></>}>
       <label className="field"><span>{T("Spoken language", "話されている言語")}</span><Select value={choice} options={languageChoices()} onChange={setChoice} /></label>
-      {hasText && <p className="hint">{T("This replaces the transcript with your corrections, the minutes and any translations. Highlights stay where the same words are found again.", "修正した内容を含む現在の文字起こし、議事録、翻訳は置き換えられます。ハイライトは、同じ言葉が見つかった箇所にのみ残ります。")}</p>}
+      {hasText && <p className="hint">{T("This replaces the transcript, all saved summary languages and all translations. Highlights stay where the same words are found again.", "修正した内容を含む現在の文字起こし、全言語の議事録、翻訳を置き換えます。ハイライトは、同じ言葉が見つかった箇所にのみ残ります。")}</p>}
     </Dialog>
   );
 }

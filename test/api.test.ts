@@ -355,3 +355,34 @@ test("minutes come from OpenAI when no other server is set", async () => {
   const lines = [{ idx: 0, speaker: "speaker_0", start: 0, end: 1, text: "金曜日です。" }];
   await expect(summarize({ ...env, OPENAI_BASE_URL: "", SUMMARY_MODEL: "" }, { kind: "minutes", user: null }, lines, {}, { template: null, language: null, background: null })).resolves.toMatchObject({ title: "リリース会議" });
 });
+
+test("saved minutes keep language-specific edits and reject stale revisions", async () => {
+  const { id } = await upload("some audio");
+  const initial = await settled(id);
+  const save = (language: string | null, rev: number, title: string) =>
+    call(`/meetings/${id}/summary`, "PUT", { language, rev, summary: { ...initial.summary!, title } });
+  expect((await save(null, initial.rev, "Original notes")).status).toBe(200);
+  expect((await call(`/meetings/${id}/summarize`, "POST", { language: "ja" })).status).toBe(202);
+  const ja = await settled(id);
+  expect(ja.minutesLanguage).toBe("ja");
+  expect(ja.versions?.[""]).toMatchObject({ edited: true, summary: { title: "Original notes" } });
+  expect((await save("ja", ja.rev, "日本語")).status).toBe(200);
+  expect((await save(null, ja.rev, "Stale")).status).toBe(409);
+  expect((await save(null, ja.rev + 1, "New original")).status).toBe(200);
+  expect((await save("de", ja.rev + 2, "Missing")).status).toBe(409);
+  expect(await get(id)).toMatchObject({ summary: { title: "日本語" }, versions: { "": { summary: { title: "New original" } } } });
+  await call(`/meetings/${id}/summarize`, "POST", { language: "en" });
+  expect((await settled(id)).versions?.ja?.summary.title).toBe("日本語");
+  await call(`/meetings/${id}/transcribe`, "POST", { language: "en" });
+  expect((await settled(id)).versions).toEqual({});
+});
+
+test("a failed language request preserves the last saved minutes and their language", async () => {
+  const { id } = await upload("some audio");
+  const before = await settled(id);
+  await env.DB.prepare("UPDATE segments SET text = '/400000' WHERE meeting_id = ? AND idx = 0").bind(id).run();
+  expect((await call(`/meetings/${id}/summarize`, "POST", { language: "de" })).status).toBe(202);
+  const after = await settled(id);
+  expect(after.error).toContain("Bad key");
+  expect(after).toMatchObject({ summary: before.summary, rev: before.rev, minutesLanguage: before.minutesLanguage, versions: {} });
+});

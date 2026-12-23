@@ -7,7 +7,7 @@ import type { Media } from "./embed";
 import { type Kinds, kindItems, Swatches, type Target } from "./Notes";
 import { T, words } from "./prefs";
 import type { Shown } from "./Translate";
-import { Face, Icon, IconButton, Menu, Select } from "./ui";
+import { Icon, IconButton, Menu, Select } from "./ui";
 
 /** Words picked in one line. A selection over several lines has a part in each. */
 export type Part = { idx: number; start: number; quote: string };
@@ -110,7 +110,7 @@ const Line = memo(function Line({ s, first, name, tone, now, names, speakers, lo
   return (
     <li className={`tone-${tone} ${now ? "now" : ""}`} onPointerEnter={() => setNear(true)} onFocus={() => setNear(true)}>
       <div className="who">
-        <Face />
+        <span className="face initial" aria-hidden="true">{Array.from(name)[0]?.toUpperCase()}</span>
         {renaming !== null
           ? <input className="speaker" aria-label={T("Speaker name, used for all of their lines", "話者名（この話者のすべての発言に反映）")} autoFocus maxLength={80} value={renaming} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setRenaming(e.target.value)} onBlur={() => void saveName()}
               onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />

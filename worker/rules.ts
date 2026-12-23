@@ -99,8 +99,8 @@ export async function applyRules(env: Env, id: string, run: string) {
 
 /** Runs the rules of the folder a finished record was just moved into. */
 export async function applyFolderRules(env: Env, id: string) {
-  const { DB } = env, m = await DB.prepare("SELECT filename, content_type AS contentType, language, owner_id AS owner, folder_id AS folder, status, template, minutes_language AS minutesLanguage, summary IS NOT NULL AS written, summary_edited AS edited FROM meetings WHERE id = ? AND deleted_at IS NULL AND status IN ('ready', 'summarizing') AND folder_id IS NOT NULL").bind(id)
-    .first<Facts & { status: string; template: string | null; minutesLanguage: string | null; written: number; edited: number }>();
+  const { DB } = env, m = await DB.prepare("SELECT filename, content_type AS contentType, language, owner_id AS owner, folder_id AS folder, status, template, minutes_language AS minutesLanguage, summary_versions AS versions, summary IS NOT NULL AS written, summary_edited AS edited FROM meetings WHERE id = ? AND deleted_at IS NULL AND status IN ('ready', 'summarizing') AND folder_id IS NOT NULL").bind(id)
+    .first<Facts & { status: string; template: string | null; minutesLanguage: string | null; versions: string; written: number; edited: number }>();
   const watch = m ? await watching(DB, id, m.folder!) : [];
   if (!m || !watch.length) return;
   const said = await spokenText(DB, id), hits = said ? watch.filter((f) => matches(f, { ...m, text: said })) : [];
@@ -109,8 +109,8 @@ export async function applyFolderRules(env: Env, id: string) {
   if (!hasAi(env) || m.status !== "ready" || m.edited || !hits.some((f) => f.minutes)) return;
   const template = first(hits, "template") ?? m.template, language = first(hits, "minutesLanguage") ?? m.minutesLanguage;
   if (m.written && template === m.template && language === m.minutesLanguage) return;
-  await DB.prepare("UPDATE meetings SET template = ?, minutes_language = ? WHERE id = ? AND status = 'ready'").bind(template, language, id).run();
-  await startRun(env, hits.find((f) => f.minutes)!.owner ?? "", id, "transcript", "'ready'");
+  if (Object.hasOwn(JSON.parse(m.versions), language ?? "")) return;
+  await startRun(env, hits.find((f) => f.minutes)!.owner ?? "", id, "transcript", "'ready'", { minutes: { template, language } });
 }
 
 /* ---------- old records ---------- */

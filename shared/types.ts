@@ -50,7 +50,7 @@ export type MeetingListItem = Access & {
 };
 export type Meeting = Omit<MeetingListItem, "match"> & {
   error: string | null; /** The link it was made from. */ link: string | null; /** Its file is here. Otherwise it plays from the link. */ stored: boolean;
-  summary: Summary | null; /** Which version of the minutes this is. */ rev: number; /** Someone changed them by hand. */ edited: boolean; template: string | null; minutesLanguage: string | null;
+  versions?: import("./summaryVersions").Versions; summary: Summary | null; /** Which version of the minutes this is. */ rev: number; /** Someone changed them by hand. */ edited: boolean; template: string | null; minutesLanguage: string | null;
   speakers: Record<string, string>; segments: Segment[]; /** What the AI noticed. null: not asked yet. */ insights: Insight[] | null; notes: Notes; translations: TranslationState[];
 };
 export type Person = { id: string; name: string; email: string | null; /** Changes with every new picture. null: none. */ picture: number | null };

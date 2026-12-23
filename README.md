@@ -33,7 +33,9 @@ Record a meeting, get the transcript and minutes, find anything later, and share
 
 **Read the transcript.** Every line has a speaker and a time, in Japanese, English, or both in the same meeting. You can also read along while you record. Correct lines, find and replace, merge lines, and translate the transcript into any of 18 languages. Teach the speech recognition your names and terms.
 
-**Get the minutes.** Decisions and action items link to the moment they were said. Pick a template or write your own, edit the result, or view it as a mind map.
+**Get the minutes.** Decisions and action items link to the moment they were said. Pick a template or write your own, edit the result, or view it as a mind map. Select **+** beside the summary language to generate another version. Select a saved language to read or edit it without another AI request. The browser remembers your selection for each meeting. A public link shows the latest generated version.
+
+**Watch a recording.** For stored video, select **CC** for captions. Select a saved translation to change the caption language. Playback speeds range from 0.25× to 2×. Press **T** for theater mode, **F** for full screen, **C** for captions, **K** to play or pause, and **M** to mute. Press **J** or **L** to skip back or forward 10 seconds.
 
 **Share it.** With [Cloudflare Access](#who-can-sign-in), give colleagues access to a recording or a whole folder, or keep it private. Public links open without signing in, and can have an expiry date and a password. Export Markdown, plain text or subtitles, or download the recording itself.
 

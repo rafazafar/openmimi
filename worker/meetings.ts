@@ -1,3 +1,4 @@
+import { readMinutes, writeMinutes } from "./savedMinutes";
 import { type Context, Hono } from "hono";
 import { isWritten, type Written } from "../shared/languages";
 import { linkName, readLink } from "../shared/links";
@@ -163,10 +164,9 @@ meetings.post("/meetings/:id/transcribe", async (c) => {
 meetings.post("/meetings/:id/summarize", async (c) => {
   if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to generate minutes.", 503);
   const b = await json(c), id = c.req.param("id"), { DB } = c.env;
-  // Left out, both stay as they were for this record.
-  if (b.template !== undefined) await DB.prepare("UPDATE meetings SET template = ? WHERE id = ? AND status = 'ready'").bind(await pickTemplate(DB, c.var.user, b.template), id).run();
-  if (b.language !== undefined) { if (b.language !== null && !isWritten(b.language)) throw bad("Unknown language."); await DB.prepare("UPDATE meetings SET minutes_language = ? WHERE id = ? AND status = 'ready'").bind(b.language, id).run(); }
-  await startRun(c.env, c.var.user.id, id, "transcript", "'ready'");
+  if (b.language !== undefined && b.language !== null && !isWritten(b.language)) throw bad("Unknown language.");
+  const template = b.template === undefined ? undefined : await pickTemplate(DB, c.var.user, b.template);
+  await startRun(c.env, c.var.user.id, id, "transcript", "'ready'", { minutes: { template, language: b.language as string | null | undefined } });
   return c.body(null, 202);
 });
 
@@ -209,7 +209,11 @@ meetings.post("/meetings/:id/insights", async (c) => {
 meetings.put("/meetings/:id/summary", async (c) => {
   const b = await json(c), summary = parseSummary(b.summary);
   if (!summary || !Number.isInteger(b.rev)) throw bad("These are not valid minutes.");
-  const row = await c.env.DB.prepare("UPDATE meetings SET summary = ?, summary_rev = summary_rev + 1, summary_edited = 1 WHERE id = ? AND summary_rev = ? AND status = 'ready' RETURNING summary_rev AS rev").bind(JSON.stringify(summary), c.req.param("id"), b.rev).first<{ rev: number }>();
+  const id = c.req.param("id"), m = await readMinutes(c.env.DB, id);
+  if (b.language !== undefined && b.language !== null && !isWritten(b.language)) throw bad("Unknown language.");
+  const key = (b.language === undefined ? m?.minutesLanguage : b.language) as string | null;
+  if (!m || m.rev !== b.rev || (key !== m.minutesLanguage && !Object.hasOwn(m.versions, key ?? ""))) throw bad("Reload the latest minutes.", 409);
+  const row = await writeMinutes(c.env.DB, id, m, key ?? "", summary);
   if (!row) throw bad("The minutes were changed elsewhere in the meantime. Reload the page to see the latest version.", 409);
   return c.json(row);
 });
