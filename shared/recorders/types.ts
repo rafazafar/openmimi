@@ -4,7 +4,10 @@ import type { Language, Segment } from "../meetings";
 
 import type { Provider } from "./providers/registry";
 export { PROVIDERS, type Provider } from "./providers/registry";
-export type Capabilities = Record<"audio" | "transcript" | "summary" | "live" | "webhooks" | "directHardware", boolean>;
+export type Capabilities = Record<
+  "audio" | "transcript" | "summary" | "live" | "webhooks" | "directHardware",
+  boolean
+>;
 export interface RecorderDescriptor {
   id: string;
   provider: Provider;
@@ -21,22 +24,41 @@ export interface RecorderDescriptor {
   capabilities: Capabilities;
 }
 export type AudioManifest = { filename: string; contentType: string; size: number };
-export type NormalizedAudio = (AudioManifest & ({ kind: "blob"; blob: Blob } | { kind: "stream"; open(): ReadableStream<Uint8Array> }))
+export type NormalizedAudio =
+  | (AudioManifest & ({ kind: "blob"; blob: Blob } | { kind: "stream"; open(): ReadableStream<Uint8Array> }))
   | { kind: "url"; url: string; expiresAt: number; refresh(): Promise<NormalizedAudio> };
 export type Reference = { kind: string; externalId: string; title?: string };
 export type NormalizedRecording = Reference & {
-  provider: Provider; revision?: string; title: string; createdAt: number; duration: number | null; language: Language;
-  segments: Segment[]; speakers: Record<string, string>; timed: boolean;
-  summary: Summary | null; summaryLanguage?: Written;
+  provider: Provider;
+  revision?: string;
+  title: string;
+  createdAt: number;
+  duration: number | null;
+  language: Language;
+  segments: Segment[];
+  speakers: Record<string, string>;
+  timed: boolean;
+  summary: Summary | null;
+  summaryLanguage?: Written;
   translation?: { language: Written; lines: string[] };
   audio?: NormalizedAudio;
 };
 export type Manifest = Omit<NormalizedRecording, "audio"> & { audio?: AudioManifest };
 export type IngestResult = {
   status: "created" | "existing" | "enriched" | "pending" | "skipped" | "failed";
-  id?: string; warnings?: string[]; code?: string; retryable?: boolean;
+  id?: string;
+  warnings?: string[];
+  code?: string;
+  retryable?: boolean;
 };
-export type Query = { kind?: string; cursor?: string; limit?: number; start?: string; end?: string; tags?: string[] };
+export type Query = {
+  kind?: string;
+  cursor?: string;
+  limit?: number;
+  start?: string;
+  end?: string;
+  tags?: string[];
+};
 export type Selection = { audio?: boolean; transcript?: boolean; summary?: boolean; summaryId?: string };
 export interface RecorderAdapter {
   descriptor: RecorderDescriptor;

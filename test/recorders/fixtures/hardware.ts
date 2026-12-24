@@ -19,9 +19,30 @@ See [[Plan]]
 [00:03] Bob: Hi`;
 export function usbFrame(command: number, tag: number, data: Uint8Array) {
   const bytes = new Uint8Array(12 + data.length);
-  bytes.set([18,52,0,command,0,0,0,tag,0,0,0,data.length]);
+  bytes.set([18, 52, 0, command, 0, 0, 0, tag, 0, 0, 0, data.length]);
   new DataView(bytes.buffer).setUint32(8, data.length);
   bytes.set(data, 12);
   return bytes;
 }
-export const catalogFrame = usbFrame(4, 1, Uint8Array.of(255,255,0,0,0,1, 5,0,0,5, ...new TextEncoder().encode("A.hda"), 0,0,0,144, ...new Uint8Array(22)));
+export const catalogFrame = usbFrame(
+  4,
+  1,
+  Uint8Array.of(
+    255,
+    255,
+    0,
+    0,
+    0,
+    1,
+    5,
+    0,
+    0,
+    5,
+    ...new TextEncoder().encode("A.hda"),
+    0,
+    0,
+    0,
+    144,
+    ...new Uint8Array(22),
+  ),
+);

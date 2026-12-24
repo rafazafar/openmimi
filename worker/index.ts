@@ -33,46 +33,100 @@ const app = new Hono<App>().basePath("/api");
 
 app.use(secureHeaders());
 const failed: ErrorHandler<App> = (e, c) => {
-  if (e instanceof HTTPException) return c.json({ error: e.message, code: e instanceof RecorderError ? e.code : undefined }, e.status);
+  if (e instanceof HTTPException)
+    return c.json({ error: e.message, code: e instanceof RecorderError ? e.code : undefined }, e.status);
   console.error(e);
   return c.json({ error: "Something went wrong on the server." }, 500);
 };
 app.onError(failed);
 app.notFound((c) => c.json({ error: "Not found." }, 404));
-app.use("/recorders/*", async (c, next) => { c.header("Cache-Control", "private, no-store"); await next(); });
+app.use("/recorders/*", async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
+  await next();
+});
 app.route("/", hooks);
 
 // Other sites cannot add this header without permission, so they cannot make a signed-in browser change anything here.
-app.use(async (c, next) => { if (c.req.method !== "GET" && !c.req.header("x-requested-with")) throw bad("Missing X-Requested-With header."); await next(); });
+app.use(async (c, next) => {
+  if (c.req.method !== "GET" && !c.req.header("x-requested-with"))
+    throw bad("Missing X-Requested-With header.");
+  await next();
+});
 
 app.route("/", uploads);
 app.use(async (c, next) => {
-  if (c.req.header(bridgeHeader) !== undefined) throw new RecorderError(403, "bridge_scope", "Bridge tokens only authorize recorder uploads.");
+  if (c.req.header(bridgeHeader) !== undefined)
+    throw new RecorderError(403, "bridge_scope", "Bridge tokens only authorize recorder uploads.");
   await next();
 });
 
 app.get("/session", async (c) => {
-  const user = await whoIs(c), access = usesAccess(c.env), me = user && { id: user.id, name: user.name, email: user.email, picture: user.picture, settings: user.settings };
-  return c.json<Session>({ signedIn: user !== null, missing: missingSettings(c.env), access, accounts: access, admin: user?.admin ?? false, firstAdmin: Boolean(c.env.ADMIN_EMAIL), summaries: hasAi(c.env), model: user && modelName(c.env), speech: speechEngine(c.env), mail: access && usesMail(c.env), calendars: user?.personal ? calendarApps(c.env) : [], me, workspace: user && (await getWorkspace(c.env.DB)) });
+  const user = await whoIs(c),
+    access = usesAccess(c.env),
+    me = user && {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      picture: user.picture,
+      settings: user.settings,
+    };
+  return c.json<Session>({
+    signedIn: user !== null,
+    missing: missingSettings(c.env),
+    access,
+    accounts: access,
+    admin: user?.admin ?? false,
+    firstAdmin: Boolean(c.env.ADMIN_EMAIL),
+    summaries: hasAi(c.env),
+    model: user && modelName(c.env),
+    speech: speechEngine(c.env),
+    mail: access && usesMail(c.env),
+    calendars: user?.personal ? calendarApps(c.env) : [],
+    me,
+    workspace: user && (await getWorkspace(c.env.DB)),
+  });
 });
 app.post("/login", async (c) => {
   if (usesAccess(c.env)) throw bad("This site signs people in with Cloudflare Access.");
   if (!c.env.APP_PASSWORD) throw bad("Set APP_PASSWORD on the server first.", 503);
   const { success } = await c.env.LOGIN_LIMIT.limit({ key: c.req.header("cf-connecting-ip") ?? "local" });
   if (!success) throw bad("Too many attempts. Wait a minute and try again.", 429);
-  if (!(await passwordMatches(text((await json(c)).password, "Password", 500), c.env.APP_PASSWORD))) throw bad("That password is not right.", 401);
+  if (!(await passwordMatches(text((await json(c)).password, "Password", 500), c.env.APP_PASSWORD)))
+    throw bad("That password is not right.", 401);
   await startSession(c);
   return c.body(null, 204);
 });
-app.post("/logout", (c) => { deleteCookie(c, COOKIE, { path: "/" }); return c.body(null, 204); });
+app.post("/logout", (c) => {
+  deleteCookie(c, COOKIE, { path: "/" });
+  return c.body(null, 204);
+});
 
 // Everything from here on needs a signed-in person.
 app.use(signedIn);
-app.route("/", recorders).route("/", people).route("/", publicLinks).route("/", library).route("/", projects).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary).route("/", rules).route("/", analytics).route("/", resources).route("/", events).route("/", calendar);
+app
+  .route("/", recorders)
+  .route("/", people)
+  .route("/", publicLinks)
+  .route("/", library)
+  .route("/", projects)
+  .route("/", meetings)
+  .route("/", workspace)
+  .route("/", templates)
+  .route("/", ask)
+  .route("/", bookmarkKinds)
+  .route("/", vocabulary)
+  .route("/", rules)
+  .route("/", analytics)
+  .route("/", resources)
+  .route("/", events)
+  .route("/", calendar);
 
 /** The app, and the only pages that open without signing in. */
 const site = new Hono<App>();
 site.onError(failed as ErrorHandler);
 site.route("/", app).route("/p", publicPages);
 site.notFound((c) => c.json({ error: "Not found." }, 404));
-export default Object.assign(site, { scheduled: (_: ScheduledController, env: Env) => Promise.all([sweep(env), cleanup(env)]).then(() => undefined) });
+export default Object.assign(site, {
+  scheduled: (_: ScheduledController, env: Env) =>
+    Promise.all([sweep(env), cleanup(env)]).then(() => undefined),
+});

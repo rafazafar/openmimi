@@ -6,4 +6,6 @@ import "./styles.css";
 
 /** A public link opens one record on its own, without the rest of the app. */
 const link = /^\/p\/([^/]+)\/?$/.exec(location.pathname)?.[1];
-createRoot(document.getElementById("root")!).render(<StrictMode>{link ? <SharedPage token={link} /> : <App />}</StrictMode>);
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>{link ? <SharedPage token={link} /> : <App />}</StrictMode>,
+);

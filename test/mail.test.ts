@@ -5,31 +5,50 @@ import { mailReady } from "../worker/mail";
 import { access, idOf, person, serveKeys } from "./people";
 
 type Sent = { to: string[]; subject: string; html: string; text: string };
-const sent: Sent[] = [], keys: string[] = [];
+const sent: Sent[] = [],
+  keys: string[] = [];
 beforeAll(() => {
   serveKeys();
   const others = fetch;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url !== "https://api.resend.com/emails") return others(url, init);
-    sent.push(JSON.parse(init!.body as string) as Sent); keys.push(new Headers(init!.headers).get("idempotency-key")!);
+    sent.push(JSON.parse(init!.body as string) as Sent);
+    keys.push(new Headers(init!.headers).get("idempotency-key")!);
     return Response.json({ id: "1" });
   });
 });
 afterAll(() => vi.unstubAllGlobals());
-beforeEach(() => { sent.length = keys.length = 0; });
+beforeEach(() => {
+  sent.length = keys.length = 0;
+});
 
-const server = { ...access, RESEND_API_KEY: "re_test", EMAIL_FROM: "Mimi <mimi@example.com>", APP_URL: "https://mimi.test/" };
-const ann = person("ann@example.com", server), bob = person("bob@example.com", server), cat = person("cat@example.com", server);
+const server = {
+  ...access,
+  RESEND_API_KEY: "re_test",
+  EMAIL_FROM: "Mimi <mimi@example.com>",
+  APP_URL: "https://mimi.test/",
+};
+const ann = person("ann@example.com", server),
+  bob = person("bob@example.com", server),
+  cat = person("cat@example.com", server);
 async function record(everyone = 2) {
   const id = crypto.randomUUID();
   await meetingRow(id, { ownerId: await idOf(ann), everyone, title: "Q&A <1>", run: id, createdAt: 1 }).run();
   return id;
 }
-const got = (n: number) => vi.waitFor(() => { expect(sent).toHaveLength(n); return sent.map((m) => m.to[0]).sort(); });
-const quiet = async () => { await new Promise((r) => setTimeout(r, 100)); expect(sent).toHaveLength(0); };
+const got = (n: number) =>
+  vi.waitFor(() => {
+    expect(sent).toHaveLength(n);
+    return sent.map((m) => m.to[0]).sort();
+  });
+const quiet = async () => {
+  await new Promise((r) => setTimeout(r, 100));
+  expect(sent).toHaveLength(0);
+};
 
 test("sharing by name tells that person once, in their language", async () => {
-  const id = await record(0), b = await idOf(bob);
+  const id = await record(0),
+    b = await idOf(bob);
   await bob("/me", "PATCH", { mailLanguage: "ja" });
   await ann(`/meetings/${id}/sharing/${b}`, "PUT", { level: 1 });
   expect(await got(1)).toEqual(["bob@example.com"]);
@@ -41,13 +60,19 @@ test("sharing by name tells that person once, in their language", async () => {
   await quiet();
 });
 test("comments reach the owner and the thread, but not the writer or people who lost access", async () => {
-  const id = await record(), c = await idOf(cat), say = async (who: typeof ann, text: string, parentId?: string) => ((await (await who(`/meetings/${id}/comments`, "POST", { text, parentId })).json()) as { id: string }).id;
+  const id = await record(),
+    c = await idOf(cat),
+    say = async (who: typeof ann, text: string, parentId?: string) =>
+      ((await (await who(`/meetings/${id}/comments`, "POST", { text, parentId })).json()) as { id: string })
+        .id;
   const first = await say(bob, "Why?");
   expect(await got(1)).toEqual(["ann@example.com"]);
   await say(cat, "Good question", first);
   expect((await got(3)).slice().sort()).toEqual(["ann@example.com", "ann@example.com", "bob@example.com"]);
   await env.DB.prepare("UPDATE meetings SET everyone = 0 WHERE id = ?").bind(id).run();
-  await env.DB.prepare("INSERT INTO grants (user_id, meeting_id, level, created_at) VALUES (?, ?, 1, 1)").bind(c, id).run();
+  await env.DB.prepare("INSERT INTO grants (user_id, meeting_id, level, created_at) VALUES (?, ?, 1, 1)")
+    .bind(c, id)
+    .run();
   sent.length = 0;
   await say(ann, "Because", first);
   expect(await got(1)).toEqual(["cat@example.com"]);

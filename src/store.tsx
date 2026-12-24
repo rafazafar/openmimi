@@ -12,12 +12,21 @@ import { go } from "./ui";
 
 export type Place = { language: Language; folder: string | null; event?: Saved["event"] };
 type Transfer = { name: string; fraction: number };
-type Toast = { text: string; problem: boolean; /** Something to do about it, such as undoing it. */ act?: { label: string; run: () => void } };
+type Toast = {
+  text: string;
+  problem: boolean;
+  /** Something to do about it, such as undoing it. */ act?: { label: string; run: () => void };
+};
 type Store = {
-  session: Session; signOut: () => void; /** Asks the server again who is signed in and how the workspace is set up. */ refresh: () => Promise<void>;
+  session: Session;
+  signOut: () => void;
+  /** Asks the server again who is signed in and how the workspace is set up. */ refresh: () => Promise<void>;
   /** Everyone who has signed in. Empty with a shared password. */
-  people: Person[]; person: (id: string | null) => Person | undefined;
-  folders: Folder[] | null; version: number; gone: ReadonlySet<string>;
+  people: Person[];
+  person: (id: string | null) => Person | undefined;
+  folders: Folder[] | null;
+  version: number;
+  gone: ReadonlySet<string>;
   loadFolders: () => Promise<void>;
   /** Something on the server changed, so every list on screen asks again. */
   changed: () => void;
@@ -25,38 +34,106 @@ type Store = {
   restoreMeetings: (ids: string[]) => Promise<boolean>;
   /** Runs a change and reports how it went. */
   attempt: (job: () => Promise<unknown>, done?: string) => Promise<boolean>;
-  dialog: ReactNode; show: (dialog: ReactNode) => void;
-  toast: Toast | null; say: (text: string, problem?: boolean, act?: Toast["act"]) => void; hush: () => void;
+  dialog: ReactNode;
+  show: (dialog: ReactNode) => void;
+  toast: Toast | null;
+  say: (text: string, problem?: boolean, act?: Toast["act"]) => void;
+  hush: () => void;
   /** True while a recording or upload would be lost by closing the tab. */
-  busy: boolean; recorder: Recorder | null; /** What went wrong with the recording in progress. Stays until it ends. */ warnings: string[]; transfer: Transfer | null; rescued: Saved[];
-  start: (source: Source) => Promise<string | null>; finish: (keep: boolean) => Promise<void>;
-  send: (file: File, place: Place) => Promise<boolean>; sendSaved: (saved: Saved) => Promise<void>; dropSaved: (saved: Saved) => void;
+  busy: boolean;
+  recorder: Recorder | null;
+  /** What went wrong with the recording in progress. Stays until it ends. */ warnings: string[];
+  transfer: Transfer | null;
+  rescued: Saved[];
+  start: (source: Source) => Promise<string | null>;
+  finish: (keep: boolean) => Promise<void>;
+  send: (file: File, place: Place) => Promise<boolean>;
+  sendSaved: (saved: Saved) => Promise<void>;
+  dropSaved: (saved: Saved) => void;
 };
 const Context = createContext<Store | null>(null);
 export const useApp = () => useContext(Context)!;
 
-export function Provider({ session, signOut, refresh, children }: { session: Session; signOut: () => void; refresh: () => Promise<void>; children: ReactNode }) {
-  const [folders, setFolders] = useState<Folder[] | null>(null), [version, setVersion] = useState(0), [gone, setGone] = useState<ReadonlySet<string>>(new Set());
-  const [dialog, show] = useState<ReactNode>(null), [toast, setToast] = useState<Toast | null>(null);
-  const [recorder, setRecorder] = useState<Recorder | null>(null), [transfer, setTransfer] = useState<Transfer | null>(null), [rescued, setRescued] = useState<Saved[]>([]), [warnings, setWarnings] = useState<string[]>([]), opening = useRef(false), ended = useRef(() => {});
+export function Provider({
+  session,
+  signOut,
+  refresh,
+  children,
+}: {
+  session: Session;
+  signOut: () => void;
+  refresh: () => Promise<void>;
+  children: ReactNode;
+}) {
+  const [folders, setFolders] = useState<Folder[] | null>(null),
+    [version, setVersion] = useState(0),
+    [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [dialog, show] = useState<ReactNode>(null),
+    [toast, setToast] = useState<Toast | null>(null);
+  const [recorder, setRecorder] = useState<Recorder | null>(null),
+    [transfer, setTransfer] = useState<Transfer | null>(null),
+    [rescued, setRescued] = useState<Saved[]>([]),
+    [warnings, setWarnings] = useState<string[]>([]),
+    opening = useRef(false),
+    ended = useRef(() => {});
   const [people, setPeople] = useState<Person[]>([]);
   const loadFolders = useCallback(() => libraryApi.folders().then(setFolders), []);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
-  const say = useCallback((text: string, problem = false, act?: Toast["act"]) => setToast({ text, problem, act }), []), hush = useCallback(() => setToast(null), []);
-  useEffect(() => { if (!toast || toast.problem) return; const t = setTimeout(hush, toast.act ? 8000 : 4000); return () => clearTimeout(t); }, [toast, hush]);
+  const say = useCallback(
+      (text: string, problem = false, act?: Toast["act"]) => setToast({ text, problem, act }),
+      [],
+    ),
+    hush = useCallback(() => setToast(null), []);
+  useEffect(() => {
+    if (!toast || toast.problem) return;
+    const t = setTimeout(hush, toast.act ? 8000 : 4000);
+    return () => clearTimeout(t);
+  }, [toast, hush]);
 
   useEffect(() => {
     if (!session.signedIn) return;
     let stale = false;
-    libraryApi.folders().then((f) => { if (!stale) setFolders(f); }, (e) => { if (!stale) setToast((t) => t ?? { text: message(e), problem: true }); });
-    if (session.accounts) accountApi.people().then((p) => { if (!stale) setPeople(p); }, () => undefined);
-    return () => { stale = true; };
+    libraryApi.folders().then(
+      (f) => {
+        if (!stale) setFolders(f);
+      },
+      (e) => {
+        if (!stale) setToast((t) => t ?? { text: message(e), problem: true });
+      },
+    );
+    if (session.accounts)
+      accountApi.people().then(
+        (p) => {
+          if (!stale) setPeople(p);
+        },
+        () => undefined,
+      );
+    return () => {
+      stale = true;
+    };
   }, [version, session.signedIn, session.accounts]);
-  const person = (id: string | null) => (id === null ? undefined : id === session.me?.id && session.accounts ? session.me : people.find((p) => p.id === id));
+  const person = (id: string | null) =>
+    id === null
+      ? undefined
+      : id === session.me?.id && session.accounts
+        ? session.me
+        : people.find((p) => p.id === id);
 
-  const attempt = useCallback(async (job: () => Promise<unknown>, done?: string) => {
-    try { await job(); if (done) say(done); return true; } catch (e) { say(message(e), true); return false; } finally { changed(); }
-  }, [say, changed]);
+  const attempt = useCallback(
+    async (job: () => Promise<unknown>, done?: string) => {
+      try {
+        await job();
+        if (done) say(done);
+        return true;
+      } catch (e) {
+        say(message(e), true);
+        return false;
+      } finally {
+        changed();
+      }
+    },
+    [say, changed],
+  );
 
   const restoreMeetings = (ids: string[]) => {
     setGone((g) => new Set([...g].filter((id) => !ids.includes(id))));
@@ -67,15 +144,43 @@ export function Provider({ session, signOut, refresh, children }: { session: Ses
     setGone((g) => new Set([...g, ...list.map((m) => m.id)]));
     const open = list.find((m) => location.pathname === `/m/${m.id}`);
     if (open) go(open.folderId ? `/folders/${open.folderId}` : "/records/unassigned");
-    const failed = (await Promise.all(list.map((m) => meetingsApi.remove(m.id).then(() => null, (e) => ({ m, e: message(e) }))))).filter((x) => x !== null), moved = list.filter((m) => !failed.some((f) => f.m.id === m.id));
+    const failed = (
+        await Promise.all(
+          list.map((m) =>
+            meetingsApi.remove(m.id).then(
+              () => null,
+              (e) => ({ m, e: message(e) }),
+            ),
+          ),
+        )
+      ).filter((x) => x !== null),
+      moved = list.filter((m) => !failed.some((f) => f.m.id === m.id));
     // The list asks the server again below, so nothing needs to stay hidden here.
-    setGone((g) => new Set([...g].filter((id) => !list.some((m) => m.id === id) || moved.some((m) => m.id === id))));
-    if (failed.length) say(T(`“${failed[0]!.m.name}” was not deleted. ${failed[0]!.e}`, `「${failed[0]!.m.name}」を削除できませんでした。${failed[0]!.e}`), true);
-    else say(list.length === 1 ? T("Moved to trash.", "ゴミ箱に移動しました。") : T(`${list.length} records moved to trash.`, `${list.length}件の記録をゴミ箱に移動しました。`), false, { label: T("Undo", "元に戻す"), run: () => void restoreMeetings(moved.map((m) => m.id)) });
+    setGone(
+      (g) => new Set([...g].filter((id) => !list.some((m) => m.id === id) || moved.some((m) => m.id === id))),
+    );
+    if (failed.length)
+      say(
+        T(
+          `“${failed[0]!.m.name}” was not deleted. ${failed[0]!.e}`,
+          `「${failed[0]!.m.name}」を削除できませんでした。${failed[0]!.e}`,
+        ),
+        true,
+      );
+    else
+      say(
+        list.length === 1
+          ? T("Moved to trash.", "ゴミ箱に移動しました。")
+          : T(`${list.length} records moved to trash.`, `${list.length}件の記録をゴミ箱に移動しました。`),
+        false,
+        { label: T("Undo", "元に戻す"), run: () => void restoreMeetings(moved.map((m) => m.id)) },
+      );
     changed();
   };
 
-  const findRescued = useCallback(() => { unsaved().then(setRescued, () => undefined); }, []);
+  const findRescued = useCallback(() => {
+    unsaved().then(setRescued, () => undefined);
+  }, []);
   useEffect(findRescued, [findRescued]);
   const busy = Boolean(recorder || transfer);
   useEffect(() => {
@@ -89,46 +194,160 @@ export function Provider({ session, signOut, refresh, children }: { session: Ses
     const from = location.pathname;
     setTransfer({ name: file.name, fraction: 0 });
     try {
-      const id = await upload(file, file.name, language, folder, (fraction) => setTransfer({ name: file.name, fraction }), undefined, event);
+      const id = await upload(
+        file,
+        file.name,
+        language,
+        folder,
+        (fraction) => setTransfer({ name: file.name, fraction }),
+        undefined,
+        event,
+      );
       // Opens the new meeting, unless the person has moved on to something else meanwhile.
-      if (location.pathname === from && !from.startsWith("/m/")) go(`/m/${id}`); else say(T(`${file.name} is uploaded and being transcribed.`, `${file.name} をアップロードしました。文字起こし中です。`));
+      if (location.pathname === from && !from.startsWith("/m/")) go(`/m/${id}`);
+      else
+        say(
+          T(
+            `${file.name} is uploaded and being transcribed.`,
+            `${file.name} をアップロードしました。文字起こし中です。`,
+          ),
+        );
       return true;
-    } catch (e) { say(T(`${file.name} was not uploaded. ${message(e)}`, `${file.name} をアップロードできませんでした。${message(e)}`), true); return false; }
-    finally { setTransfer(null); changed(); }
+    } catch (e) {
+      say(
+        T(
+          `${file.name} was not uploaded. ${message(e)}`,
+          `${file.name} をアップロードできませんでした。${message(e)}`,
+        ),
+        true,
+      );
+      return false;
+    } finally {
+      setTransfer(null);
+      changed();
+    }
   };
   const sendSaved = async (saved: Saved) => {
-    await handOver(saved, (file) => send(file, { language: saved.language ?? "ja+en", folder: saved.folder ?? null, event: saved.event })).catch((e) => say(message(e), true));
+    await handOver(saved, (file) =>
+      send(file, { language: saved.language ?? "ja+en", folder: saved.folder ?? null, event: saved.event }),
+    ).catch((e) => say(message(e), true));
     findRescued();
   };
   const start = async (source: Source) => {
     if (opening.current || recorder) return null;
-    opening.current = true; setWarnings([]);
-    try { setRecorder(await record(source, (text) => setWarnings((w) => [...w, text]), () => ended.current())); go("/recording"); return null; } catch (e) { return message(e); } finally { opening.current = false; }
+    opening.current = true;
+    setWarnings([]);
+    try {
+      setRecorder(
+        await record(
+          source,
+          (text) => setWarnings((w) => [...w, text]),
+          () => ended.current(),
+        ),
+      );
+      go("/recording");
+      return null;
+    } catch (e) {
+      return message(e);
+    } finally {
+      opening.current = false;
+    }
   };
   const finish = async (keep: boolean) => {
     const r = recorder;
     if (!r) return;
-    await r.stop(); setRecorder(null);
+    await r.stop();
+    setRecorder(null);
     if (location.pathname === "/recording") go("/", true);
-    if (keep) await sendSaved(r.saved); else { await discard(r.saved.id); findRescued(); }
+    if (keep) await sendSaved(r.saved);
+    else {
+      await discard(r.saved.id);
+      findRescued();
+    }
   };
   ended.current = () => void finish(true);
-  return <Context value={{ session, signOut, refresh, people, person, folders, loadFolders, version, gone, changed, removeMeetings, restoreMeetings, attempt, dialog, show, toast, say, hush, busy, recorder, warnings, transfer, rescued, start, finish, send, sendSaved, dropSaved: (s) => void discard(s.id).then(findRescued) }}>{children}</Context>;
+  return (
+    <Context
+      value={{
+        session,
+        signOut,
+        refresh,
+        people,
+        person,
+        folders,
+        loadFolders,
+        version,
+        gone,
+        changed,
+        removeMeetings,
+        restoreMeetings,
+        attempt,
+        dialog,
+        show,
+        toast,
+        say,
+        hush,
+        busy,
+        recorder,
+        warnings,
+        transfer,
+        rescued,
+        start,
+        finish,
+        send,
+        sendSaved,
+        dropSaved: (s) => void discard(s.id).then(findRescued),
+      }}
+    >
+      {children}
+    </Context>
+  );
 }
 
 const seen = new Map<string, MeetingListItem[]>();
-export const seenName = (id: string) => { for (const list of seen.values()) { const m = list.find((x) => x.id === id); if (m) return m.name; } return undefined; };
+export const seenName = (id: string) => {
+  for (const list of seen.values()) {
+    const m = list.find((x) => x.id === id);
+    if (m) return m.name;
+  }
+  return undefined;
+};
 export function useMeetings(where: Where) {
-  const { version, gone, session } = useApp(), key = JSON.stringify(where), trash = "view" in where && where.view === "trash";
-  const [got, setGot] = useState<{ key: string; list: MeetingListItem[] } | null>(null), [problem, setProblem] = useState(""), asked = useRef(0);
+  const { version, gone, session } = useApp(),
+    key = JSON.stringify(where),
+    trash = "view" in where && where.view === "trash";
+  const [got, setGot] = useState<{ key: string; list: MeetingListItem[] } | null>(null),
+    [problem, setProblem] = useState(""),
+    asked = useRef(0);
   const load = useCallback(async () => {
     const mine = ++asked.current;
-    try { const list = await libraryApi.list(JSON.parse(key) as Where); seen.set(key, list); if (mine === asked.current) { setGot({ key, list }); setProblem(""); } }
-    catch (e) { if (mine === asked.current) setProblem(message(e)); }
+    try {
+      const list = await libraryApi.list(JSON.parse(key) as Where);
+      seen.set(key, list);
+      if (mine === asked.current) {
+        setGot({ key, list });
+        setProblem("");
+      }
+    } catch (e) {
+      if (mine === asked.current) setProblem(message(e));
+    }
   }, [key]);
-  useEffect(() => { if (session.signedIn) void load(); }, [load, version, session.signedIn]);
+  useEffect(() => {
+    if (session.signedIn) void load();
+  }, [load, version, session.signedIn]);
   const list = (got?.key === key ? got.list : seen.get(key))?.filter((m) => trash || !gone.has(m.id)) ?? null;
   const working = list?.some((m) => isWorking(m.status)) ?? false;
-  useEffect(() => { if (!working) return; const t = setInterval(() => void load(), 3000); return () => clearInterval(t); }, [working, load]);
-  return { list, problem, retry: () => { setProblem(""); void load(); } };
+  useEffect(() => {
+    if (!working) return;
+    const t = setInterval(() => void load(), 3000);
+    return () => clearInterval(t);
+  }, [working, load]);
+  return {
+    list,
+    problem,
+    retry: () => {
+      setProblem("");
+      void load();
+    },
+  };
 }

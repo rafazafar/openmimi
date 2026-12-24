@@ -15,5 +15,11 @@ export function Device({ provider }: { provider: Provider }) {
   return <img className="recorder-device" src={devices[provider]} alt="" />;
 }
 export function Devices() {
-  return <span className="recorder-devices" aria-hidden="true">{(["storage", "plaud", "comu"] as const).map((p) => <Device key={p} provider={p} />)}</span>;
+  return (
+    <span className="recorder-devices" aria-hidden="true">
+      {(["storage", "plaud", "comu"] as const).map((p) => (
+        <Device key={p} provider={p} />
+      ))}
+    </span>
+  );
 }

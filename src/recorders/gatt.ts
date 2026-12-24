@@ -5,7 +5,10 @@ import type { GattTransport } from "../../shared/recorders/ports";
 const copy = (v: DataView) => new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice();
 
 /** Only called from an explicit picker action. Each notification stays a separate packet. */
-export async function bluetooth(service: string, signal: AbortSignal): Promise<GattTransport & { close(): void }> {
+export async function bluetooth(
+  service: string,
+  signal: AbortSignal,
+): Promise<GattTransport & { close(): void }> {
   signal.throwIfAborted();
   const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [service] }] });
   signal.throwIfAborted();
@@ -18,7 +21,10 @@ export async function bluetooth(service: string, signal: AbortSignal): Promise<G
     server.disconnect();
   };
   signal.addEventListener("abort", close, { once: true });
-  if (signal.aborted) { close(); signal.throwIfAborted(); }
+  if (signal.aborted) {
+    close();
+    signal.throwIfAborted();
+  }
   async function characteristic(id: string, name: string) {
     signal.throwIfAborted();
     check(id === service);
@@ -26,7 +32,9 @@ export async function bluetooth(service: string, signal: AbortSignal): Promise<G
   }
   return {
     close,
-    async read(id, name) { return copy(await (await characteristic(id, name)).readValue()); },
+    async read(id, name) {
+      return copy(await (await characteristic(id, name)).readValue());
+    },
     async write(id, name, bytes) {
       const c = await characteristic(id, name);
       if (c.properties.write) await c.writeValueWithResponse(bytes.slice());
@@ -36,10 +44,20 @@ export async function bluetooth(service: string, signal: AbortSignal): Promise<G
       check(!stops.has(name));
       const c = await characteristic(id, name);
       let sink: ReadableStreamDefaultController<Uint8Array>;
-      const reader = new ReadableStream<Uint8Array>({ start(c) { sink = c; } }, { highWaterMark: 512 }).getReader();
+      const reader = new ReadableStream<Uint8Array>(
+        {
+          start(c) {
+            sink = c;
+          },
+        },
+        { highWaterMark: 512 },
+      ).getReader();
       const fail = () => sink.error(new Error("Bluetooth stream interrupted."));
       const notify = () => {
-        if (!c.value || !sink.desiredSize) { fail(); return; }
+        if (!c.value || !sink.desiredSize) {
+          fail();
+          return;
+        }
         sink.enqueue(copy(c.value));
       };
       const stop = async () => {
@@ -58,7 +76,10 @@ export async function bluetooth(service: string, signal: AbortSignal): Promise<G
         await c.startNotifications();
         cancel?.throwIfAborted();
         signal.throwIfAborted();
-      } catch (e) { await stop(); throw e; }
+      } catch (e) {
+        await stop();
+        throw e;
+      }
       return (async function* () {
         for (;;) {
           const chunk = await reader.read();
@@ -67,6 +88,8 @@ export async function bluetooth(service: string, signal: AbortSignal): Promise<G
         }
       })();
     },
-    async unsubscribe(_, name) { await stops.get(name)?.(); },
+    async unsubscribe(_, name) {
+      await stops.get(name)?.();
+    },
   };
 }

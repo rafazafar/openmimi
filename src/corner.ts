@@ -2,9 +2,16 @@
 // because a page in the background, which is where this one is during a recording, may hardly draw at all.
 type Processor = new (o: { track: MediaStreamTrack }) => { readable: ReadableStream<VideoFrame> };
 type Generator = new (o: { kind: "video" }) => MediaStreamTrack & { writable: WritableStream<VideoFrame> };
-const tools = globalThis as unknown as { MediaStreamTrackProcessor?: Processor; MediaStreamTrackGenerator?: Generator };
+const tools = globalThis as unknown as {
+  MediaStreamTrackProcessor?: Processor;
+  MediaStreamTrackGenerator?: Generator;
+};
 /** Chrome and Edge can. */
-export const canCombine = Boolean(tools.MediaStreamTrackProcessor && tools.MediaStreamTrackGenerator && typeof OffscreenCanvas !== "undefined");
+export const canCombine = Boolean(
+  tools.MediaStreamTrackProcessor &&
+  tools.MediaStreamTrackGenerator &&
+  typeof OffscreenCanvas !== "undefined",
+);
 
 const WORKER = `onmessage = ({ data: { screen, camera, out } }) => {
   const writer = out.getWriter(), now = {}; let canvas, g, last = 0, busy = false, over = false;
@@ -31,11 +38,22 @@ const WORKER = `onmessage = ({ data: { screen, camera, out } }) => {
   read("screen", screen); read("camera", camera);
 };`;
 export function corner(screen: MediaStreamTrack, camera: MediaStreamTrack): MediaStreamTrack {
-  const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), worker = new Worker(url), P = tools.MediaStreamTrackProcessor!, out = new tools.MediaStreamTrackGenerator!({ kind: "video" });
+  const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })),
+    worker = new Worker(url),
+    P = tools.MediaStreamTrackProcessor!,
+    out = new tools.MediaStreamTrackGenerator!({ kind: "video" });
   const from = [new P({ track: screen }).readable, new P({ track: camera }).readable] as const;
-  worker.postMessage({ screen: from[0], camera: from[1], out: out.writable }, [from[0], from[1], out.writable] as unknown as Transferable[]);
+  worker.postMessage({ screen: from[0], camera: from[1], out: out.writable }, [
+    from[0],
+    from[1],
+    out.writable,
+  ] as unknown as Transferable[]);
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   // Stopping the finished picture stops the work behind it.
-  const stop = out.stop.bind(out); out.stop = () => { stop(); worker.terminate(); };
+  const stop = out.stop.bind(out);
+  out.stop = () => {
+    stop();
+    worker.terminate();
+  };
   return out;
 }

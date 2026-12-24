@@ -6,12 +6,17 @@ import { access, idOf, person, serveKeys, type Someone } from "./people";
 beforeAll(serveKeys);
 afterAll(() => vi.unstubAllGlobals());
 
-const server = { ...access, ADMIN_EMAIL: "Boss@example.com" }, boss = person("boss@example.com", server), ann = person("ann@example.com", server), bob = person("bob@example.com", server);
-const status = async (who: Someone, path: string, method = "GET", body?: unknown) => (await who(path, method, body)).status;
+const server = { ...access, ADMIN_EMAIL: "Boss@example.com" },
+  boss = person("boss@example.com", server),
+  ann = person("ann@example.com", server),
+  bob = person("bob@example.com", server);
+const status = async (who: Someone, path: string, method = "GET", body?: unknown) =>
+  (await who(path, method, body)).status;
 const admin = async (who: Someone) => ((await (await who("/session")).json()) as Session).admin;
 
 test("the first admin comes from the server and hands out roles", async () => {
-  const a = await idOf(ann), me = await idOf(boss);
+  const a = await idOf(ann),
+    me = await idOf(boss);
   expect([await admin(boss), await admin(ann)]).toEqual([true, false]);
   expect(await status(boss, `/members/${a}/role`, "PUT", { role: "admin" })).toBe(204);
   expect(await admin(ann)).toBe(true);
@@ -26,7 +31,13 @@ test("the first admin comes from the server and hands out roles", async () => {
 });
 test("members cannot change the workspace or anybody's role", async () => {
   const b = await idOf(bob);
-  for (const [path, method, body] of [["/workspace", "PATCH", { name: "Mine" }], ["/workspace/logo", "PUT", new Uint8Array(3)], ["/workspace/logo", "DELETE"], ["/members", "GET"], [`/members/${b}/role`, "PUT", { role: "admin" }]] as const)
+  for (const [path, method, body] of [
+    ["/workspace", "PATCH", { name: "Mine" }],
+    ["/workspace/logo", "PUT", new Uint8Array(3)],
+    ["/workspace/logo", "DELETE"],
+    ["/members", "GET"],
+    [`/members/${b}/role`, "PUT", { role: "admin" }],
+  ] as const)
     expect([path, method, await status(bob, path, method, body)]).toEqual([path, method, 403]);
   expect(await status(boss, "/workspace", "PATCH", { name: "Ours" })).toBe(204);
 });
@@ -36,7 +47,10 @@ test("without a first admin everyone may change the workspace, as before", async
   expect(await status(cat, "/workspace", "PATCH", { name: "Open" })).toBe(204);
 });
 test("only admins see how much each member uses", async () => {
-  const seen = async (who: Someone, more = "") => ((await (await who(`/analytics?days=7${more}`)).json()) as Analytics).members.map((m) => m.id), a = await idOf(ann), b = await idOf(bob);
+  const seen = async (who: Someone, more = "") =>
+      ((await (await who(`/analytics?days=7${more}`)).json()) as Analytics).members.map((m) => m.id),
+    a = await idOf(ann),
+    b = await idOf(bob);
   expect(await seen(bob)).toEqual([b]);
   expect(await seen(boss)).toEqual(expect.arrayContaining([a, b]));
   expect(await seen(boss, "&mine=1")).toEqual([await idOf(boss)]);

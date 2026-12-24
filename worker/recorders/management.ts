@@ -4,15 +4,27 @@ import type { Failure } from "../../shared/recorders/connections";
 import { bounded } from "../../shared/recorders/http";
 import { type App, bad } from "../http";
 import { classify, limited, RecorderError, recorderError, stale } from "./body";
-import {probe} from "./providers";
-import { disconnect, listConnections, owned, readSecret, resolveSource, rotate, save, summary, update } from "./connections";
+import { probe } from "./providers";
+import {
+  disconnect,
+  listConnections,
+  owned,
+  readSecret,
+  resolveSource,
+  rotate,
+  save,
+  summary,
+  update,
+} from "./connections";
 import { proof, tokenHash } from "./crypto";
 import { destination, managementBody, validate } from "./validation";
 
 export const management = new Hono<App>();
 management.onError(recorderError);
 management.get("/", async (c) => c.json(await listConnections(c.env, c.var.user)));
-management.post("/connections", async (c) => c.json(await save(c.env, c.var.user, new URL(c.req.url).origin, await managementBody(c.req.raw)), 201));
+management.post("/connections", async (c) =>
+  c.json(await save(c.env, c.var.user, new URL(c.req.url).origin, await managementBody(c.req.raw)), 201),
+);
 const path = "/connections/:id";
 async function empty(req: Request) {
   // A browser DELETE with Content-Length: 0 can still have a body stream.
@@ -20,34 +32,57 @@ async function empty(req: Request) {
 }
 management.patch(path, async (c) => {
   const row = await owned(c.env, c.req.param("id"), c.var.user.id);
-  return c.json(await save(c.env, c.var.user, new URL(c.req.url).origin, await managementBody(c.req.raw), row));
+  return c.json(
+    await save(c.env, c.var.user, new URL(c.req.url).origin, await managementBody(c.req.raw), row),
+  );
 });
 management.post(`${path}/test`, async (c) => {
-  const { env } = c, user = c.var.user, origin = new URL(c.req.url).origin;
+  const { env } = c,
+    user = c.var.user,
+    origin = new URL(c.req.url).origin;
   const row = await owned(env, c.req.param("id"), user.id);
   await managementBody(c.req.raw, true);
   if (!(await env.RECORDER_LIMIT.limit({ key: "test/" + user.id })).success) throw limited();
   const connection = summary(env, row);
   async function status(error: Failure | null) {
-    const result = await queries.testResult(env.DB,error ? "error" : "ready",error,row.id,row.user_id,row.revision).run();
+    const result = await queries
+      .testResult(env.DB, error ? "error" : "ready", error, row.id, row.user_id, row.revision)
+      .run();
     if (!result.meta.changes) throw stale();
   }
   try {
     validate({ label: row.label, options: connection.options }, [env.APP_URL, origin], connection);
     await destination(env.DB, user, row.folder_id);
     if (row.webhook_id) await readSecret(env, row, "webhook_secret");
-    if (connection.cloud) await probe(await resolveSource(env, row.id, user.id, "cloud", origin,
-      { provider: row.provider, ingestRevision: row.ingest_revision }), c.req.raw.signal);
+    if (connection.cloud)
+      await probe(
+        await resolveSource(env, row.id, user.id, "cloud", origin, {
+          provider: row.provider,
+          ingestRevision: row.ingest_revision,
+        }),
+        c.req.raw.signal,
+      );
   } catch (e) {
     const failure = classify(e);
     if (failure === "configuration_changed") throw stale();
     await status(failure);
     if (e instanceof RecorderError) throw e;
-    throw new RecorderError(502, failure, failure === "reconnect" ? "Reconnect the recorder." :
-      failure === "unsupported" ? "Incompatible recorder response." : "Recorder temporarily unavailable.");
+    throw new RecorderError(
+      502,
+      failure,
+      failure === "reconnect"
+        ? "Reconnect the recorder."
+        : failure === "unsupported"
+          ? "Incompatible recorder response."
+          : "Recorder temporarily unavailable.",
+    );
   }
   await status(null);
-  return c.json({ ok: true, checked: connection.cloud ? "vendor" : "configuration", connection: { ...connection, status: "ready", lastError: null } });
+  return c.json({
+    ok: true,
+    checked: connection.cloud ? "vendor" : "configuration",
+    connection: { ...connection, status: "ready", lastError: null },
+  });
 });
 async function confirmed(c: Context<App>) {
   const row = await owned(c.env, c.req.param("id")!, c.var.user.id);
@@ -62,11 +97,17 @@ management.post(`${path}/rotate-webhook`, async (c) => {
 management.post(`${path}/bridge-token`, async (c) => {
   const row = await confirmed(c);
   const body = await managementBody(c.req.raw);
-  if (Object.keys(body).length !== 1 || typeof body.replace !== "boolean") throw bad("Specify whether to replace a bridge token.");
+  if (Object.keys(body).length !== 1 || typeof body.replace !== "boolean")
+    throw bad("Specify whether to replace a bridge token.");
   if (body.replace !== !!row.has_token) throw stale();
-  if (!summary(c.env, row).bridgeEligible) throw new RecorderError(409, "bridge_disabled", "Enable a local bridge path first.");
-  const bridgeToken = "omb_" + proof(), bridgeTokenCreatedAt = Date.now();
-  await update(c.env, row, { bridge_token_hash: await tokenHash(bridgeToken), bridge_token_created_at: bridgeTokenCreatedAt });
+  if (!summary(c.env, row).bridgeEligible)
+    throw new RecorderError(409, "bridge_disabled", "Enable a local bridge path first.");
+  const bridgeToken = "omb_" + proof(),
+    bridgeTokenCreatedAt = Date.now();
+  await update(c.env, row, {
+    bridge_token_hash: await tokenHash(bridgeToken),
+    bridge_token_created_at: bridgeTokenCreatedAt,
+  });
   return c.json({ bridgeToken, bridgeTokenCreatedAt });
 });
 management.delete(`${path}/bridge-token`, async (c) => {

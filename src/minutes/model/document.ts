@@ -23,14 +23,12 @@ export function toSummary(title: string, rows: Row[]): Summary {
     }
     if (!r.text.trim()) continue;
     if (!sections.length) sections.push({ heading: "", blocks: [] });
-    sections
-      .at(-1)!
-      .blocks.push({
-        kind: r.kind,
-        text: r.text.trim(),
-        segment: r.segment,
-        ...(r.done && r.kind === "todo" ? { done: true } : {}),
-      });
+    sections.at(-1)!.blocks.push({
+      kind: r.kind,
+      text: r.text.trim(),
+      segment: r.segment,
+      ...(r.done && r.kind === "todo" ? { done: true } : {}),
+    });
   }
   return { title: title.trim(), sections };
 }
