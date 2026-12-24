@@ -11,7 +11,8 @@ import { type App, bad, changedOne, json, text } from "./http";
 import { claim, deleteForever, needFolder } from "./library";
 import { pickTemplate } from "./minutes";
 import { startRun } from "./steps";
-import { getTranslations, startTranslation } from "./words";
+import { getTranslations } from "./meetings/translations";
+import { startTranslation } from "./words";
 
 type Row = { id: string; name: string; enabled: number; body: string; createdAt: number };
 const COLS = "id, name, enabled, body, created_at AS createdAt";

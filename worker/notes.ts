@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { type Attachment, type Bookmark, type BookmarkKind, BUILT_IN_KINDS, type Comment, findQuote, type Highlight, isColor, lineAt, lineOf, MAX_ATTACHMENT, MAX_KINDS, MAX_LINE, mergeLines, type Notes } from "../shared/notes";
+import { type BookmarkKind, BUILT_IN_KINDS, findQuote, type Highlight, isColor, lineAt, lineOf, MAX_ATTACHMENT, MAX_KINDS, MAX_LINE, mergeLines } from "../shared/notes";
 import type { Segment } from "../shared/types";
 import { ownerOf } from "./auth";
 import { getSegments } from "./db";
@@ -10,15 +10,6 @@ import type { Record1 } from "./meetings";
 import { dropTranslated } from "./words";
 
 export const fileKey = (meeting: string, id: string) => `${meeting}/files/${id}`;
-
-export async function getNotes(db: D1Database, id: string): Promise<Notes> {
-  const all = async <T>(cols: string, table: string, order: string) => (await db.prepare(`SELECT id, user_id AS userId, created_at AS createdAt, ${cols} FROM ${table} WHERE meeting_id = ? ORDER BY ${order}`).bind(id).all<T>()).results;
-  const [bookmarks, highlights, comments, attachments] = await Promise.all([
-    all<Bookmark>("kind, at, note", "bookmarks", "at"), all<Highlight>("idx, at, start, quote, color", "highlights", "idx, start"),
-    all<Omit<Comment, "edited"> & { edited: number }>("parent_id AS parentId, at, quote, text, edited", "comments", "created_at"), all<Attachment>("name, type, size", "attachments", "created_at"),
-  ]);
-  return { bookmarks, highlights, comments: comments.map((c) => ({ ...c, edited: Boolean(c.edited) })), attachments };
-}
 
 /** Puts highlights back on their words after the text changed. Those whose words are gone go too. `anew`: the lines themselves are new, so only the time still counts. */
 export async function settleHighlights(db: D1Database, id: string, anew = false) {

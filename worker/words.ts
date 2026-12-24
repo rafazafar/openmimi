@@ -1,7 +1,8 @@
+import { getTranslation } from "./meetings/translations";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { Hono } from "hono";
 import { isWritten, WRITTEN } from "../shared/languages";
-import { isWord, MAX_WORDS, type Translation, type TranslationState, type VocabularyWord } from "../shared/words";
+import { isWord, MAX_WORDS, type Translation, type VocabularyWord } from "../shared/words";
 import { hasAi, object, structured } from "./ai";
 import { ownerOf } from "./auth";
 import { type App, bad, changedOne, json, text } from "./http";
@@ -32,8 +33,7 @@ vocabulary.put("/vocabulary/:id", async (c) => {
 vocabulary.delete("/vocabulary/:id", async (c) => { changedOne(await c.env.DB.prepare("DELETE FROM vocabulary WHERE id = ?").bind(c.req.param("id")).run()); return c.body(null, 204); });
 
 /* ---------- translation ---------- */
-const STATE = "SELECT t.language, t.status, t.error, t.created_at AS at, (SELECT count(*) FROM segments s WHERE s.meeting_id = t.meeting_id AND NOT EXISTS (SELECT 1 FROM translated d WHERE d.meeting_id = s.meeting_id AND d.language = t.language AND d.idx = s.idx)) AS missing FROM translations t WHERE t.meeting_id = ?";
-export const getTranslations = async (db: D1Database, id: string) => (await db.prepare(`${STATE} ORDER BY t.language`).bind(id).all<TranslationState>()).results;
+
 /** Forgets the translation of lines that changed. null: of all lines, for good. */
 export const dropTranslated = (db: D1Database, id: string, idx: number[] | null) =>
   idx ? db.prepare("DELETE FROM translated WHERE meeting_id = ? AND idx IN (SELECT value FROM json_each(?))").bind(id, JSON.stringify(idx)) : db.prepare("DELETE FROM translations WHERE meeting_id = ?").bind(id);
@@ -43,7 +43,7 @@ export const translate = new Hono<Record1>();
 const asked = (v: string) => { if (!isWritten(v)) throw bad("Unknown language."); return v; };
 translate.get("/meetings/:id/translations/:language", async (c) => {
   const { id } = c.req.param(), language = asked(c.req.param("language")), { DB, TRANSLATE } = c.env;
-  const find = () => DB.prepare(`${STATE} AND t.language = ?`).bind(id, language).first<TranslationState>();
+  const find = () => getTranslation(DB, id, language);
   let state = await find();
   if (!state) throw bad("Not found.", 404);
   if (state.status === "working") {
