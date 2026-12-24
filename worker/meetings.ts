@@ -4,7 +4,7 @@ import { isWritten } from "../shared/languages";
 import { linkName, readLink } from "../shared/links";
 import { parseSummary } from "../shared/minutes";
 import { MAX_LINE } from "../shared/notes";
-import { isLanguage, isWorking, type Level, MAX_SIZE, PART_SIZE, type UploadedPart } from "../shared/types";
+import { isLanguage, type Level, MAX_SIZE, PART_SIZE, type UploadedPart } from "../shared/types";
 import { oneMeeting, reach, type Reach } from "./access";
 import { ownerOf } from "./auth";
 import type { Copied } from "../shared/events";
@@ -21,9 +21,9 @@ import { backgroundFor } from "./projects";
 import { notes, settleHighlights } from "./notes";
 import { liveAddress, speechEngine } from "./providers";
 import { applyFolderRules } from "./rules";
-import { startRun } from "./steps";
+import { importStatements, recoverStoppedRun, startRun } from "./meetings/lifecycle";
 import { dropTranslated, translate } from "./words";
-import { importStatements, insertMeeting, joinParts, mediaType, openUpload, readTranscript } from "./ingest";
+import { insertMeeting, joinParts, mediaType, openUpload, readTranscript } from "./ingest";
 
 export type Record1 = { Bindings: Env; Variables: App["Variables"] & { reach: Reach; level: Level } };
 export const meetings = new Hono<Record1>();
@@ -67,7 +67,7 @@ meetings.post("/links", async (c) => {
   if (!link) throw bad("This is not a link that can be opened. Paste the full address, starting with https://.");
   if (link.kind !== "file" && speechEngine(c.env) !== "elevenlabs") throw bad("YouTube and TikTok links need an ElevenLabs API key on the server. Download the video and upload the file instead.", 503);
   await (await insertMeeting(c.env, c.var.user, { id, filename: (await linkTitle(link)) ?? linkName(link), language: b.language, contentType: link.kind === "file" ? typeByName(new URL(link.url).pathname) ?? "video/link" : "video/link", size: 0, folderId: b.folderId, uploadId: "", url: link.url })).run();
-  await startRun(c.env, c.var.user.id, id, "audio", "'uploading'", { origin: new URL(c.req.url).origin });
+  await startRun(c.env, c.var.user.id, id, "upload", { origin: new URL(c.req.url).origin });
   return c.json({ id }, 201);
 });
 meetings.put("/meetings/:id/parts/:n", async (c) => {
@@ -81,7 +81,7 @@ meetings.post("/meetings/:id/complete", async (c) => {
   // The browser repeats this call when a reply gets lost, and by then the work may have started.
   if (await c.env.DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND status <> 'uploading'").bind(id).first()) return c.body(null, 202);
   await joinParts(c.env, id, parts);
-  await startRun(c.env, c.var.user.id, id, "audio", "'uploading'", { origin: new URL(c.req.url).origin });
+  await startRun(c.env, c.var.user.id, id, "upload", { origin: new URL(c.req.url).origin });
   return c.body(null, 202);
 });
 
@@ -102,7 +102,7 @@ meetings.post("/meetings/:id/transcribe", async (c) => {
   const { language } = await json(c), id = c.req.param("id");
   if (!isLanguage(language)) throw bad("Unknown language.");
   if (!await c.env.DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND (size > 0 OR source_url IS NOT NULL)").bind(id).first()) throw bad("There is no recording.", 409);
-  await startRun(c.env, c.var.user.id, id, "audio", "'ready','failed'", { language, origin: new URL(c.req.url).origin });
+  await startRun(c.env, c.var.user.id, id, "retry", { language, origin: new URL(c.req.url).origin });
   return c.body(null, 202);
 });
 meetings.post("/meetings/:id/summarize", async (c) => {
@@ -111,7 +111,7 @@ meetings.post("/meetings/:id/summarize", async (c) => {
   const b = await json(c), id = c.req.param("id"), { DB } = c.env;
   if (b.language !== undefined && b.language !== null && !isWritten(b.language)) throw bad("Unknown language.");
   const template = b.template === undefined ? undefined : await pickTemplate(DB, c.var.user, b.template);
-  await startRun(c.env, c.var.user.id, id, "transcript", "'ready'", { minutes: { template, language: b.language as string | null | undefined } });
+  await startRun(c.env, c.var.user.id, id, "summarize", { minutes: { template, language: b.language as string | null | undefined } });
   return c.body(null, 202);
 });
 
@@ -120,17 +120,7 @@ meetings.get("/meetings/:id", async (c) => {
   if (!m) throw bad("This meeting does not exist.", 404);
   // Reading your own records is nobody else's business.
   if (c.var.user.personal && m.ownerId !== c.var.user.id) await log(c.env.DB, c.var.user, { action: "view" }, { kind: "meeting", id });
-  if (isWorking(m.status)) {
-    // A run that died without reporting back would otherwise look busy forever.
-    const row = await c.env.DB.prepare("SELECT run_id FROM meetings WHERE id = ?").bind(id).first<{ run_id: string }>();
-    const state = row && (await c.env.PROCESS.get(row.run_id).then((i) => i.status()).catch(() => null));
-    if (row && (state?.status === "errored" || state?.status === "terminated")) {
-      const error = "Processing stopped unexpectedly. Try again.", status = m.segments.length || m.summary ? "ready" : "failed";
-      await c.env.DB.prepare("UPDATE meetings SET status = ?, error = ? WHERE id = ? AND run_id = ?").bind(status, error, id, row.run_id).run();
-      return c.json({ ...m, status, error });
-    }
-  }
-  return c.json(m);
+  return c.json(await recoverStoppedRun(c.env, m));
 });
 meetings.patch("/meetings/:id", async (c) => {
   const b = await json(c), title = b.title === undefined ? null : text(b.title, "Title", 200), to = parent(b.folderId);

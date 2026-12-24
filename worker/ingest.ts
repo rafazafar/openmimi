@@ -1,5 +1,4 @@
 import { isWritten, type Written } from "../shared/languages";
-import type { Summary } from "../shared/minutes";
 import { MAX_LINE } from "../shared/notes";
 import { bytes, VALUE_LIMIT } from "../shared/recorders/normalize";
 import type { Language, Segment, UploadedPart } from "../shared/types";
@@ -80,25 +79,4 @@ export function batches<T>(values: T[]) {
   }
   if (offset < values.length) out.push({ offset, json: JSON.stringify(values.slice(offset)) });
   return out;
-}
-
-type Imported = { title: string; duration: number | null; createdAt: number; segments: Segment[]; speakers: Record<string, string>;
-  translation?: { language: Written; lines: string[] } | null; summary: Summary | null; summaryLanguage?: Written };
-export function importStatements(db: D1Database, id: string, m: Imported, claim?: string) {
-  const guard = claim ? " AND EXISTS (SELECT 1 FROM recorder_items WHERE meeting_id = ?1 AND state = 'reserved' AND claim_id = ?2)" : " AND ?2 IS NULL";
-  const open = `id = ?1 AND status = 'uploading' AND deleted_at IS NULL${guard}`;
-  const when = `EXISTS (SELECT 1 FROM meetings WHERE ${open})`;
-  const stmt = (sql: string, ...args: unknown[]) => db.prepare(sql).bind(id, claim ?? null, ...args);
-  const t = m.translation;
-  return [
-    ...batches(m.segments).map(({ json }) => stmt(`INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?3) WHERE ${when}`, json)),
-    stmt(`INSERT INTO speakers SELECT ?1, key, value FROM json_each(?3) WHERE ${when}`, JSON.stringify(m.speakers)),
-    ...(t ? [
-      stmt(`INSERT INTO translations SELECT ?1, ?3, 'ready', NULL, 'import', ?4 WHERE ${when}`, t.language, Date.now()),
-      ...batches(t.lines).map(({ offset, json }) => stmt(`INSERT INTO translated SELECT ?1, ?3, key + ?4, value FROM json_each(?5) WHERE value <> '' AND ${when}`, t.language, offset, json)),
-    ] : []),
-    stmt(`UPDATE meetings SET status = 'ready', upload_id = NULL, run_id = NULL, automated = 1, title = ?3, duration = ?4, created_at = ?5,
-      summary = ?6, summary_rev = summary_rev + 1, minutes_language = iif(?2 IS NOT NULL AND ?6 IS NOT NULL, ?7, minutes_language) WHERE ${open}`,
-      m.title, m.duration, m.createdAt, m.summary && JSON.stringify(m.summary), m.summaryLanguage ?? null),
-  ];
 }
