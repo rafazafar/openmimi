@@ -2,7 +2,7 @@ import { isWritten, type Written } from "../shared/languages";
 import { MAX_LINE } from "../shared/notes";
 import { bytes, VALUE_LIMIT } from "../shared/recorders/normalize";
 import type { Language, Segment } from "../shared/meetings";
-import type { UploadedPart } from "../shared/uploads";
+import { isPart } from "../shared/uploads";
 import { folderLevel, reach } from "./access";
 import { ownerOf, type User } from "./auth";
 import { eventOf } from "./calendar";
@@ -43,7 +43,7 @@ export async function joinParts(env: Env, id: string, parts: unknown) {
   return completeUpload(env, id, upload, size, parts);
 }
 export async function completeUpload(env: Env, id: string, upload: R2MultipartUpload, size: number, parts: unknown, claim?: string) {
-  const valid = Array.isArray(parts) && parts.every((p): p is UploadedPart => Number.isInteger(p?.partNumber) && typeof p?.etag === "string");
+  const valid = Array.isArray(parts) && parts.every((p,i)=>isPart(p,i+1));
   if (!valid) throw bad("Bad list of parts.");
   // If an earlier attempt joined the parts and then lost its reply, the object is already there.
   const object = (await env.FILES.head(audioKey(id))) ?? (await upload.complete(parts));

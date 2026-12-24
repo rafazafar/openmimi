@@ -21,9 +21,9 @@ test("authentication is scoped to one principal and uploader sends claims only f
     if (path === "/api/recorders") return Response.json({ sources: [{ id: "local", folderId: "private" }] });
     if (path.endsWith("import")) {
       expect(JSON.parse(String(init.body)).expectedFolderId).toBe("private");
-      return Response.json({ id: "m", claim: "abc", partSize: 2 });
+      return Response.json({ id: "m", status: "pending", claim: "abc", partSize: 2 });
     }
-    if (path.includes("parts")) return Response.json({ partNumber: 1, etag: "test" });
+    if (path.includes("parts")) return Response.json({ partNumber: Number(path.split("/").at(-1)), etag: "test" });
     return Response.json({ id: "m", status: "created" });
   });
   const blob = new Blob(["abc"]);
@@ -45,11 +45,11 @@ test("reopenable streams split at part boundaries and reject short reads before 
     if (url.endsWith("recorders")) return Response.json({ sources: [{ id: "local" }] });
     if (url.endsWith("import")) {
       expect(JSON.parse(String(init.body)).expectedFolderId).toBeNull();
-      return Response.json({ id: "m", claim: "abc", partSize: 3 });
+      return Response.json({ id: "m", status: "pending", claim: "abc", partSize: 3 });
     }
     if (init.body instanceof Blob) {
       sent.push(await init.body.text());
-      return Response.json({ partNumber: sent.length, etag: "part" });
+      return Response.json({ partNumber: Number(url.split("/").at(-1)), etag: "part" });
     }
     sent.push("finished");
     return Response.json({ id: "m", status: "created" });
@@ -86,7 +86,7 @@ test("token mode pins source and origin, skips session and scopes service creden
     expect(headers.get("CF-Access-Client-Secret")).toBe("private");
     expect(init.redirect).toBe("error");
     attempts.push(JSON.parse(String(init.body)).attempt);
-    return attempts.length === 1 ? new Response(null, { status: 503 }) : Response.json({ status: "created" });
+    return attempts.length === 1 ? new Response(null, { status: 503 }) : Response.json({ status: "created", id: "meeting" });
   });
   const item = recording("plaud", "files", "id", "Title", 1, { segments: [{ text: "Text" }] });
   await expect(send("rc_" + "c".repeat(64), item)).rejects.toThrow();

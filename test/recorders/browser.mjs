@@ -48,7 +48,7 @@ await withBrowser(async (browser) => {
       const body = route.request().postDataJSON();
       reservations.push(body);
       if (body.expectedFolderId !== device.folderId) return route.fulfill({ status: 409, json: { code: "configuration_changed" } });
-      return route.fulfill({ status: 201, json: { id: "meeting", claim: "claim", partSize: 1024 } });
+      return route.fulfill({ status: 201, json: { id: "meeting", status: "pending", claim: "claim", partSize: 1024 } });
     }
     if (path === "/api/recorders/device/uploads/meeting/parts/1") {
       assert.equal(route.request().postDataBuffer().toString("ascii", 0, 4), "RIFF");
