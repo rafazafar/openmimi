@@ -1,4 +1,6 @@
-import { api, setServer, upload } from "../src/api";
+import { meetingsApi } from "../src/api/meetings";
+import { setServer } from "../src/api/transport";
+import { upload } from "../src/api/upload";
 import { setWorklet } from "../src/live";
 import { message, T } from "../src/prefs";
 import { discard, handOver, record, type Recorder, unsaved } from "../src/recorder";
@@ -79,7 +81,7 @@ answer("recorder", async (m) => {
   switch (m.do) {
     case "state": return state();
     // Otherwise it would stay on the server, never complete. A server that hangs must not hold this up.
-    case "giveUp": if (unfinished) await Promise.race([api.remove(unfinished).catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]); return {};
+    case "giveUp": if (unfinished) await Promise.race([meetingsApi.remove(unfinished).catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]); return {};
     case "listen": if (now.at === "recording") { setServer(savedServer()!); await now.recorder.listen(); } return {};
     case "words": return now.at === "recording" ? now.recorder.listener?.read() ?? null : null;
     case "unsent": return (await unsaved()).length;

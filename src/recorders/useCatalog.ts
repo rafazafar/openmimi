@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../store";
-import { recorderRequest } from "../api";
+import { recorderRequest } from "../api/recorders";
 import { catalogResult, loadCatalog, type CatalogState } from "./catalog";
 import type { Catalog } from "./families";
 export function useCatalog(enabled = true, retain = false) {

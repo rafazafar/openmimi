@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { renderSVG } from "uqr";
 import { type LinkChange, LINK_DAYS, type PublicLink } from "../shared/types";
-import { api } from "./api";
+import { sharingApi } from "./api/sharing";
 import { message, T, when } from "./prefs";
 import { Toggle } from "./SettingsControls";
 import { useApp } from "./store";
@@ -19,9 +19,9 @@ const PLACES: { name: string; color: string; to: (url: string) => string; d: str
 /** Shares one record with anyone who has the link. */
 export function PublicShare({ textOnly, id, video, tabs, at }: { textOnly: boolean; id: string; video: boolean; tabs: ReactNode; at?: Element | null }) {
   const { session, say, show, changed } = useApp(), allowed = session.workspace?.publicLinks ?? false, [link, setLink] = useState<PublicLink | null | undefined>(undefined), [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), [secret, setSecret] = useState<string | null>(null), [qr, setQr] = useState(false);
-  useEffect(() => { let stale = false; api.publicLink(id).then((l) => { if (!stale) setLink(l); }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [id]);
+  useEffect(() => { let stale = false; sharingApi.publicLink(id).then((l) => { if (!stale) setLink(l); }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [id]);
   const run = async (job: () => Promise<PublicLink | null>) => { setBusy(true); setProblem(""); try { setLink(await job()); changed(); return true; } catch (e) { setProblem(message(e)); return false; } finally { setBusy(false); } };
-  const set = (change: LinkChange) => run(() => api.setPublicLink(id, change)), on = Boolean(link) && allowed, over = link?.expiresAt != null && link.expiresAt < Date.now(), url = link ? location.origin + link.path : "";
+  const set = (change: LinkChange) => run(() => sharingApi.setPublicLink(id, change)), on = Boolean(link) && allowed, over = link?.expiresAt != null && link.expiresAt < Date.now(), url = link ? location.origin + link.path : "";
   const code = useMemo(() => (qr && url ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderSVG(url, { border: 2 }))}` : ""), [qr, url]);
   const savePassword = async () => { const p = secret?.trim(); if (p && await set({ password: p })) { setSecret(null); say(T("Password saved.", "パスワードを保存しました。")); } };
   const part = (k: "transcript" | "notes", icon: IconName, name: string) => <label className="part-choice"><Icon n={icon} size={18} /><span>{name}</span><Checkbox on={link![k]} label={name} onChange={(v) => { if (!busy) void set({ [k]: v }); }} /></label>;
@@ -29,7 +29,7 @@ export function PublicShare({ textOnly, id, video, tabs, at }: { textOnly: boole
     <Dialog title={T("Share publicly", "公開で共有")} head={tabs} at={at} onClose={() => show(null)} onSubmit={() => void savePassword()}>
       <div className="public-share" aria-busy={link === undefined || busy}>
         <div className="public-head"><Icon n="globe" size={28} /><span><b>{T("Public sharing", "公開共有")}</b><small>{!allowed ? T("Turned off for this workspace.", "このワークスペースでは無効です。") : over ? T("The link has expired. Choose a new expiration below.", "リンクの有効期限が切れています。下で新しい期限を選んでください。") : T("Anyone with the link can view without login.", "リンクを知っている人は、ログインせずに閲覧できます。")}</small></span>
-          <Toggle on={on} label={T("Public sharing", "公開共有")} why={problem || T("An admin can turn on public links in the workspace settings, under Security.", "管理者がワークスペースのセキュリティ設定で公開リンクを有効にできます。")} onChange={allowed && link !== undefined && !busy ? (v) => { setSecret(null); void run(async () => { if (v) return api.setPublicLink(id, {}); await api.removePublicLink(id); return null; }); } : undefined} /></div>
+          <Toggle on={on} label={T("Public sharing", "公開共有")} why={problem || T("An admin can turn on public links in the workspace settings, under Security.", "管理者がワークスペースのセキュリティ設定で公開リンクを有効にできます。")} onChange={allowed && link !== undefined && !busy ? (v) => { setSecret(null); void run(async () => { if (v) return sharingApi.setPublicLink(id, {}); await sharingApi.removePublicLink(id); return null; }); } : undefined} /></div>
         {!allowed && session.admin && <Link className="button" to="/settings/security" onClick={() => show(null)}>{T("Open security settings", "ワークスペースのセキュリティ設定を開く")}</Link>}
         {problem && <p role="alert" className="problem">{problem}</p>}
         {on && link && <>

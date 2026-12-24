@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Level, Person, Sharing } from "../shared/types";
-import { api } from "./api";
+import { sharingApi } from "./api/sharing";
 import { message, T } from "./prefs";
 import { useApp } from "./store";
 import { PublicShare } from "./PublicShare";
@@ -38,10 +38,10 @@ export function ShareDialog(p: Shared) {
 }
 function PeopleShare({ kind, id, name, tabs, at }: Shared & { tabs?: React.ReactNode }) {
   const { show, people, person, session, changed, say, folders } = useApp(), project = kind === "folders" && folders?.some((f) => f.id === id && f.root), [now, setNow] = useState<Sharing | null>(null), [problem, setProblem] = useState(""), [find, setFind] = useState(""), [busy, setBusy] = useState(false);
-  useEffect(() => { let stale = false; api.sharing(kind, id).then((s) => { if (!stale) setNow(s); }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [kind, id]);
+  useEffect(() => { let stale = false; sharingApi.sharing(kind, id).then((s) => { if (!stale) setNow(s); }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [kind, id]);
   const me = session.me!.id, levels = [["2", T("Can edit", "編集可")], ["1", T("Can view", "閲覧可")]] as const;
-  const change = async (job: Promise<unknown>) => { setBusy(true); setProblem(""); try { await job; setNow(await api.sharing(kind, id)); } catch (e) { setProblem(message(e)); } finally { setBusy(false); changed(); } };
-  const give = (who: string, level: Level) => change(api.share(kind, id, who, level));
+  const change = async (job: Promise<unknown>) => { setBusy(true); setProblem(""); try { await job; setNow(await sharingApi.sharing(kind, id)); } catch (e) { setProblem(message(e)); } finally { setBusy(false); changed(); } };
+  const give = (who: string, level: Level) => change(sharingApi.share(kind, id, who, level));
   const words = find.trim().toLowerCase(), inside = new Set([now?.ownerId, ...(now?.people.map((p) => p.id) ?? [])]);
   const others = useMemo(() => people.filter((p) => !inside.has(p.id) && `${p.name} ${p.email}`.toLowerCase().includes(words)), [people, words, now]);
   const mayClose = now !== null && (now.ownerId === null || now.ownerId === me), owner = person(now?.ownerId ?? null), limited = now !== null && now.ceiling < now.everyone;
@@ -64,7 +64,7 @@ function PeopleShare({ kind, id, name, tabs, at }: Shared & { tabs?: React.React
         </ul>
         <h3>{T("General access", "全体のアクセス権")}</h3>
         <ul><li><span className={`general ${now?.everyone ? "" : "closed"}`}><Icon n={now?.everyone ? "globe" : "lock"} /></span><span><b>{T("Everyone in the workspace", "ワークスペースの全員")}</b><small>{limited ? T("The project or a folder above allows less, so that applies.", "プロジェクトまたは上のフォルダの設定が優先されます。") : now?.everyone === 0 ? T("Only people with access can open it.", "アクセスできるユーザーだけが開けます。") : T("Anyone who can sign in can open it.", "サインインできる人は誰でも開けます。")}</small></span>
-          {now && <Select aria-label={T("Everyone in the workspace", "ワークスペースの全員")} value={String(now.everyone) as "0" | "1" | "2"} options={[...levels, ["0", T("No access", "アクセス不可")]]} disabled={!mayClose || busy} onChange={(l) => void change(api.shareAll(kind, id, Number(l) as Level))} />}</li></ul>
+          {now && <Select aria-label={T("Everyone in the workspace", "ワークスペースの全員")} value={String(now.everyone) as "0" | "1" | "2"} options={[...levels, ["0", T("No access", "アクセス不可")]]} disabled={!mayClose || busy} onChange={(l) => void change(sharingApi.shareAll(kind, id, Number(l) as Level))} />}</li></ul>
         {now && !mayClose && <p className="hint">{T("Only the owner can change general access.", "全体のアクセス権を変更できるのはオーナーだけです。")}</p>}
       </div>
     </Dialog>

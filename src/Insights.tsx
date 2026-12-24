@@ -3,7 +3,7 @@ import { INSIGHT_KINDS, talk } from "../shared/insights";
 import { lineOf } from "../shared/notes";
 import { clock, speakerName } from "../shared/transcript";
 import type { Meeting } from "../shared/types";
-import { api } from "./api";
+import { meetingsApi } from "./api/meetings";
 import { T, words } from "./prefs";
 import { useApp } from "./store";
 import { Face, Icon, type IconName } from "./ui";
@@ -16,7 +16,7 @@ export function InsightsPanel({ m, tone, edits, onSeek, run }: { m: Meeting; ton
   const { session } = useApp(), t = useMemo(() => talk(m.segments, m.duration), [m.segments, m.duration]), [open, setOpen] = useState<string | null>(null), [busy, setBusy] = useState(false);
   if (!m.segments.length) return <p className="hint pad">{T("Insights appear here once the transcript is ready.", "文字起こしが完了すると、分析がここに表示されます。")}</p>;
   const bar = (spans: [number, number][], className: string) => <span className={`track ${className}`} aria-hidden="true">{spans.map(([a, b], i) => <i key={i} style={{ left: `${(a / t.total) * 100}%`, width: `max(1.500px, ${((b - a) / t.total) * 100}%)` }} />)}</span>;
-  const generate = async () => { setBusy(true); await run(api.insights(m.id)); setBusy(false); };
+  const generate = async () => { setBusy(true); await run(meetingsApi.insights(m.id)); setBusy(false); };
   return (
     <div className="insights">
       <section>

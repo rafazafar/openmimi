@@ -1,0 +1,25 @@
+import type { Project } from "../../shared/projects";
+import { type Folder, type MeetingListItem, type View } from "../../shared/types";
+import { call, read } from "./transport";
+
+/** A list of records: one of the views, or one folder, where null is outside any project. */
+export type Where = { view: View } | { folder: string | null };
+
+export const libraryApi = {
+  search: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
+  list: (w: Where) =>
+    read<MeetingListItem[]>(
+      "view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`,
+    ),
+  restore: (id: string) => call(`/trash/${id}/restore`, "POST"),
+  removeForever: (id: string) => call(`/trash/${id}`, "DELETE"),
+  folders: () => read<Folder[]>("/folders"),
+  makeFolder: async (name: string, parentId: string | null, hidden: boolean) =>
+    (await (await call("/folders", "POST", { name, parentId, private: hidden })).json()) as { id: string },
+  changeFolder: (id: string, change: { name?: string; parentId?: string | null }) =>
+    call(`/folders/${id}`, "PATCH", change),
+  project: (id: string) => read<Project>(`/projects/${id}`),
+  describe: async (id: string, p: Project) =>
+    ((await (await call(`/projects/${id}`, "PUT", p)).json()) as { rev: number }).rev,
+  removeFolder: (id: string) => call(`/folders/${id}`, "DELETE"),
+};

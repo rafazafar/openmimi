@@ -3,7 +3,9 @@ import { createRoot } from "react-dom/client";
 import { readLink } from "../shared/links";
 import { type Folder, folderPath, type Language, LANGUAGES } from "../shared/types";
 import { clock } from "../shared/transcript";
-import { api, setServer } from "../src/api";
+import { meetingsApi } from "../src/api/meetings";
+import { libraryApi } from "../src/api/library";
+import { setServer } from "../src/api/transport";
 import { message, setPref, spokenName, T, usePrefs, when } from "../src/prefs";
 import { discard, type Saved, unsaved } from "../src/recorder";
 import { Icon, IconButton, Select } from "../src/ui";
@@ -32,7 +34,7 @@ function Start({ tab, folders, elevenlabs, onStart }: { tab: Tab; folders: Folde
   };
   const importVideo = async () => {
     setBusy(true); setProblem(""); setPref({ spoken: language });
-    try { visit(`/m/${await api.fromLink(video!, language, folder || null)}`); } catch (e) { setProblem(message(e)); setBusy(false); }
+    try { visit(`/m/${await meetingsApi.fromLink(video!, language, folder || null)}`); } catch (e) { setProblem(message(e)); setBusy(false); }
   };
   // Only a page that people see may ask for the microphone, and this small window closes as soon as Chrome asks.
   const changeMic = async (on: boolean) => { if (on && !(await microphone())) setUp(); else setMic(on); };
@@ -117,7 +119,7 @@ function Popup() {
     setFound(null);
     if (!(await mayReach(server))) return setFound({ is: "no access" });
     setServer(server);
-    try { const f = await look(server); if (f.is === "ready") setFolders(await api.folders()); setFound(f); } catch (e) { setFound({ is: "unreachable", problem: message(e) }); }
+    try { const f = await look(server); if (f.is === "ready") setFolders(await libraryApi.folders()); setFound(f); } catch (e) { setFound({ is: "unreachable", problem: message(e) }); }
   }, []);
   useEffect(() => { void ask(); void thisTab().then(setTab); void find(); const t = setInterval(() => void ask(), 200); return () => clearInterval(t); }, [ask, find]);
   const elevenlabs = found?.is === "ready" && found.elevenlabs, idle = now?.at === "idle" || now?.at === "failed";

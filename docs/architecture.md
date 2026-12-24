@@ -26,3 +26,7 @@ Use the factories in `test/factories` to create fresh data for each test. Use `m
 3. Register the constructor in `worker/recorders/providers.ts`. REST probes list one item. MCP probes check tool names. Keep webhook verification and hardware transports specific to each protocol.
 4. Add synthetic responses to the recorder tests. Run `npm test -- test/recorders`. The manifest tests check each provider and reject missing credentials.
 5. Run the browser checks. For bridge changes, run `npm ci --prefix bridge`, `npm --prefix bridge run typecheck`, `npm --prefix bridge test` and `npm --prefix bridge run build`.
+
+## API clients
+
+Import the client for the feature from `src/api`. Use `transport.ts` for session headers, error handling, timeouts and retries. The extension sets the server origin before it makes requests. Use `upload.ts` for multipart recording uploads and `recorders.ts` for recorder connections and reservations.

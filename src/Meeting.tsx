@@ -4,7 +4,10 @@ import type { Bookmark } from "../shared/notes";
 import { readLink } from "../shared/links";
 import { clock, exportMeeting } from "../shared/transcript";
 import { ENGINES, folderPath, isWorking, type Language, type Meeting } from "../shared/types";
-import { api } from "./api";
+import { meetingsApi } from "./api/meetings";
+import { reportsApi } from "./api/reports";
+import { notesApi } from "./api/notes";
+import { sharingApi } from "./api/sharing";
 import { AskPanel } from "./Ask";
 import { InsightsPanel } from "./Insights";
 import { Confirm } from "./Confirm";
@@ -43,7 +46,7 @@ export function MeetingPage({ id }: { id: string }) {
   const audio = useRef<Media>(null), start = useRef(Number(/^#t=([\d.]+)$/.exec(location.hash)?.[1] ?? 0)), [time, setTime] = useState(start.current), [jump, setJump] = useState<Jump>({ t: start.current, n: start.current ? 1 : 0 });
 
   const asked = useRef(0);
-  const load = useCallback(() => { const mine = ++asked.current; return api.get(id).then((x) => { if (mine !== asked.current) return; setM(x); if (!x.segments.length && x.summary) setTab("minutes"); setProblem(""); document.title = `${x.name} · OpenMimi`; }, (e) => { if (mine === asked.current) setProblem(message(e)); }); }, [id]);
+  const load = useCallback(() => { const mine = ++asked.current; return meetingsApi.get(id).then((x) => { if (mine !== asked.current) return; setM(x); if (!x.segments.length && x.summary) setTab("minutes"); setProblem(""); document.title = `${x.name} · OpenMimi`; }, (e) => { if (mine === asked.current) setProblem(message(e)); }); }, [id]);
   useEffect(() => { void load(); }, [load, version]);
   const working = m !== null && isWorking(m.status);
   useEffect(() => {
@@ -63,13 +66,13 @@ export function MeetingPage({ id }: { id: string }) {
   /** Plays from a moment and brings its line into view, wherever the transcript is hidden. */
   const visit = useCallback((t: number) => { seek(t); setTime(t); setTab("transcript"); setJump((j) => ({ t, n: j.n + 1 })); if (!matchMedia(WIDE).matches) setSide("minutes"); }, [seek]);
   const speakers = useMemo(() => [...new Set(m?.segments.map((s) => s.speaker))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })), [m?.segments]);
-  const edit = useCallback((idx: number, c: { text: string; speaker: string }) => change(api.editSegment(id, idx, c)), [change, id]);
-  const rename = useCallback((speaker: string, name: string) => change(api.nameSpeaker(id, speaker, name)), [change, id]);
+  const edit = useCallback((idx: number, c: { text: string; speaker: string }) => change(meetingsApi.editSegment(id, idx, c)), [change, id]);
+  const rename = useCallback((speaker: string, name: string) => change(meetingsApi.nameSpeaker(id, speaker, name)), [change, id]);
 
   const name = m?.name ?? seenName(id), path = folders && m ? folderPath(folders, m.folderId) : [], hasText = Boolean(m?.segments.length), kept = m !== null && m.stored && m.status !== "uploading", edits = m?.level === 2, settled = m !== null && edits && !working && m.status !== "uploading";
   const current = m && m.timed !== false && (m.stored || m.link) ? m.segments.findLastIndex((s) => s.start <= time + 0.05) : -1;
-  const again = () => show(<AgainDialog language={m!.language} hasText={hasText || !!m?.summary} onRun={(l) => void change(api.transcribe(id, l))} />);
-  const copy = () => void navigator.clipboard.writeText(exportMeeting(asShown(), "md", words())).then(() => { api.exported(id, "copy"); say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")); }, () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
+  const again = () => show(<AgainDialog language={m!.language} hasText={hasText || !!m?.summary} onRun={(l) => void change(meetingsApi.transcribe(id, l))} />);
+  const copy = () => void navigator.clipboard.writeText(exportMeeting(asShown(), "md", words())).then(() => { reportsApi.exported(id, "copy"); say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")); }, () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
 
   const kinds = useKinds(), kindsRef = useMemo(() => kinds, [JSON.stringify(kinds.all)]), [finding, setFinding] = useState(false), [seeking, setSeeking] = useState<Seeking>(null), [target, setTarget] = useState<Target>(null), [fresh, setFresh] = useState<string | null>(null);
   const look = useCallback((s: Seeking, start: number | null) => { setSeeking(s); if (start !== null) setJump((j) => ({ t: start, idx: s?.now?.idx, n: j.n + 1 })); }, []);
@@ -77,18 +80,18 @@ export function MeetingPage({ id }: { id: string }) {
   const copyText = useCallback((t: string) => void navigator.clipboard.writeText(t).then(() => say(T("Copied.", "コピーしました。")), () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true)), [say]);
   const bookmark = useCallback(async (at: number, kind: string) => {
     let made = "";
-    if (await change(api.bookmark(id, kind, at).then((x) => { made = x; }))) say(T(`Bookmarked at ${clock(at)}.`, `${clock(at)} にブックマークしました。`), false, { label: T("Add a note", "メモを追加"), run: () => { setFresh(made); setSide("marks"); } });
+    if (await change(notesApi.bookmark(id, kind, at).then((x) => { made = x; }))) say(T(`Bookmarked at ${clock(at)}.`, `${clock(at)} にブックマークしました。`), false, { label: T("Add a note", "メモを追加"), run: () => { setFresh(made); setSide("marks"); } });
   }, [change, id, say]);
   const removeBookmark = useCallback(async (b: Bookmark) => {
-    if (await change(api.removeBookmark(id, b.id))) {
+    if (await change(notesApi.removeBookmark(id, b.id))) {
       say(T(`Removed bookmark at ${clock(b.at)}.`, `${clock(b.at)} のブックマークを削除しました。`), false, {
-        label: T("Undo", "元に戻す"), run: () => void change(api.bookmark(id, b.kind, b.at, b.note)),
+        label: T("Undo", "元に戻す"), run: () => void change(notesApi.bookmark(id, b.kind, b.at, b.note)),
       });
     }
   }, [change, id, say]);
   const comment = useCallback((t: Target) => { setTarget(t); setSide("comments"); }, []);
-  const merge = useCallback((idx: number) => void change(api.merge(id, idx)), [change, id]);
-  const mergeAll = () => show(<Confirm title={T("Merge lines by the same speaker?", "同じ話者の行を結合しますか？")} action={T("Merge", "結合")} plain onYes={() => void change(api.merge(id).then((n) => say(n ? T(`Merged ${n} ${n === 1 ? "line" : "lines"}.`, `${n}行を結合しました。`) : T("There was nothing to merge.", "結合できる行はありませんでした。"))))}>{T("Neighboring lines by one speaker become a single line. To split them again you would have to re-transcribe.", "続けて話した同じ話者の行が1行になります。元に戻すには再度文字起こしが必要です。")}</Confirm>);
+  const merge = useCallback((idx: number) => void change(meetingsApi.merge(id, idx)), [change, id]);
+  const mergeAll = () => show(<Confirm title={T("Merge lines by the same speaker?", "同じ話者の行を結合しますか？")} action={T("Merge", "結合")} plain onYes={() => void change(meetingsApi.merge(id).then((n) => say(n ? T(`Merged ${n} ${n === 1 ? "line" : "lines"}.`, `${n}行を結合しました。`) : T("There was nothing to merge.", "結合できる行はありませんでした。"))))}>{T("Neighboring lines by one speaker become a single line. To split them again you would have to re-transcribe.", "続けて話した同じ話者の行が1行になります。元に戻すには再度文字起こしが必要です。")}</Confirm>);
   const translation = useTranslation(m, settled, load), asShown = () => withTranslation(m!, translation.shown);
   const link = m?.link ? readLink(m.link) : null, embed = useMemo(() => (m && !m.stored && link && link.kind !== "file" && link.video ? { site: link.kind, video: link.video } : null), [m?.stored, m?.link]);
   const [stage, setStage] = useState<HTMLElement | null>(null), [flat, setFlat] = useState(false), [small, setSmall] = useState(false), picture = m !== null && m.status !== "uploading" && !flat && (embed !== null || (m.stored && m.contentType.startsWith("video/")));
@@ -104,20 +107,20 @@ export function MeetingPage({ id }: { id: string }) {
         <IconButton icon="menu" label={T("Menu", "メニュー")} aria-expanded={nav} onClick={() => setNav(!nav)} />
         <div className="about">
           <p className="crumbs"><Icon n="project" size={14} /><Link to="/records">{T("Projects", "プロジェクト")}</Link>{path.map((f) => <span key={f.id}><Icon n="right" size={12} /><Link to={`/folders/${f.id}`}>{f.name}</Link></span>)}</p>
-          <div className="title">{m && edits ? <Title name={m.name} onSave={(t) => change(api.rename(id, t))} /> : <h1>{name}</h1>}
+          <div className="title">{m && edits ? <Title name={m.name} onSave={(t) => change(meetingsApi.rename(id, t))} /> : <h1>{name}</h1>}
             {m && <p className="meta"><FileIcon type={m.contentType} /><span>{when(m.createdAt)}</span>{m.duration !== null && <span>{length(m.duration)}</span>}<span>{spokenName(m.language)}</span></p>}{m?.isPublic && <SharedTag />}</div>
         </div>
         {m && <div className="toolbar" role="toolbar" aria-label={T("Record actions", "記録の操作")}>
           <IconButton icon="panel" label={beside ? T("Show minutes in a tab", "議事録をタブで表示") : T("Show minutes on the side", "議事録を横に表示")} aria-pressed={beside} className="wide-only" onClick={() => setSide(beside ? null : "minutes")} />
-          <Star on={m.starred} className="wide-only" onChange={(on) => void change(api.star("meetings", id, on))} />
+          <Star on={m.starred} className="wide-only" onChange={(on) => void change(sharingApi.star("meetings", id, on))} />
           {actions.share ? <button type="button" className="button wide-only" onClick={(e) => actions.share!("meetings", m, e.currentTarget)}><Icon n="share" />{T("Share", "共有")}</button> : <Off className="button wide-only" label={T("Share", "共有")} why={needsAccounts()}><Icon n="share" />{T("Share", "共有")}</Off>}
           <button type="button" className="button wide-only roomy" title={T("Find & replace", "検索と置換")} disabled={!hasText} aria-expanded={finding} onClick={() => (finding ? setFinding(false) : find())}><Icon n="replace" /><span>{T("Find & replace", "検索と置換")}</span></button>
           <span className="badged wide-only"><IconButton icon="clip" label={T("Attachments", "添付ファイル")} onClick={attach} />{m.notes.attachments.length > 0 && <i>{m.notes.attachments.length}</i>}</span>
-          {(hasText || !!m.summary || kept) && <Menu label={T("Download", "ダウンロード")} items={[...(hasText || m.summary ? exportItems((f) => { save(m.name, f, exportMeeting(asShown(), f, words())); api.exported(id, f); }, m) : []), kept && mediaItem(m)]}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
+          {(hasText || !!m.summary || kept) && <Menu label={T("Download", "ダウンロード")} items={[...(hasText || m.summary ? exportItems((f) => { save(m.name, f, exportMeeting(asShown(), f, words())); reportsApi.exported(id, f); }, m) : []), kept && mediaItem(m)]}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
           {edits && <IconButton icon="folderMove" label={T("Move to project or folder", "プロジェクト・フォルダに移動")} onClick={() => actions.askMove([m])} />}
           {translation.button}
           <Menu label={T("More", "その他")} items={[
-            edits && { label: T("Rename", "名前を変更"), icon: "edit", run: () => actions.rename(m) }, edits && { label: T("Move", "移動"), icon: "folderMove", run: () => actions.askMove([m]) }, { label: m.starred ? T("Remove star", "スターを外す") : T("Star", "スターを付ける"), icon: "star", run: () => void change(api.star("meetings", id, !m.starred)) },
+            edits && { label: T("Rename", "名前を変更"), icon: "edit", run: () => actions.rename(m) }, edits && { label: T("Move", "移動"), icon: "folderMove", run: () => actions.askMove([m]) }, { label: m.starred ? T("Remove star", "スターを外す") : T("Star", "スターを付ける"), icon: "star", run: () => void change(sharingApi.star("meetings", id, !m.starred)) },
             ...PANELS().map(([k, icon, label]): MenuItem => ({ label, icon, run: () => setSide(k) })), null, m.link !== null && { label: T("Open the original", "元のページを開く"), icon: "link", run: () => window.open(m.link!, "_blank", "noopener,noreferrer") }, hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy }, settled && (kept || !!m.link) && { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: again }, null,
             shareItem(actions, "meetings", m), hasText && { label: T("Find & replace", "検索と置換"), icon: "replace", run: find }, { label: T("Attachments", "添付ファイル"), icon: "clip", hint: m.notes.attachments.length ? String(m.notes.attachments.length) : undefined, run: attach }, hasText && settled && { label: T("Merge lines by the same speaker", "同じ話者の行を結合"), icon: "merge", run: mergeAll }, translation.menu, null,
             edits && { label: T("Delete", "削除"), icon: "trash", danger: true, run: () => actions.remove([m]) }]}><IconButton icon="more" label={T("More", "その他")} /></Menu>
@@ -140,7 +143,7 @@ export function MeetingPage({ id }: { id: string }) {
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
             {m.status === "failed" && !hasText && <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
             {hasText && <Transcript m={m} speakers={speakers} current={current} audio={audio} jump={jump} locked={working || !edits} lang={lang} seeking={seeking} translation={translation.shown} kinds={kindsRef} onSeek={seek} onEdit={edit} onRename={rename} onComment={comment} onMerge={merge} onBookmark={bookmark} onRemoveBookmark={removeBookmark} onCopy={copyText}
-              onHighlight={(parts, color) => void change(api.highlight(id, color, parts))} onRecolor={(x, color) => void change(api.changeHighlight(id, x, color))} onUnhighlight={(x) => void change(api.removeHighlight(id, x))} />}
+              onHighlight={(parts, color) => void change(notesApi.highlight(id, color, parts))} onRecolor={(x, color) => void change(notesApi.changeHighlight(id, x, color))} onUnhighlight={(x) => void change(notesApi.removeHighlight(id, x))} />}
           </>}
         </section>
         {finding && m && hasText && !(together && tab === "minutes") && <FindPanel m={m} edits={settled} onSeeking={look} onReload={load} onClose={() => setFinding(false)} />}

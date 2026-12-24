@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { type Session, VIEWS, type View } from "../shared/types";
-import { api, ApiError, type Where } from "./api";
+import { accountApi } from "./api/account";
+import { ApiError } from "./api/transport";
+import { type Where } from "./api/library";
 import { AskPage } from "./Ask";
 import { EventsPage, IntegrationsPage } from "./Calendar";
 import { Home, ProjectsPage, Records } from "./Library";
@@ -16,7 +18,7 @@ import { Empty, go, Link, usePath } from "./ui";
 export function App() {
   usePrefs();
   const [session, setSession] = useState<Session | null>(null), [opened, setOpened] = useState(false), [error, setError] = useState("");
-  const refresh = useCallback(() => api.session().then((s) => { setSession(s); if (s.signedIn) setOpened(true); }, (e) => {
+  const refresh = useCallback(() => accountApi.session().then((s) => { setSession(s); if (s.signedIn) setOpened(true); }, (e) => {
     // Access itself answers here once a sign-in has expired.
     if (e instanceof ApiError && e.status === 401) setSession((s) => s && { ...s, signedIn: false }); else setError(message(e));
   }), []);
@@ -33,7 +35,7 @@ export function App() {
   );
   // Once open, the app stays mounted behind the sign-in form, so an expired sign-in cannot strand a recording.
   return <>
-    {opened && <div hidden={!session.signedIn}><Provider session={session} refresh={refresh} signOut={() => void api.logout().then(() => location.assign(session.access ? "/cdn-cgi/access/logout" : "/"))}><Platform /></Provider></div>}
+    {opened && <div hidden={!session.signedIn}><Provider session={session} refresh={refresh} signOut={() => void accountApi.logout().then(() => location.assign(session.access ? "/cdn-cgi/access/logout" : "/"))}><Platform /></Provider></div>}
     {!session.signedIn && (session.access ? <Expired onDone={() => void refresh()} /> : <Login onDone={() => void refresh()} />)}
   </>;
 }
@@ -57,7 +59,7 @@ function Login({ onDone }: { onDone: () => void }) {
       <Logo />
       <form onSubmit={async (e) => {
         e.preventDefault(); setBusy(true); setError("");
-        try { await api.login(String(new FormData(e.currentTarget).get("password"))); onDone(); }
+        try { await accountApi.login(String(new FormData(e.currentTarget).get("password"))); onDone(); }
         catch (x) { setError(message(x)); setBusy(false); }
       }}>
         <label htmlFor="password">{T("Password", "パスワード")}</label>

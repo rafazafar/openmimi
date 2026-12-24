@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { webhookAddress } from "../../shared/recorders/connections";
-import { ApiError } from "../api";
+import { ApiError } from "../api/transport";
 import { T } from "../prefs";
 import { useApp } from "../store";
 import { Dialog, Icon } from "../ui";

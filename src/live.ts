@@ -1,5 +1,5 @@
 import type { Language } from "../shared/types";
-import { api } from "./api";
+import { meetingsApi } from "./api/meetings";
 import { WORKLET } from "./pcm";
 import { message, T } from "./prefs";
 
@@ -31,7 +31,7 @@ export async function listen(context: AudioContext, sound: AudioNode, language: 
   const again = (why: string) => { if (!wanted || over) return; if (++tries > 5) return failed(why); set({ state: "connecting" }); timer = window.setTimeout(() => void connect(), 1000 * 2 ** (tries - 1)); };
   const connect = async () => {
     let address: string;
-    try { address = await api.live(language); } catch (e) { return again(message(e)); }
+    try { address = await meetingsApi.live(language); } catch (e) { return again(message(e)); }
     if (!wanted || over) return;
     const ws = new WebSocket(address); socket = ws; reported = "";
     ws.onopen = () => { for (const p of queue) ws.send(p); queue = []; set({ state: "on", problem: "" }); };

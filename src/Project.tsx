@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { areWords, distinct, MAX_BRIEF, MAX_PROJECT_WORDS, type Project } from "../shared/projects";
 import type { Folder } from "../shared/types";
 import { isWord, MANY_WORDS, MAX_WORD } from "../shared/words";
-import { api } from "./api";
+import { libraryApi } from "./api/library";
+import { translationApi } from "./api/translation";
 import { message, N, T } from "./prefs";
 import { useApp } from "./store";
 
@@ -20,8 +21,8 @@ export function ProjectInfo({ project }: { project: Folder }) {
   const { id, level } = project, { say, session } = useApp(), [saved, setSaved] = useState<Draft | null>(null), [draft, setDraft] = useState<Draft | null>(null), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), [shared, setShared] = useState(0);
   useEffect(() => {
     let stale = false;
-    api.project(id).then((p) => { if (!stale) { setSaved(asDraft(p)); setDraft(drafts.get(id) ?? asDraft(p)); } }, (e) => { if (!stale) setProblem(message(e)); });
-    api.words().then((w) => { if (!stale) setShared(w.length); }, () => undefined);
+    libraryApi.project(id).then((p) => { if (!stale) { setSaved(asDraft(p)); setDraft(drafts.get(id) ?? asDraft(p)); } }, (e) => { if (!stale) setProblem(message(e)); });
+    translationApi.words().then((w) => { if (!stale) setShared(w.length); }, () => undefined);
     return () => { stale = true; };
   }, [id]);
   const dirty = Boolean(draft && saved && (draft.brief !== saved.brief || draft.words !== saved.words));
@@ -36,11 +37,11 @@ export function ProjectInfo({ project }: { project: Folder }) {
   const save = async () => {
     setBusy(true); setProblem("");
     try {
-      const p: Project = { brief: draft.brief.trim(), words, rev: draft.rev }, now = asDraft({ ...p, rev: await api.describe(id, p) });
+      const p: Project = { brief: draft.brief.trim(), words, rev: draft.rev }, now = asDraft({ ...p, rev: await libraryApi.describe(id, p) });
       drafts.delete(id); setSaved(now); setDraft(now); say(T("Saved. New minutes will use it.", "保存しました。次に生成する議事録から適用されます。"));
     } catch (e) { setProblem(message(e)); } finally { setBusy(false); }
   };
-  const reset = () => { drafts.delete(id); setProblem(""); api.project(id).then((p) => { setSaved(asDraft(p)); setDraft(asDraft(p)); }, (e) => setProblem(message(e))); };
+  const reset = () => { drafts.delete(id); setProblem(""); libraryApi.project(id).then((p) => { setSaved(asDraft(p)); setDraft(asDraft(p)); }, (e) => setProblem(message(e))); };
   return (
     <form className="project-info" onSubmit={(e) => { e.preventDefault(); if (dirty && areWords(words)) void save(); }}>
       <p className="hint">{T("The AI reads this when it generates minutes and answers questions about the project, so that it gets names and terms right.", "議事録の生成時やプロジェクトに関する質問への回答時に AI が参照し、名前や用語を正しく表記します。")} {T("Details from here can appear in minutes, which may be shared outside the project.", "ここに書いた内容は議事録に含まれることがあり、議事録はプロジェクトの外に共有される場合があります。")}</p>

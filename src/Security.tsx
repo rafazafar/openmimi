@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { type Event, EVENT_DAYS, EVENTS_AT_ONCE, type Group } from "../shared/events";
 import type { Level } from "../shared/types";
-import { api } from "./api";
+import { reportsApi } from "./api/reports";
+import { accountApi } from "./api/account";
 import { saveTable } from "./Library";
 import { Avatar, needsAccounts } from "./people";
 import { formatName, message, T, when } from "./prefs";
@@ -44,14 +45,14 @@ function subject({ target: t, what: w }: Event, name: Named): string {
 function ActivityLog() {
   const { people, person, version, session, say } = useApp(), [group, setGroup] = useState<Group | "">(""), [user, setUser] = useState(""), [got, setGot] = useState<{ key: string; events: Event[]; more: boolean } | null>(null), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
   const key = `${group}/${user}`, filter = { group: group || undefined, user: user || undefined }, now = got?.key === key ? got : null;
-  useEffect(() => { let stale = false; api.events(filter).then((r) => { if (!stale) { setGot({ key, ...r }); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [key, version]);
+  useEffect(() => { let stale = false; reportsApi.events(filter).then((r) => { if (!stale) { setGot({ key, ...r }); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [key, version]);
   const name: Named = (id) => person(id)?.name ?? T("Unknown person", "不明なユーザー"), who = (e: Event) => (e.userId !== null ? e.userId === "everyone" ? T("Shared password", "共有パスワード") : name(e.userId) : e.what.action === "visit" ? T("Visitor", "外部の閲覧者") : T("Automation", "自動化"));
-  const more = async () => { setBusy(true); try { const r = await api.events(filter, now!.events.at(-1)!.id); setGot((g) => (g?.key === key ? { key, events: [...g.events, ...r.events], more: r.more } : g)); } catch (e) { say(message(e), true); } finally { setBusy(false); } };
+  const more = async () => { setBusy(true); try { const r = await reportsApi.events(filter, now!.events.at(-1)!.id); setGot((g) => (g?.key === key ? { key, events: [...g.events, ...r.events], more: r.more } : g)); } catch (e) { say(message(e), true); } finally { setBusy(false); } };
   const download = async () => {
     setBusy(true);
     try {
       const all: Event[] = [];
-      for (let more = true; more;) { const r = await api.events(filter, all.at(-1)?.id, EVENTS_AT_ONCE); all.push(...r.events); more = r.more; }
+      for (let more = true; more;) { const r = await reportsApi.events(filter, all.at(-1)?.id, EVENTS_AT_ONCE); all.push(...r.events); more = r.more; }
       saveTable(T("Activity log", "操作ログ"), [[T("Time", "日時"), T("Person", "ユーザー"), T("Email", "メールアドレス"), T("Activity", "操作"), T("Record, project, folder or person", "対象"), "ID"], ...all.map((e) => [new Date(e.at).toISOString(), who(e), person(e.userId)?.email ?? "", what(e, name), subject(e, name), e.target?.id ?? ""])]);
     } catch (e) { say(message(e), true); } finally { setBusy(false); }
   };
@@ -79,7 +80,7 @@ export const needsFirstAdmin = () => T("Set ADMIN_EMAIL on the server first, so 
 
 export function Security() {
   const { session, attempt, refresh } = useApp(), space = session.workspace!, off = whyNoLog(session);
-  const change = (c: Parameters<typeof api.changeWorkspace>[0]) => void attempt(async () => { await api.changeWorkspace(c); await refresh(); }, T("Saved.", "保存しました。"));
+  const change = (c: Parameters<typeof accountApi.changeWorkspace>[0]) => void attempt(async () => { await accountApi.changeWorkspace(c); await refresh(); }, T("Saved.", "保存しました。"));
   return (
     <>
       <Row name={T("Sign-in method", "サインイン方法")} hint={session.access ? T("Who can sign in, and rules such as two-step login, are set in Cloudflare Access.", "サインインできる人や2段階認証などのルールは、Cloudflare Access で設定します。") : T("Everyone who has the password can read, edit and delete every record.", "パスワードを知っている人は誰でも、すべての記録を閲覧・編集・削除できます。")}><span>{session.access ? "Cloudflare Access" : T("Shared password", "共有パスワード")}</span></Row>

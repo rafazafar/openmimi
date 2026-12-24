@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Owned, Resources as Data } from "../shared/resources";
 import type { Person } from "../shared/types";
-import { api } from "./api";
+import { reportsApi } from "./api/reports";
 import { Avatar } from "./people";
 import { message, size, T } from "./prefs";
 import { useApp } from "./store";
@@ -16,7 +16,7 @@ function TransferDialog({ from, owned }: { from: Person; owned: Owned }) {
   const send = async () => {
     if (!heir || busy) return;
     setBusy(true); setProblem("");
-    try { const n = await api.transfer(from.id, heir.id, keep); show(null); say(T(`${recordCount(n.records)} and ${folderCount(n.folders)} now belong to ${heir.name}.`, `${recordCount(n.records)}と${folderCount(n.folders)}のオーナーを${heir.name}さんに変更しました。`)); changed(); }
+    try { const n = await reportsApi.transfer(from.id, heir.id, keep); show(null); say(T(`${recordCount(n.records)} and ${folderCount(n.folders)} now belong to ${heir.name}.`, `${recordCount(n.records)}と${folderCount(n.folders)}のオーナーを${heir.name}さんに変更しました。`)); changed(); }
     catch (e) { setProblem(message(e)); setBusy(false); }
   };
   return (
@@ -34,7 +34,7 @@ function TransferDialog({ from, owned }: { from: Person; owned: Owned }) {
 /** How much everyone owns, and a way to hand it on when somebody leaves. */
 export function Resources() {
   const { version, session, person, show } = useApp(), [data, setData] = useState<Data | null>(null), [problem, setProblem] = useState(""), [find, setFind] = useState("");
-  useEffect(() => { let stale = false; api.resources().then((d) => { if (!stale) { setData(d); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
+  useEffect(() => { let stale = false; reportsApi.resources().then((d) => { if (!stale) { setData(d); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
   const words = find.trim().toLowerCase(), rows = data?.people.flatMap((x) => { const p = person(x.id); return p && `${p.name} ${p.email}`.toLowerCase().includes(words) ? [{ ...x, p }] : []; }) ?? [], none = data?.unowned;
   const cells = (x: Owned) => <><td className="num">{x.records}{x.trash > 0 && <small>{T(`${x.trash} in trash`, `ゴミ箱に${x.trash}件`)}</small>}</td><td className="num wide-only">{x.folders}</td><td className="num wide-only">{size(x.bytes)}</td></>;
   return (

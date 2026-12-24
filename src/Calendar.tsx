@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CALENDAR_DAYS, type CalendarChoice, type CalendarEvent, type CalendarProvider, CALENDARS, type CalendarView, isCalendar, MAX_CHOSEN, type Outcome, OUTCOMES } from "../shared/calendar";
-import { api } from "./api";
+import { calendarApi } from "./api/calendar";
 import { Confirm } from "./Confirm";
 import { RecordDialog } from "./New";
 import { needsAccounts } from "./people";
@@ -24,7 +24,7 @@ function useCalendar(days: number) {
   const [got, setGot] = useState<{ key: string; view: CalendarView } | null>(null), [problem, setProblem] = useState(""), asked = useRef(0), at = useRef(0);
   const load = useCallback(async () => {
     const mine = ++asked.current, to = new Date(from); to.setDate(to.getDate() + days); at.current = Date.now();
-    try { const view = await api.calendar(from, to.getTime()); kept.set(key, view); if (mine === asked.current) { setGot({ key, view }); setProblem(""); } }
+    try { const view = await calendarApi.calendar(from, to.getTime()); kept.set(key, view); if (mine === asked.current) { setGot({ key, view }); setProblem(""); } }
     catch (e) { if (mine === asked.current) setProblem(message(e)); }
   }, [key, from, days]);
   useEffect(() => { if (on) void load(); }, [load, version, on]);
@@ -42,7 +42,7 @@ function Connect({ provider, label, primary }: { provider: CalendarProvider; lab
   // Coming back with the browser's Back button can show the page as it was left.
   useEffect(() => { const back = () => setGoing(false); addEventListener("pageshow", back); return () => removeEventListener("pageshow", back); }, []);
   return <button type="button" className={`button ${primary ? "primary" : ""}`} disabled={going || busy} title={busy ? finishFirst() : undefined}
-    onClick={async () => { setGoing(true); try { location.assign(await api.connectCalendar(provider)); } catch (e) { say(message(e), true); setGoing(false); } }}>{going && <span className="spin" aria-hidden="true" />}{label}</button>;
+    onClick={async () => { setGoing(true); try { location.assign(await calendarApi.connectCalendar(provider)); } catch (e) { say(message(e), true); setGoing(false); } }}>{going && <span className="spin" aria-hidden="true" />}{label}</button>;
 }
 const connectLabel = (p: CalendarProvider) => T(`Connect ${calendarName(p)}`, `${calendarName(p)}を接続`);
 
@@ -97,10 +97,10 @@ function byDay(events: CalendarEvent[], now: number) {
 /** Picks which of the account's calendars are shown. `list` is what the server answered, if it has been asked already. */
 function ChooseCalendars({ provider, list }: { provider: CalendarProvider; list?: CalendarChoice[] }) {
   const { show, attempt } = useApp(), [all, setAll] = useState<CalendarChoice[] | null | undefined>(list), [problem, setProblem] = useState("");
-  const load = useCallback(() => { setProblem(""); api.calendars(provider).then(setAll, (e) => setProblem(message(e))); }, [provider]);
+  const load = useCallback(() => { setProblem(""); calendarApi.calendars(provider).then(setAll, (e) => setProblem(message(e))); }, [provider]);
   useEffect(() => { if (!list) load(); }, [list, load]);
   const chosen = all?.filter((c) => c.on) ?? [], many = chosen.length > MAX_CHOSEN;
-  const save = () => { show(null); void attempt(async () => { await api.chooseCalendars(provider, chosen.map((c) => c.id)); kept.clear(); }, T("Saved.", "保存しました。")); };
+  const save = () => { show(null); void attempt(async () => { await calendarApi.chooseCalendars(provider, chosen.map((c) => c.id)); kept.clear(); }, T("Saved.", "保存しました。")); };
   return (
     <Dialog title={T("Choose calendars", "カレンダーを選択")} onClose={() => show(null)} onSubmit={() => { if (chosen.length && !many) save(); }}
       actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button>
@@ -132,7 +132,7 @@ function useOutcome() {
     say(outcomeText[outcome](calendarName(provider)), outcome !== "connected");
     go(location.pathname, true);
     // The main calendar is shown meanwhile, so there is nothing to report if this fails.
-    if (outcome === "connected") api.calendars(provider).then((list) => { if (list && list.length > 1 && location.pathname === "/events") show(<ChooseCalendars provider={provider} list={list} />); }, () => undefined);
+    if (outcome === "connected") calendarApi.calendars(provider).then((list) => { if (list && list.length > 1 && location.pathname === "/events") show(<ChooseCalendars provider={provider} list={list} />); }, () => undefined);
   }, [say, show]);
 }
 const useTitle = (title: string) => useEffect(() => { document.title = `${title} · OpenMimi`; }, [title]);
@@ -177,7 +177,7 @@ export function TodaysEvents() {
 export function IntegrationsPage() {
   const { session, show, attempt } = useApp(), { view, problem, retry } = useCalendar(CALENDAR_DAYS), title = T("Integrations & Apps", "連携とアプリ");
   useTitle(title);
-  const disconnect = (p: CalendarProvider) => show(<Confirm title={T(`Disconnect ${calendarName(p)}?`, `${calendarName(p)}の接続を解除しますか？`)} action={T("Disconnect", "接続を解除")} onYes={() => void attempt(async () => { await api.disconnectCalendar(p); kept.clear(); }, T("Disconnected.", "接続を解除しました。"))}>{T("Its events no longer appear in OpenMimi. Your records stay.", "予定は OpenMimi に表示されなくなります。記録は残ります。")}</Confirm>);
+  const disconnect = (p: CalendarProvider) => show(<Confirm title={T(`Disconnect ${calendarName(p)}?`, `${calendarName(p)}の接続を解除しますか？`)} action={T("Disconnect", "接続を解除")} onYes={() => void attempt(async () => { await calendarApi.disconnectCalendar(p); kept.clear(); }, T("Disconnected.", "接続を解除しました。"))}>{T("Its events no longer appear in OpenMimi. Your records stay.", "予定は OpenMimi に表示されなくなります。記録は残ります。")}</Confirm>);
   const calendarRow = (p: CalendarProvider) => {
     const why = !session.accounts ? needsAccounts() : !session.calendars.includes(p) ? T("Not set up on this server.", "このサーバーでは設定されていません。") : "";
     if (why) return <Row key={p} name={calendarName(p)} off why={why} hint={session.accounts ? <>{T(`Needs ${settingsFor(p)} on the server.`, `サーバーに ${settingsFor(p)} が必要です。`)} <a className="link" href={README} target="_blank" rel="noopener noreferrer">{T("Setup steps", "設定手順")}</a></> : why}><Off className="button" label={T("Connect", "接続")} why={why}>{T("Connect", "接続")}</Off></Row>;
