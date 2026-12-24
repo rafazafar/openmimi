@@ -3,14 +3,13 @@ import {readQuery,preferences} from "./query";
 import { type Context, Hono } from "hono";
 import { pathId } from "../../shared/recorders/http";
 import { field } from "../../shared/recorders/normalize";
-import type { IngestResult } from "../../shared/recorders/types";
 import { type App, bad } from "../http";
 import { body, recorderError } from "./body";
 import { cloud } from "./providers";
 import { resolveSource } from "./connections";
 import { arm } from "./live";
 import { management } from "./management";
-import { accessible, current } from "./store";
+import { readJob, current } from "./store";
 import { enqueue } from "./sync";
 
 export const recorders = new Hono<App>().basePath("/recorders");
@@ -37,11 +36,9 @@ for (const operation of ["pull", "sync"] as const) recorders.post("/:source/" + 
   return c.json({ job }, 202);
 });
 recorders.get("/jobs/:id", async (c) => {
-  const row = await c.env.DB.prepare("SELECT state, result FROM recorder_jobs WHERE id=? AND user_id=?").bind(c.req.param("id"), c.var.user.id).first<{ state: string; result: string | null }>();
-  if (!row) throw bad("Unknown recorder job.", 404);
-  const result: { items?: IngestResult[] } | null = row.result && JSON.parse(row.result);
-  for (const item of result?.items ?? []) if (item.id && !await accessible(c.env.DB, c.var.user, item.id)) delete item.id;
-  return c.json({ state: row.state, result });
+  const job = await readJob(c.env.DB, c.var.user, c.req.param("id"));
+  if (!job) throw bad("Unknown recorder job.", 404);
+  return c.json(job);
 });
 recorders.post("/:source/live/start", async (c) => {
   const s = await mine(c);

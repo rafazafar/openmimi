@@ -56,3 +56,11 @@ export async function current(env: Env, user: User, s: Source) {
   const g = guard(s);
   if (s.ingestRevision && !await env.DB.prepare("SELECT 1 WHERE " + g.sql).bind(...g.args).first()) throw changed();
 }
+
+export async function readJob(db: D1Database, user: User, id: string) {
+  const row = await db.prepare("SELECT state, result FROM recorder_jobs WHERE id=? AND user_id=?").bind(id, user.id).first<{ state: string; result: string | null }>();
+  if (!row) return null;
+  const result: { items?: IngestResult[] } | null = row.result && JSON.parse(row.result);
+  for (const item of result?.items ?? []) if (item.id && !await accessible(db, user, item.id)) delete item.id;
+  return { state: row.state, result };
+}

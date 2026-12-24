@@ -1,5 +1,17 @@
 module.exports = {
   forbidden: [
+    {
+      name: "library-public-interface",
+      severity: "error",
+      from: { path: "^worker/", pathNot: "^worker/library/" },
+      to: { path: "^worker/library/(?!index\\.ts$)" },
+    },
+    {
+      name: "minutes-public-interface",
+      severity: "error",
+      from: { path: "^src/", pathNot: "^src/minutes/" },
+      to: { path: "^src/minutes/(?!index\\.tsx$)" },
+    },
     { name: "no-runtime-cycles", severity: "error", from: {}, to: { circular: true } },
     {
       name: "shared-is-independent",

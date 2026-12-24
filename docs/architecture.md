@@ -30,3 +30,13 @@ Use the factories in `test/factories` to create fresh data for each test. Use `m
 ## API clients
 
 Import the client for the feature from `src/api`. Use `transport.ts` for session headers, error handling, timeouts and retries. The extension sets the server origin before it makes requests. Use `upload.ts` for multipart recording uploads and `recorders.ts` for recorder connections and reservations.
+
+## Library writes
+
+The contracts in `shared/contracts/library.ts` define folder creation, folder edits and sharing changes. The Worker checks the input with Valibot. The browser checks the response. The contract tests check the registered routes.
+
+- Send `POST /api/folders` with a name and optional parent ID and privacy flag. The response contains the new ID.
+- Send `PATCH /api/folders/:id` with a name or parent ID. Omit the parent ID to keep the current location. A null parent ID identifies the root. A folder must stay inside a project.
+- Send `PATCH /api/{folders|meetings}/:id/sharing` with `everyone`. Send `PUT /api/{folders|meetings}/:id/sharing/:person` with `level`. Use 0 to remove access, 1 to permit reading or 2 to permit editing.
+
+The library service checks ownership, moves and inherited permissions. The repository repeats the cycle check in the database write to protect concurrent moves.

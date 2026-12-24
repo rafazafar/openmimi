@@ -17,4 +17,13 @@ export default [
       "no-restricted-imports": ["error", { patterns: ["react", "react/*", "react-dom", "react-dom/*"] }],
     },
   },
+  {
+    files: ["worker/library/index.ts", "worker/**/routes.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: "CallExpression[callee.property.name='prepare']", message: "Move SQL to a repository." },
+      ],
+    },
+  },
 ];
