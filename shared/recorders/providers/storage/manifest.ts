@@ -1,5 +1,6 @@
 import type { Manifest } from "../contract";
 export const manifest: Manifest = {
+  featured: true,
   name: "USB / SD",
   models: ["ZOOM", "Sony", "QZT"],
   tier: 1,

@@ -49,3 +49,7 @@ export function descriptor(id: string) {
   if (!d) throw new Error("Unknown recorder.");
   return d;
 }
+
+export function hasWebhook(provider: Provider, paths: readonly string[]) {
+  return manifests[provider].paths.some((path) => paths.includes(path.id) && path.flags.includes("webhooks"));
+}

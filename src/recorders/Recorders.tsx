@@ -1,3 +1,4 @@
+import { manifests } from "../../shared/recorders/catalog";
 import { useCatalog } from "./useCatalog";
 import { useEffect, useState } from "react";
 import type { Provider } from "../../shared/recorders/types";
@@ -11,6 +12,7 @@ import { AudioUpload, MethodPicker, type Method } from "./MethodPicker";
 import { StorageImport, storageName } from "./StorageImport";
 import { RecorderPanel } from "./RecorderPanel";
 
+const isStorage = (provider: Provider): provider is "storage" => !!manifests[provider].storageFiles;
 const guide = "https://github.com/rafazafar/openmimi/blob/main/docs/voice-recorder-adapters.md";
 
 export function RecordersPage() {
@@ -47,7 +49,7 @@ export function RecordersPage() {
   }, [session, show]);
   const [more, setMore] = useState(false);
   const all = families(data);
-  const extra = all.filter((f) => !f.sources.length && !["storage", "plaud", "comu"].includes(f.provider));
+  const extra = all.filter((f) => !f.sources.length && !manifests[f.provider].featured);
   const expanded = more || extra.some((f) => f.provider === selection);
   const family =
     all.find((f) => f.sources.some((s) => s.id === working)) ??
@@ -127,10 +129,10 @@ export function RecordersPage() {
           <Device provider={f.provider} />
         </span>
         <span>
-          <b>{f.provider === "storage" ? storageName() : f.name}</b>
+          <b>{manifests[f.provider].storageFiles ? storageName() : f.name}</b>
           {!!f.sources.length && <em>{T("Saved", "登録済み")}</em>}
           <small>
-            {f.provider === "storage"
+            {manifests[f.provider].storageFiles
               ? T("ZOOM, Sony, QZT and more", "ZOOM、Sony、QZT など")
               : f.models.join(", ")}
           </small>
@@ -226,7 +228,7 @@ export function RecordersPage() {
                 {adding ? T("Back", "戻る") : title}
               </button>
             )}
-            {provider === "storage" ? (
+            {isStorage(provider) ? (
               <StorageImport
                 key={session.me?.id}
                 source={sources.find((s) => s.managedBy === "user")}

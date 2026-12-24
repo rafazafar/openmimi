@@ -1,5 +1,6 @@
 import type { Manifest } from "../contract";
 export const manifest: Manifest = {
+  webhookMode: "organization",
   name: "HeyPocket / Pocket",
   models: ["PKT01"],
   tier: 1,

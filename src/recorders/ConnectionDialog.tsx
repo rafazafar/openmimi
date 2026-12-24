@@ -1,5 +1,5 @@
 import { lazy, Suspense, useLayoutEffect, useState, type ComponentProps } from "react";
-import { catalog } from "../../shared/recorders/catalog";
+import { catalog, manifests } from "../../shared/recorders/catalog";
 import { toolFields, type Connection, type Options } from "../../shared/recorders/connections";
 import type { Provider, NormalizedRecording } from "../../shared/recorders/types";
 import { folderPath } from "../../shared/library";
@@ -126,7 +126,7 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
           <Proof
             secret={saved.webhookSecret}
             url={saved.webhookUrl}
-            omiUid={provider === "omi" ? saved.connection.options.uid : null}
+            omiUid={manifests[provider].webhookMode === "live" ? saved.connection.options.uid : null}
           />
         ) : null,
       );
@@ -409,7 +409,7 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
           {v.push && (
             <div className="pair">
               {field("uid", T("Vendor user ID", "連携先のユーザー ID"))}
-              {provider === "pocket" &&
+              {manifests[provider].webhookMode === "organization" &&
                 field("organization", T("Organization ID (optional)", "組織 ID（任意）"))}
             </div>
           )}

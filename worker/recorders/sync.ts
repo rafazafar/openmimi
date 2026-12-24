@@ -1,3 +1,4 @@
+import { hasWebhook } from "../../shared/recorders/catalog";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { check, normalizeRecording } from "../../shared/recorders/normalize";
 import type { IngestResult, Query, Reference, Selection } from "../../shared/recorders/types";
@@ -93,7 +94,7 @@ async function execute(
   const user = await principal(env, s);
   await current(env, user, s);
   if (command.operation === "event") {
-    check(s.paths.includes(s.provider + "-push"));
+    check(hasWebhook(s.provider, s.paths));
     const item = await env.FILES.get(staging(job.id));
     check(item);
     const result = await ingest(env, s, user, job.id, normalizeRecording(await item.json()));

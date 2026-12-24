@@ -1,5 +1,6 @@
 import type { Manifest } from "../contract";
 export const manifest: Manifest = {
+  webhookMode: "live",
   name: "Omi",
   models: ["Pendant", "Glass Dev Kit", "DevKit"],
   tier: 1,
