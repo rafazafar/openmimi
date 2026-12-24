@@ -1,3 +1,4 @@
+import { speechCapabilities } from "../shared/speech";
 import { useEffect, useState } from "react";
 import { areWords, distinct, MAX_BRIEF, MAX_PROJECT_WORDS, type Project } from "../shared/projects";
 import type { Folder } from "../shared/types";
@@ -50,9 +51,9 @@ export function ProjectInfo({ project }: { project: Folder }) {
         <textarea rows={5} readOnly={!edits || busy} value={draft.words} onChange={(e) => change({ words: e.target.value })} placeholder={T("Kiriyama\nkintone\nSLO", "霧山\nkintone\nSLO")} />
         {wrong.length > 0 ? <small className="problem">{T(`Cannot be used: ${wrong.slice(0, 3).join(", ")}${wrong.length > 3 ? "…" : ""}. The limit is ${MAX_WORD} characters and 5 words, without brackets.`, `使用できません：${wrong.slice(0, 3).join("、")}${wrong.length > 3 ? "…" : ""}。${MAX_WORD}文字・5単語以内で、括弧は使えません。`)}</small>
           : words.length > MAX_PROJECT_WORDS ? <small className="problem">{T(`A project can have up to ${MAX_PROJECT_WORDS} terms. This list has ${words.length}.`, `用語は1プロジェクトにつき${MAX_PROJECT_WORDS}語までです（現在${words.length}語）。`)}</small>
-          : <small className="count">{N(words.length, "term", "terms", "語")}{session.speech === "elevenlabs" && words.length > 0 && words.length + shared > MANY_WORDS && ` · ${T(`With My Vocabulary, more than ${MANY_WORDS} words. ElevenLabs then bills every recording in this project as at least 20 seconds.`, `用語集と合わせて${MANY_WORDS}語を超えるため、ElevenLabs ではこのプロジェクトの録音1件につき最低20秒分が課金されます。`)}`}</small>}
+          : <small className="count">{N(words.length, "term", "terms", "語")}{speechCapabilities[session.speech].vocabularySurcharge && words.length > 0 && words.length + shared > MANY_WORDS && ` · ${T(`With My Vocabulary, more than ${MANY_WORDS} words. ElevenLabs then bills every recording in this project as at least 20 seconds.`, `用語集と合わせて${MANY_WORDS}語を超えるため、ElevenLabs ではこのプロジェクトの録音1件につき最低20秒分が課金されます。`)}`}</small>}
       </label>
-      {session.speech === "elevenlabs" && <p className="hint">{T("Terms also improve the transcript when you choose this project before you record or upload.", "録音・アップロードの前にこのプロジェクトを保存先に選ぶと、文字起こしにも用語が反映されます。")}</p>}
+      {speechCapabilities[session.speech].vocabulary && <p className="hint">{T("Terms also improve the transcript when you choose this project before you record or upload.", "録音・アップロードの前にこのプロジェクトを保存先に選ぶと、文字起こしにも用語が反映されます。")}</p>}
       {problem && <p role="alert" className="problem">{problem}</p>}
       {edits ? <div className="row"><button className="button primary" disabled={!dirty || busy || !areWords(words)}>{T("Save", "保存")}</button>{(dirty || problem) && <button type="button" className="button" disabled={busy} onClick={reset}>{T("Discard changes", "変更を破棄")}</button>}</div>
         : <p className="hint">{T("You can view this project but not change it.", "このプロジェクトは閲覧のみ可能です。")}</p>}

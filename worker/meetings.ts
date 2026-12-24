@@ -1,3 +1,4 @@
+import { speechCapabilities } from "../shared/speech";
 import { readMinutes, writeMinutes } from "./savedMinutes";
 import { Hono } from "hono";
 import { isWritten } from "../shared/languages";
@@ -65,7 +66,7 @@ meetings.post("/links", async (c) => {
   const b = await json(c), link = readLink(text(b.url, "Link", 2000)), id = crypto.randomUUID();
   if (!isLanguage(b.language)) throw bad("Unknown language.");
   if (!link) throw bad("This is not a link that can be opened. Paste the full address, starting with https://.");
-  if (link.kind !== "file" && speechEngine(c.env) !== "elevenlabs") throw bad("YouTube and TikTok links need an ElevenLabs API key on the server. Download the video and upload the file instead.", 503);
+  if (link.kind !== "file" && !speechCapabilities[speechEngine(c.env)].videoLinks) throw bad("YouTube and TikTok links need an ElevenLabs API key on the server. Download the video and upload the file instead.", 503);
   await (await insertMeeting(c.env, c.var.user, { id, filename: (await linkTitle(link)) ?? linkName(link), language: b.language, contentType: link.kind === "file" ? typeByName(new URL(link.url).pathname) ?? "video/link" : "video/link", size: 0, folderId: b.folderId, uploadId: "", url: link.url })).run();
   await startRun(c.env, c.var.user.id, id, "upload", { origin: new URL(c.req.url).origin });
   return c.json({ id }, 201);

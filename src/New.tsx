@@ -1,3 +1,4 @@
+import { speechCapabilities } from "../shared/speech";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readLink } from "../shared/links";
 import { clock } from "../shared/transcript";
@@ -36,7 +37,7 @@ export function RecordDialog({ folder = null, sound = "mic", event }: { folder?:
   ];
   return (
     <Dialog title={sound === "mic" ? T("Instant record", "すぐに録音") : T("Record online meeting", "オンライン会議を録音")} onClose={() => { if (!starting) show(null); }}
-      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic: from !== "tab", tab: from !== "mic", picture: picture && from !== "mic", camera: false, screen: false, live: session.speech === "elevenlabs" && (session.me?.settings.live ?? false), ...place, event }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
+      onSubmit={async () => { setStarting(true); setProblem(""); const bad = await start({ mic: from !== "tab", tab: from !== "mic", picture: picture && from !== "mic", camera: false, screen: false, live: speechCapabilities[session.speech].live && (session.me?.settings.live ?? false), ...place, event }); if (bad) { setProblem(bad); setStarting(false); } else show(null); }}
       actions={<><button type="button" className="button" disabled={starting} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={starting}>{T("Start recording", "録音を開始")}</button></>}>
       {event && <p className="for-event"><Icon n="calendar" />{event.title}</p>}
       <fieldset className="ways" disabled={starting}>
@@ -80,7 +81,7 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
   const count = async () => { for (let n = 3; n > 0; n--) { setLeft(n); await new Promise((r) => setTimeout(r, 1000)); } setLeft(0); };
   const run = async () => {
     setStarting(true); setProblem("");
-    const bad = await start({ mic: mic !== NONE, micId: mic || undefined, camera: film !== "screen", cameraId: camera || undefined, tab: shares, picture: true, screen: shares, live: session.speech === "elevenlabs" && (session.me?.settings.live ?? false), ready: slow ? count : undefined, ...place });
+    const bad = await start({ mic: mic !== NONE, micId: mic || undefined, camera: film !== "screen", cameraId: camera || undefined, tab: shares, picture: true, screen: shares, live: speechCapabilities[session.speech].live && (session.me?.settings.live ?? false), ready: slow ? count : undefined, ...place });
     if (bad) { setProblem(bad); setLeft(0); setStarting(false); } else show(null);
   };
   return (
@@ -103,7 +104,7 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
 }
 
 export function LinkDialog({ folder = null }: { folder?: string | null }) {
-  const { show, changed, session } = useApp(), { spoken } = usePrefs(), videos = session.speech === "elevenlabs", [place, setPlace] = useState<Place>({ language: spoken, folder }), [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), link = readLink(url);
+  const { show, changed, session } = useApp(), { spoken } = usePrefs(), videos = speechCapabilities[session.speech].videoLinks, [place, setPlace] = useState<Place>({ language: spoken, folder }), [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), link = readLink(url);
   const what = link && { youtube: T("YouTube video", "YouTube の動画"), tiktok: T("TikTok video", "TikTok の動画"), file: T(`File or page on ${new URL(link.url).hostname}`, `${new URL(link.url).hostname} のファイルまたはページ`) }[link.kind];
   return (
     <Dialog title={T("Transcribe from URL", "URLから文字起こし")} wide onClose={() => { if (!busy) show(null); }} onSubmit={async () => { if (!link || busy) return; setBusy(true); setProblem(""); try { const id = await api.fromLink(url, place.language, place.folder); show(null); changed(); go(`/m/${id}`); } catch (e) { setProblem(message(e)); setBusy(false); } }}
@@ -196,7 +197,7 @@ export function RecordingPage({ recorder }: { recorder: Recorder }) {
       </div>}
       <div className="row">
         <button className="button" disabled={ending} onClick={() => { if (paused) recorder.resume(); else recorder.pause(); setPaused(!paused); }}><Icon n={paused ? "mic" : "pause"} />{paused ? T("Resume", "再開") : T("Pause", "一時停止")}</button>
-        {session.speech === "elevenlabs" && !recorder.listener && <button className="button" disabled={ending || opening || paused} onClick={() => void listen()}>{opening ? <span className="spin" aria-hidden="true" /> : <Icon n="text" />}{T("Live transcript", "リアルタイム文字起こし")}</button>}
+        {speechCapabilities[session.speech].live && !recorder.listener && <button className="button" disabled={ending || opening || paused} onClick={() => void listen()}>{opening ? <span className="spin" aria-hidden="true" /> : <Icon n="text" />}{T("Live transcript", "リアルタイム文字起こし")}</button>}
         <button className="button primary" disabled={ending} onClick={() => void end(true)}><Icon n="stop" />{T("Finish and transcribe", "終了して文字起こし")}</button>
         <button className="button plain danger" disabled={ending} onClick={() => show(<Confirm title={T("Discard this recording?", "この録音を破棄しますか？")} action={T("Discard", "破棄")} onYes={() => void end(false)}>{T("This cannot be undone.", "元に戻すことはできません。")}</Confirm>)}>{T("Discard", "破棄")}</button>
       </div>

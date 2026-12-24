@@ -1,3 +1,4 @@
+import { speechCapabilities } from "../shared/speech";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isWord, MANY_WORDS, MAX_WORD, MAX_WORDS, parseWords, type VocabularyWord } from "../shared/words";
 import { api } from "./api";
@@ -22,7 +23,7 @@ export function Vocabulary() {
   const pick = (ids: string[], on: boolean) => setPicked((p) => { const n = new Set(p); for (const id of ids) if (on) n.add(id); else n.delete(id); return n; });
   return (
     <div className="vocabulary">
-      <p className="hint">{T("Add names, products and special terms so that they are recognized correctly. They apply to new transcripts of the whole workspace.", "人名、製品名、専門用語を登録すると、正しく認識されやすくなります。ワークスペース全体の新しい文字起こしに適用されます。")} {session.speech === "elevenlabs" ? T("ElevenLabs charges about 20% more per recording while the list has words.", "用語が登録されている間、ElevenLabs の文字起こし料金は約20%高くなります。") : T("They have no effect yet: this needs an ElevenLabs API key on the server.", "現在は適用されません。サーバーに ElevenLabs の API キーが必要です。")}</p>
+      <p className="hint">{T("Add names, products and special terms so that they are recognized correctly. They apply to new transcripts of the whole workspace.", "人名、製品名、専門用語を登録すると、正しく認識されやすくなります。ワークスペース全体の新しい文字起こしに適用されます。")} {speechCapabilities[session.speech].vocabularySurcharge ? T("ElevenLabs charges about 20% more per recording while the list has words.", "用語が登録されている間、ElevenLabs の文字起こし料金は約20%高くなります。") : T("They have no effect yet: this needs an ElevenLabs API key on the server.", "現在は適用されません。サーバーに ElevenLabs の API キーが必要です。")}</p>
       <div className="library-bar">
         <label className="search"><Icon n="search" /><input type="search" placeholder={T("Search", "検索")} aria-label={T("Search words", "単語を検索")} value={find} onChange={(e) => setFind(e.target.value)} /></label>
         {chosen.length > 0 && <button type="button" className="button danger" onClick={() => remove(chosen)}><Icon n="trash" />{T(`Delete ${chosen.length}`, `${chosen.length}件を削除`)}</button>}
