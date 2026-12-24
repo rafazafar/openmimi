@@ -81,3 +81,9 @@ Update the list when you add or change a route. The route test compares the list
 ## Database access
 
 Use a feature repository for SQL. Small features have a file in `worker/repositories`. Larger features keep the repository in the feature directory. Each function binds the values and returns a prepared statement. The caller can combine statements in a single atomic batch. The linter rejects direct calls to `prepare` in files that create a Hono router.
+
+## Recorder imports
+
+Use the recorder index in each runtime. Import the standalone RecorderPromo component directly to keep the upload dialog independent of the recorder page. A provider with local input must declare `localKind`. Set `picker` for a browser device or file picker. For webhooks, set `webhookSecret` to the name of the secret. The registry tests check these settings.
+
+Keep request construction and polling in `src/recorders/model/sync.ts`. The panel shows the result and translates errors. A timeout leaves the server job active.

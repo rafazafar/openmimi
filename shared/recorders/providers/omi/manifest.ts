@@ -3,6 +3,8 @@ export const manifest: Manifest = {
   name: "Omi",
   models: ["Pendant", "Glass Dev Kit", "DevKit"],
   tier: 1,
+  localKind: "live",
+  webhookSecret: "OMI_WEBHOOK_SECRET",
   defaultKind: "conversations",
   credential: "OMI_API_KEY",
   extraKinds: ["memories", "daily-summaries"],
@@ -15,6 +17,12 @@ export const manifest: Manifest = {
       runtime: "worker",
       flags: ["transcript", "summary", "audio", "live", "webhooks"],
     },
-    { id: "omi-gatt", name: "Omi BLE", runtime: "local", flags: ["audio", "live", "directHardware"] },
+    {
+      id: "omi-gatt",
+      name: "Omi BLE",
+      picker: "device",
+      runtime: "local",
+      flags: ["audio", "live", "directHardware"],
+    },
   ],
 };

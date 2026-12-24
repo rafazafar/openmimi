@@ -127,7 +127,7 @@ export async function resolveSource(env: Env, id: string, userId: string, need: 
   }
   return s;
 }
-export async function webhookSource(env: Env, provider: string, webhookId: string) {
+export async function webhookSource(env: Env, provider: "omi" | "pocket", webhookId: string) {
   if (!/^wh_[a-f0-9]{64}$/.test(webhookId)) throw invalidHook();
   // Read both proofs from the same snapshot, even if a rotation is in progress.
   const r = await env.DB.prepare(`SELECT ${metadata},${Object.keys(columns("webhook_secret"))},${Object.keys(columns("previous_webhook_secret"))}
@@ -137,7 +137,7 @@ export async function webhookSource(env: Env, provider: string, webhookId: strin
   if (!s.paths.includes(provider + "-push")) throw invalidHook();
   s.webhook = { id: webhookId, revision: r.revision };
   const ring = await keyring(env);
-  s.secrets[provider === "omi" ? "OMI_WEBHOOK_SECRET" : "POCKET_WEBHOOK_SECRET"] = await decrypt(ring, r, "webhook_secret");
+  s.secrets[manifests[provider].webhookSecret!] = await decrypt(ring, r, "webhook_secret");
   if (r.rotated_at != null && inGrace(Date.now() - r.rotated_at)) {
     s.secrets.PREVIOUS_WEBHOOK_SECRET = await decrypt(ring, r, "previous_webhook_secret");
     s.secrets.ROTATED_AT = String(r.rotated_at);

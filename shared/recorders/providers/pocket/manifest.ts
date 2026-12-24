@@ -3,6 +3,8 @@ export const manifest: Manifest = {
   name: "HeyPocket / Pocket",
   models: ["PKT01"],
   tier: 1,
+  localKind: "files",
+  webhookSecret: "POCKET_WEBHOOK_SECRET",
   defaultKind: "recordings",
   credential: "POCKET_API_KEY",
   tags: true,
@@ -25,6 +27,7 @@ export const manifest: Manifest = {
     {
       id: "pocket-libre",
       name: "Pocket BLE / Wi-Fi",
+      picker: "device",
       runtime: "local",
       flags: ["audio", "directHardware"],
       unofficial: true,

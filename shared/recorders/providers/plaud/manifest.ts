@@ -3,6 +3,7 @@ export const manifest: Manifest = {
   name: "Plaud",
   models: ["Note", "Note Pro", "NotePin", "NotePin S"],
   tier: 1,
+  localKind: "files",
   defaultKind: "files",
   credential: "PLAUD_MCP_ACCESS_TOKEN",
   dates: ["files"],

@@ -43,7 +43,7 @@ export function sources(env: Env): Source[] {
         switch (p.id) {
           case "omi-push":
           case "pocket-push": {
-            const key = secrets[provider === "omi" ? "OMI_WEBHOOK_SECRET" : "POCKET_WEBHOOK_SECRET"];
+            const key = secrets[manifests[provider].webhookSecret!];
             if (!key || !uid) return false;
             check(!keys.has(key));
             keys.add(key);

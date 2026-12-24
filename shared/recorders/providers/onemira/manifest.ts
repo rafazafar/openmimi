@@ -3,6 +3,7 @@ export const manifest: Manifest = {
   name: "OneMira",
   models: ["C1"],
   tier: 2,
+  localKind: "sessions",
   defaultKind: "sessions",
   credential: "ONEMIRA_MCP_TOKEN",
   endpoint: true,
@@ -10,6 +11,7 @@ export const manifest: Manifest = {
     {
       id: "onemira-okf",
       name: "OneMira OKF",
+      picker: "okf",
       runtime: "local",
       flags: ["audio", "transcript", "summary"],
       bridge: true,

@@ -14,6 +14,11 @@ for (const provider of PROVIDERS) {
     const paths = manifest.paths.map((path) => path.id);
     expect(paths.length).toBeGreaterThan(0);
     for (const path of paths) expect(descriptor(path).provider).toBe(provider);
+    expect(Boolean(manifest.localKind)).toBe(
+      manifest.paths.some((p) => p.runtime === "local" || p.runtime === "both"),
+    );
+    expect(Boolean(manifest.webhookSecret)).toBe(manifest.paths.some((p) => p.flags.includes("webhooks")));
+    for (const path of manifest.paths) if (path.picker) expect(path.runtime).toBe("local");
     const hosted = cloudPath(provider, paths);
     const source: Source = {
       provider,
