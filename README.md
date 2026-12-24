@@ -31,7 +31,7 @@ Record a meeting, get the transcript and minutes, find anything later, and share
 
 **Record or import.** Record the microphone, a browser tab, your screen or your camera, with or without video. Upload a file up to 4 GB, or paste a link to a file, a YouTube video or a TikTok video.
 
-**Read the transcript.** Every line has a speaker and a time, in Japanese, English, or both in the same meeting. You can also read along while you record. Correct lines, find and replace, merge lines, and translate the transcript into any of 18 languages. Teach the speech recognition your names and terms.
+**Read the transcript.** Transcribed lines have a speaker and a time, in Japanese, English, or both in the same meeting. You can also read along while you record. Correct lines, find and replace, merge lines, and translate the transcript into any of 18 languages. Teach the speech recognition your names and terms.
 
 **Get the minutes.** Decisions and action items link to the moment they were said. Pick a template or write your own, edit the result, or view it as a mind map. Select **+** beside the summary language to generate another version. Select a saved language to read or edit it without another AI request. The browser remembers your selection for each meeting. A public link shows the latest generated version.
 
@@ -124,7 +124,7 @@ These settings are optional:
 - **Recordings over 99 MB**: Cloudflare does not let a Workflow send more than 100 MB at once, so ElevenLabs fetches larger recordings from your address instead. In **Zero Trust**, add an Access application for the path `/p` of your address, with a **Bypass** policy for everyone. Each recording gets a random address there that works only while it is being transcribed. Without this, larger recordings cannot be transcribed.
 - **Public links**: an admin turns them on under **Workspace settings > Security**. The owner of a record can then make a link that opens it without signing in. They choose whether it shows the transcript, the minutes and the recording, when it expires, and whether it asks for a password. They need the same **Bypass** policy for `/p`.
 
-Nothing outside `/p` opens without signing in.
+If you enable [recorder webhooks](docs/voice-recorder-adapters.md#webhooks), bypass Access only for the exact callback paths. The Worker verifies each delivery separately. Keep the rest of the API behind sign-in.
 
 OpenMimi then ignores `APP_PASSWORD` and checks the signature of every Access sign-in, so it stays locked even if the Access rule is removed.
 
@@ -176,6 +176,10 @@ If you registered the app for your organization only (single tenant), also set `
 
 What OpenMimi keeps to reach a calendar is encrypted with the client secret. If you replace a secret, everyone who used it has to connect again. **Disconnect** deletes it, and also withdraws the access at Google. Microsoft has no way for an app to do that, so people remove it in their Microsoft account.
 
+## Voice recorders
+
+Import existing transcripts and minutes, with or without audio, under **Recorders**. A configured source can also receive authenticated Omi or Pocket webhooks. Audio alone starts normal transcription. See the [recorder support matrix and setup guide](docs/voice-recorder-adapters.md) for Plaud, Omi, Pocket, reSpeaker Clip, Nothing Ear (note), OneMira C1 and experimental HiDock support.
+
 ## Chrome extension
 
 The extension records a meeting in a browser tab together with your microphone, and sends it to your OpenMimi. You start it from the toolbar, and it keeps recording while you use other tabs. If your OpenMimi uses ElevenLabs, you can also read a live transcript next to the meeting, or send a YouTube or TikTok page to be transcribed without playing it.
@@ -204,6 +208,7 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 | A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
 | Names of records, projects and folders, comments, and the address of the person notified | Resend | If you set up emails |
 | Your sign-in address, and requests for your list of calendars and the events of a period | Google or Microsoft | If you connect your calendar |
+| Selected recording IDs and filters | The configured recorder service | When you list or import [voice recordings](#voice-recorders) |
 | Transcript text | OpenAI, or the server in `OPENAI_BASE_URL` | If you set `OPENAI_API_KEY` |
 
 Without those keys, audio and transcript text are processed by Workers AI in your Cloudflare account. OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.
@@ -212,6 +217,7 @@ Without those keys, audio and transcript text are processed by Workers AI in you
 
 | Name | Set it in | Purpose |
 | --- | --- | --- |
+| `RECORDER_SOURCES`, `RECORDER_CREDENTIALS` | Secrets | Optional [recorder profiles and credentials](docs/voice-recorder-adapters.md#configuration). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secrets | The app for connecting [Google Calendar](#calendars). |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Secrets | The app for connecting [Outlook](#calendars). |
 | `MICROSOFT_TENANT` | A secret | The tenant ID, if the Microsoft app is for your organization only. Default: `common`. |
@@ -232,6 +238,8 @@ npm test
 
 Workers AI has no local version, so `npm run dev` needs both API keys to transcribe and write minutes. To use Workers AI instead, run `npm run dev:cloudflare`. It signs in to your Cloudflare account and uses its allowance. If you have several accounts, set `CLOUDFLARE_ACCOUNT_ID` first.
 
+For the optional Node 22+ [local bridge](docs/voice-recorder-adapters.md#local-bridge), run `npm --prefix bridge ci && npm --prefix bridge run build`.
+
 To test the extension, install Chrome for Testing with `npx playwright-core install chromium`, then run `npm run build:extension && npm run test:extension`.
 
 ## How it works
@@ -243,7 +251,8 @@ An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to Ele
 | `worker/` | The API and the background jobs |
 | `src/` | The web app |
 | `extension/` | The Chrome extension, which reuses the recorder and upload code in `src/` |
-| `shared/` | Types and transcript code that both use |
+| `shared/` | Types, transcript code and portable recorder adapters |
+| `bridge/` | Optional CLI for local files and recorder tools |
 
 ## License
 
