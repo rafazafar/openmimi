@@ -192,18 +192,16 @@ export async function applyRules(env: Env, id: string, run: string) {
 /** Runs the rules of the folder a finished record was just moved into. */
 export async function applyFolderRules(env: Env, id: string) {
   const { DB } = env,
-    m = await queries
-      .facts(DB, id)
-      .first<
-        Facts & {
-          status: string;
-          template: string | null;
-          minutesLanguage: string | null;
-          versions: string;
-          written: number;
-          edited: number;
-        }
-      >();
+    m = await queries.facts(DB, id).first<
+      Facts & {
+        status: string;
+        template: string | null;
+        minutesLanguage: string | null;
+        versions: string;
+        written: number;
+        edited: number;
+      }
+    >();
   const watch = m ? await watching(DB, id, m.folder!) : [];
   if (!m || !watch.length) return;
   const said = await spokenText(DB, id),

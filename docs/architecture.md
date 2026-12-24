@@ -10,7 +10,7 @@ The tools directory keeps the TypeScript version for the ESLint parser separate 
 - Extract a shared control before a second page imports the first page for that control.
 
 Run `npm run lint` and `npm run check:dependencies` before a pull request.
-Run `npm run format -- path/to/file.ts` to format a file.
+Run `npm run format` to format all sources. To format one file, run `npm run format -- path/to/file.ts`. Run `npm run format:check` for a read-only check.
 Run `npm run typecheck`, `npm test`, `npm run build` and `npm run build:extension` to verify the application.
 
 ## Browser checks
@@ -87,3 +87,11 @@ Use a feature repository for SQL. Small features have a file in `worker/reposito
 Use the recorder index in each runtime. Import the standalone RecorderPromo component directly to keep the upload dialog independent of the recorder page. A provider with local input must declare `localKind`. Set `picker` for a browser device or file picker. For webhooks, set `webhookSecret` to the name of the secret. The registry tests check these settings.
 
 Keep request construction and polling in `src/recorders/model/sync.ts`. The panel shows the result and translates errors. A timeout leaves the server job active.
+
+## Automated checks
+
+The quality workflow checks formatting, lint rules, module dependencies, types, tests and builds. It runs on pull requests and on pushes to main. It also installs, checks, tests and builds the standalone bridge.
+
+The meetings feature exposes the HTTP router through its index. Use the lifecycle and translation modules directly for background jobs. This keeps HTTP setup out of the jobs. The library, notes and recorder features expose their Worker APIs through their index files.
+
+Use the recorder manifest for provider options, bridge examples and webhook capabilities. Keep the signature checks for each webhook protocol in the webhook handler. The linter checks for direct comparisons of provider names in recorder features.

@@ -186,17 +186,15 @@ export function minutes(
         continue;
       }
       const todo = /^[-*] \[([ xX])\] (.+)/.exec(line);
-      sections
-        .at(-1)!
-        .blocks.push(
-          todo
-            ? { kind: "todo", text: todo[2]!, done: todo[1] !== " ", segment: null }
-            : {
-                kind: /^[-*] /.test(line) ? "bullet" : "text",
-                text: line.replace(/^[-*] /, ""),
-                segment: null,
-              },
-        );
+      sections.at(-1)!.blocks.push(
+        todo
+          ? { kind: "todo", text: todo[2]!, done: todo[1] !== " ", segment: null }
+          : {
+              kind: /^[-*] /.test(line) ? "bullet" : "text",
+              text: line.replace(/^[-*] /, ""),
+              segment: null,
+            },
+      );
     }
   }
   const seen = new Set(sections.flatMap((s) => s.blocks.map((b) => b.kind + "/" + b.text)));
@@ -208,15 +206,12 @@ export function minutes(
       const v = typeof item === "string" ? { text: item } : object(item);
       const text = field(v.text ?? v.description ?? v.decision ?? v.title ?? v.action, 5000, "summary block");
       if (!seen.has(kind + "/" + text))
-        sections
-          .at(-1)!
-          .blocks.push({
-            kind,
-            text,
-            segment: null,
-            done:
-              v.completed === true || v.done === true || v.isCompleted === true || v.is_completed === true,
-          });
+        sections.at(-1)!.blocks.push({
+          kind,
+          text,
+          segment: null,
+          done: v.completed === true || v.done === true || v.isCompleted === true || v.is_completed === true,
+        });
       seen.add(kind + "/" + text);
     }
   return seen.size ? { title, sections } : null;

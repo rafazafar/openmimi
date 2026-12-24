@@ -18,7 +18,9 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             tools/package-lock.json
+            bridge/package-lock.json
       - run: npm ci --prefix tools
+      - run: npm run format:check
       - run: npm run lint
       - run: npm run check:dependencies
       - run: npm ci
@@ -26,3 +28,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:extension
+      - run: npm ci --prefix bridge
+      - run: npm --prefix bridge run typecheck
+      - run: npm --prefix bridge test
+      - run: npm --prefix bridge run build
