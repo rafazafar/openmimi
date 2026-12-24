@@ -1,4 +1,4 @@
-import type { Level } from "../../shared/types";
+import type { Level } from "../../shared/library";
 type Kind = "meeting" | "folder";
 export async function insertFolder(
   db: D1Database,

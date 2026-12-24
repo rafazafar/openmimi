@@ -1,5 +1,5 @@
 import type { Catalog } from "../../shared/recorders/connections";
-import type { Session } from "../../shared/types";
+import type { Session } from "../../shared/accounts";
 
 // Share only concurrent reads for the same session and version. A completed read
 // must never outlive a save, disconnect or account change.

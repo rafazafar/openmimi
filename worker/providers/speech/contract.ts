@@ -1,4 +1,5 @@
-import type { Language, SpeechEngine } from "../../../shared/types";
+import type { Language } from "../../../shared/meetings";
+import type { SpeechEngine } from "../../../shared/accounts";
 import type { Word } from "../../../shared/transcript";
 export type Transcription = {
   words: Word[];

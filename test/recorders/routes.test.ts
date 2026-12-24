@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, test, vi } from "vitest";
 import { digest } from "../../worker/recorders/store";
 import { discard } from "../../worker/recorders/live";
-import type { Meeting } from "../../shared/types";
+import type { Meeting } from "../../shared/meetings";
 import { conversation, local, pocketHook, summary } from "./fixtures/cloud";
 
 let cookie = "";

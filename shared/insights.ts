@@ -1,4 +1,4 @@
-import type { Segment } from "./types";
+import type { Segment } from "./meetings";
 
 export const INSIGHT_KINDS = ["highlight", "question", "risk", "suggestion"] as const;
 /** Something the AI noticed. `segment` is the line that shows it. */

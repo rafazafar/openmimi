@@ -1,4 +1,5 @@
-import { type Language, PART_SIZE, type UploadedPart } from "../../shared/types";
+import { type Language } from "../../shared/meetings";
+import { PART_SIZE, type UploadedPart } from "../../shared/uploads";
 import { call, persist } from "./transport";
 import { meetingsApi } from "./meetings";
 

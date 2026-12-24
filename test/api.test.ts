@@ -1,6 +1,9 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, expect, test, vi } from "vitest";
-import { type Folder, MAX_FOLDER_DEPTH, type Meeting, PART_SIZE, type MeetingListItem, type Session, type UploadedPart } from "../shared/types";
+import { type Folder, MAX_FOLDER_DEPTH } from "../shared/library";
+import { type Meeting, type MeetingListItem } from "../shared/meetings";
+import { PART_SIZE, type UploadedPart } from "../shared/uploads";
+import { type Session } from "../shared/accounts";
 import type { CustomTemplate } from "../shared/templates";
 import type { Translation, VocabularyWord } from "../shared/words";
 import { summarize } from "../worker/minutes";

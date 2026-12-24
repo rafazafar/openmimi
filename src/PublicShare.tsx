@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { renderSVG } from "uqr";
-import { type LinkChange, LINK_DAYS, type PublicLink } from "../shared/types";
+import { type LinkChange, LINK_DAYS, type PublicLink } from "../shared/sharing";
 import { sharingApi } from "./api/sharing";
 import { message, T, when } from "./prefs";
 import { Toggle } from "./SettingsControls";

@@ -1,4 +1,4 @@
-import { folderHeight, folderPath, MAX_FOLDER_DEPTH } from "../../shared/types";
+import { folderHeight, folderPath, MAX_FOLDER_DEPTH } from "../../shared/library";
 import { folderLevel, type Reach } from "../access";
 import { bad, text } from "../http";
 /** Reads where something should go: null is outside any project, undefined leaves it alone. */

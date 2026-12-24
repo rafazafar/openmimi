@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { Analytics } from "../shared/analytics";
 import { type Flow, matches, type Rule, type Sweep } from "../shared/rules";
-import type { Meeting, MeetingListItem } from "../shared/types";
+import type { Meeting, MeetingListItem } from "../shared/meetings";
 import app from "../worker/index";
 import { claim } from "../worker/library";
 import { sweep } from "../worker/rules";

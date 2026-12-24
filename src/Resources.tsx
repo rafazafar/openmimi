@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Owned, Resources as Data } from "../shared/resources";
-import type { Person } from "../shared/types";
+import type { Person } from "../shared/accounts";
 import { reportsApi } from "./api/reports";
 import { Avatar } from "./people";
 import { message, size, T } from "./prefs";

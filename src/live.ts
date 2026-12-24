@@ -1,4 +1,4 @@
-import type { Language } from "../shared/types";
+import type { Language } from "../shared/meetings";
 import { meetingsApi } from "./api/meetings";
 import { WORKLET } from "./pcm";
 import { message, T } from "./prefs";

@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import { folderLevel, listMeetings, oneMeeting, reach, type Reach, sharing, visibleFolders } from "../access";
-import { VIEWS, type View } from "../../shared/types";
+import { VIEWS, type View } from "../../shared/library";
 import { folderCreate, folderEdit, sharingEdit, personEdit } from "../../shared/contracts/library";
 import { getUsage } from "../db";
 import { log } from "../events";

@@ -1,4 +1,4 @@
-import { MAX_SIZE } from "../../types";
+import { MAX_SIZE } from "../../uploads";
 import { check } from "../normalize";
 
 export function wavHeader(size: number) {

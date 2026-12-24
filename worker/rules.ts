@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { isWritten } from "../shared/languages";
 import { acts, type Flow, matches, MAX_RULE_WORDS, MAX_RULES, type Rule, type Sweep, SWEEP_DAYS } from "../shared/rules";
-import { isLanguage, type Language } from "../shared/types";
+import { isLanguage, type Language } from "../shared/meetings";
 import { folderLevel, oneMeeting, reach } from "./access";
 import { hasAi } from "./ai";
 import { ownerOf, type User } from "./auth";

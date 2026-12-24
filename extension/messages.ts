@@ -1,4 +1,4 @@
-import type { Language } from "../shared/types";
+import type { Language } from "../shared/meetings";
 
 /** What somebody chose before starting. */
 export type Choice = { name: string; language: Language; folder: string | null; mic: boolean };

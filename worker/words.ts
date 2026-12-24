@@ -79,7 +79,7 @@ const LINES = object({ lines: { type: "array", items: object({ idx: { type: "int
 const BATCH = 4000;
 
 export class TranslateMeeting extends WorkflowEntrypoint<Env, TranslateParams> {
-  async run(event: Readonly<WorkflowEvent<TranslateParams>>, step: WorkflowStep) {
+  override async run(event: Readonly<WorkflowEvent<TranslateParams>>, step: WorkflowStep) {
     const { meetingId: id, language, user } = event.payload, run = event.instanceId, { DB } = this.env;
     const finish = (status: "ready" | "failed", error: string | null) => step.do(`finish as ${status}`, async () => { await DB.prepare("UPDATE translations SET status = ?, error = ? WHERE meeting_id = ? AND language = ? AND run_id = ?").bind(status, error, id, language, run).run(); });
     try {

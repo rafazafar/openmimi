@@ -1,7 +1,8 @@
 import { Confirm } from "./Confirm";
 import { type DragEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { type ExportFormat, exportMeeting, EXPORTS } from "../shared/transcript";
-import { type Folder, folderHeight, folderPath, MAX_FOLDER_DEPTH, type MeetingListItem, type Usage, type View } from "../shared/types";
+import { type Folder, folderHeight, folderPath, MAX_FOLDER_DEPTH, type Usage, type View } from "../shared/library";
+import { type MeetingListItem } from "../shared/meetings";
 import { meetingsApi } from "./api/meetings";
 import { libraryApi, type Where } from "./api/library";
 import { sharingApi } from "./api/sharing";

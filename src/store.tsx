@@ -1,5 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { type Folder, isWorking, type Language, type MeetingListItem, type Person, type Session } from "../shared/types";
+import { type Folder } from "../shared/library";
+import { isWorking, type Language, type MeetingListItem } from "../shared/meetings";
+import { type Person, type Session } from "../shared/accounts";
 import { libraryApi, type Where } from "./api/library";
 import { accountApi } from "./api/account";
 import { meetingsApi } from "./api/meetings";
@@ -115,7 +117,7 @@ export function Provider({ session, signOut, refresh, children }: { session: Ses
 }
 
 const seen = new Map<string, MeetingListItem[]>();
-export const seenName = (id: string) => { for (const list of seen.values()) { const m = list.find((x) => x.id === id); if (m) return m.name; } };
+export const seenName = (id: string) => { for (const list of seen.values()) { const m = list.find((x) => x.id === id); if (m) return m.name; } return undefined; };
 export function useMeetings(where: Where) {
   const { version, gone, session } = useApp(), key = JSON.stringify(where), trash = "view" in where && where.view === "trash";
   const [got, setGot] = useState<{ key: string; list: MeetingListItem[] } | null>(null), [problem, setProblem] = useState(""), asked = useRef(0);

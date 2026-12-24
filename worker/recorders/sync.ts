@@ -124,7 +124,7 @@ async function failJob(env: Env, id: string, failure: string) {
 }
 
 export class SyncRecorders extends WorkflowEntrypoint<Env, { id: string }> {
-  async run(event: Readonly<WorkflowEvent<{ id: string }>>, step: WorkflowStep) {
+  override async run(event: Readonly<WorkflowEvent<{ id: string }>>, step: WorkflowStep) {
     const { id } = event.payload;
     const failure = await step.do("import recordings", { ...RETRY, timeout: "15 minutes" }, async () => {
       try { await runJob(this.env, id); return null; }

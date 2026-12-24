@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { toSegments } from "../shared/transcript";
-import type { Session } from "../shared/types";
+import type { Session } from "../shared/accounts";
 import { streamed, structured } from "../worker/ai";
 import { missingSettings } from "../worker/auth";
 import app from "../worker/index";

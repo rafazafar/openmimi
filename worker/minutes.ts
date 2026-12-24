@@ -4,7 +4,7 @@ import { type Insight, INSIGHT_KINDS } from "../shared/insights";
 import type { Summary } from "../shared/minutes";
 import { BUILT_IN, type CustomTemplate, MAX_SECTIONS, type TemplateSection } from "../shared/templates";
 import { speakerName } from "../shared/transcript";
-import type { Meeting, Segment } from "../shared/types";
+import type { Meeting, Segment } from "../shared/meetings";
 import { object, type Purpose, structured } from "./ai";
 import { ownerOf, type User } from "./auth";
 import { type App, bad, changedOne, json, text } from "./http";

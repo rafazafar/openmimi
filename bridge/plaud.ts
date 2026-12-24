@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { check, field, object, recording } from "../shared/recorders/normalize";
 import { plaudAudio } from "../shared/recorders/providers/plaud/adapter";
 import type { NormalizedRecording } from "../shared/recorders/types";
-import { MAX_SIZE } from "../shared/types";
+import { MAX_SIZE } from "../shared/uploads";
 import { childEnv } from "./stdio";
 
 export async function command(action: "audio" | "file", id: string) {

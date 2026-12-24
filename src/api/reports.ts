@@ -1,7 +1,7 @@
 import type { Analytics, Period } from "../../shared/analytics";
 import type { Copied, Event, Group } from "../../shared/events";
 import type { Resources } from "../../shared/resources";
-import { type Usage } from "../../shared/types";
+import { type Usage } from "../../shared/library";
 import { call, read } from "./transport";
 
 export const reportsApi = {

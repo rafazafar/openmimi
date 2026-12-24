@@ -9,7 +9,9 @@ import { isWritten } from "../../shared/languages";
 import { linkName, readLink } from "../../shared/links";
 import { parseSummary } from "../../shared/minutes";
 
-import { isLanguage, type Level, MAX_SIZE, PART_SIZE, type UploadedPart } from "../../shared/types";
+import { isLanguage } from "../../shared/meetings";
+import { type Level } from "../../shared/library";
+import { MAX_SIZE, PART_SIZE, type UploadedPart } from "../../shared/uploads";
 import { oneMeeting, reach, type Reach } from "../access";
 import { ownerOf } from "../auth";
 import type { Copied } from "../../shared/events";
@@ -52,6 +54,7 @@ meetings.use("/meetings/:id/*", async (c, next) => {
   c.set("level", m.level);
   await next();
   if (c.req.method !== "GET" && c.res.ok && CHANGES.test(c.req.path)) await repo.touch(c.env.DB, m.id);
+  return undefined;
 });
 
 meetings.post("/meetings", async (c) => {

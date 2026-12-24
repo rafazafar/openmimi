@@ -1,7 +1,7 @@
 import { https, UpstreamError } from "../../shared/recorders/http";
 import { check, InvalidRecording, normalizeRecording } from "../../shared/recorders/normalize";
 import type { Manifest, NormalizedAudio, NormalizedRecording } from "../../shared/recorders/types";
-import { MAX_SIZE } from "../../shared/types";
+import { MAX_SIZE } from "../../shared/uploads";
 import type { User } from "../auth";
 import { audioKey } from "../db";
 import { endingOf, uploadStream } from "../links";

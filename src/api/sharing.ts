@@ -1,6 +1,7 @@
 import { sharingEdit, personEdit, type Resource as Kind } from "../../shared/contracts/library";
 import { send } from "./contract";
-import { type Level, type LinkChange, type PublicLink, type Sharing } from "../../shared/types";
+import { type Level, type Sharing } from "../../shared/library";
+import { type LinkChange, type PublicLink } from "../../shared/sharing";
 import { call, read } from "./transport";
 
 export const sharingApi = {

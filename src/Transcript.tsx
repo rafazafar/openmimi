@@ -2,7 +2,7 @@ import { memo, type ReactNode, type RefObject, useEffect, useMemo, useRef, useSt
 import { createPortal } from "react-dom";
 import { type Bookmark, type Color, type Highlight, lineAt } from "../shared/notes";
 import { clock, speakerName } from "../shared/transcript";
-import type { Meeting, Segment } from "../shared/types";
+import type { Meeting, Segment } from "../shared/meetings";
 import type { Media } from "./embed";
 import { type Kinds, kindItems, Swatches, type Target } from "./Notes";
 import { T, words } from "./prefs";

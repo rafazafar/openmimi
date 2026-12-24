@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { areWords, distinct, MAX_BRIEF, MAX_PROJECT_WORDS, type Project } from "../shared/projects";
-import { folderPath } from "../shared/types";
+import { folderPath } from "../shared/library";
 import { MAX_WORDS } from "../shared/words";
 import { folderLevel, reach, type Reach } from "./access";
 import { type App, bad, json } from "./http";

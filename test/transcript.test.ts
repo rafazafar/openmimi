@@ -2,7 +2,7 @@ import { linkName, readLink } from "../shared/links";
 import { isWord, parseWords } from "../shared/words";
 import { expect, test } from "vitest";
 import { clock, exportMeeting, toSegments, type Word } from "../shared/transcript";
-import type { Meeting } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
 
 const w = (text: string, start: number, speaker_id: string | null = "speaker_0", type = "word"): Word => ({ text, start, end: start + 0.2, type, speaker_id });
 

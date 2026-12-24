@@ -6,7 +6,7 @@ import type { Summary } from "../../shared/minutes";
 import { BUILT_IN } from "../../shared/templates";
 import { lineOf } from "../../shared/notes";
 import { clock, exportMeeting } from "../../shared/transcript";
-import type { Meeting } from "../../shared/types";
+import type { Meeting } from "../../shared/meetings";
 import { minutesApi } from "../api/minutes";
 import { reportsApi } from "../api/reports";
 import { ApiError } from "../api/transport";

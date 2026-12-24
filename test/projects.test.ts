@@ -3,7 +3,8 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { AskEvent, Chat, ChatItem } from "../shared/ask";
 import { MAX_BRIEF, MAX_PROJECT_WORDS, type Project } from "../shared/projects";
-import type { Folder, Level, Meeting, MeetingListItem } from "../shared/types";
+import type { Folder, Level } from "../shared/library";
+import type { Meeting, MeetingListItem } from "../shared/meetings";
 import { idOf, person, serveKeys, type Someone } from "./people";
 
 beforeAll(serveKeys);

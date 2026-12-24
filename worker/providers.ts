@@ -1,4 +1,4 @@
-import type { Language } from "../shared/types";
+import type { Language } from "../shared/meetings";
 import { cloudflare } from "./providers/speech/cloudflare";
 import { elevenlabs } from "./providers/speech/elevenlabs";
 import type { AudioInput, SpeechProvider } from "./providers/speech/contract";

@@ -1,7 +1,8 @@
 import { isWritten, type Written } from "../shared/languages";
 import { MAX_LINE } from "../shared/notes";
 import { bytes, VALUE_LIMIT } from "../shared/recorders/normalize";
-import type { Language, Segment, UploadedPart } from "../shared/types";
+import type { Language, Segment } from "../shared/meetings";
+import type { UploadedPart } from "../shared/uploads";
 import { folderLevel, reach } from "./access";
 import { ownerOf, type User } from "./auth";
 import { eventOf } from "./calendar";

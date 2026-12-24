@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { type Event, EVENT_DAYS, EVENTS_AT_ONCE, type Group } from "../shared/events";
-import type { Level } from "../shared/types";
+import type { Level } from "../shared/library";
 import { reportsApi } from "./api/reports";
 import { accountApi } from "./api/account";
 import { saveTable } from "./Library";

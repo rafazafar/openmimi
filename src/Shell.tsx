@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { clock } from "../shared/transcript";
-import { folderPath, type MeetingListItem } from "../shared/types";
+import { folderPath } from "../shared/library";
+import { type MeetingListItem } from "../shared/meetings";
 import { libraryApi } from "./api/library";
 import { useInstall } from "./install";
 import { Avatar } from "./people";

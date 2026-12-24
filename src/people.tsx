@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Level, Person, Sharing } from "../shared/types";
+import type { Level, Sharing } from "../shared/library";
+import type { Person } from "../shared/accounts";
 import { sharingApi } from "./api/sharing";
 import { message, T } from "./prefs";
 import { useApp } from "./store";

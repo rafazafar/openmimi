@@ -1,6 +1,6 @@
 import { NonRetryableError } from "cloudflare:workflows";
 import { type Link, readLink } from "../shared/links";
-import { MAX_SIZE, PART_SIZE } from "../shared/types";
+import { MAX_SIZE, PART_SIZE } from "../shared/uploads";
 import { audioKey } from "./db";
 
 /** Asks YouTube or TikTok what a video is called. The name is only a nicety, so it is never worth waiting for. */

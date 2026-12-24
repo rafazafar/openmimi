@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { Analytics } from "../shared/analytics";
-import type { Member, Session } from "../shared/types";
+import type { Member, Session } from "../shared/accounts";
 import { access, idOf, person, serveKeys, type Someone } from "./people";
 
 beforeAll(serveKeys);

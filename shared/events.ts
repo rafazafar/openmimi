@@ -1,5 +1,6 @@
 import type { ExportFormat } from "./transcript";
-import type { Level, Role, WorkspaceSettings } from "./types";
+import type { Level } from "./library";
+import type { Role, WorkspaceSettings } from "./accounts";
 
 /** `map` is the mind map as a picture, `file` an attachment, `media` the recording itself. */
 export type Copied = ExportFormat | "copy" | "map" | "file" | "media";

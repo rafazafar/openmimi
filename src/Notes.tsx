@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Attachment, type Bookmark, type BookmarkKind, BUILT_IN_KINDS, type Color, COLORS, type Comment, type Highlight, lineAt, lineOf, MAX_ATTACHMENT, MAX_KINDS } from "../shared/notes";
 import { clock, speakerName } from "../shared/transcript";
-import type { Meeting } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
 import { notesApi } from "./api/notes";
 import { meetingsApi } from "./api/meetings";
 import { Confirm } from "./Confirm";

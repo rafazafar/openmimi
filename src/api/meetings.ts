@@ -1,6 +1,6 @@
 import { meetingEdit, speakerEdit, segmentEdit } from "../../shared/contracts/meetings";
 import { send, endpoint } from "./contract";
-import { type Language, type Meeting } from "../../shared/types";
+import { type Language, type Meeting } from "../../shared/meetings";
 import { call, read } from "./transport";
 
 export const meetingsApi = {

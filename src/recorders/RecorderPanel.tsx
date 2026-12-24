@@ -1,7 +1,7 @@
 import { manifests } from "../../shared/recorders/catalog";
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import type { IngestResult, NormalizedRecording, Reference, RecorderDescriptor } from "../../shared/recorders/types";
-import { folderPath } from "../../shared/types";
+import { folderPath } from "../../shared/library";
 import { ApiError } from "../api/transport";
 import { recorderRequest, sendRecording } from "../api/recorders";
 import { T } from "../prefs";

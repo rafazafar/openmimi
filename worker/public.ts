@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import { getSignedCookie, setSignedCookie } from "hono/cookie";
 import { readLink } from "../shared/links";
 import { readSummary } from "../shared/minutes";
-import { LINK_DAYS, type PublicLink, type SharedRecord } from "../shared/types";
+import { LINK_DAYS, type PublicLink, type SharedRecord } from "../shared/sharing";
 import { oneMeeting, reach } from "./access";
 import { ownerOf, passwordMatches } from "./auth";
 import { audioKey, getSegments, getSpeakers } from "./db";
