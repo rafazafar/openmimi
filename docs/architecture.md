@@ -65,3 +65,9 @@ A conflicting revision returns 409. Reload the current version before you apply 
 | uploads.ts | Multipart sizes and part receipts |
 
 Use type-only imports for types. The compiler checks imports, return paths, overrides and switch statements.
+
+## Transcript and annotation changes
+
+Use `PUT /api/meetings/:id/lines` with an array of line changes in `lines`. Each change has an index `idx`, the previous text `was` and the new `text`. The Worker changes only lines that still match. It returns the count in `changed`.
+
+Use `POST /api/meetings/:id/merge` with an index `idx` to join a line to the previous one. Omit the index to join adjacent lines by the same speaker. The response contains the count in `merged`. The database batch moves highlights and clears affected translations.

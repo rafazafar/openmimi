@@ -1,3 +1,4 @@
+import { changeLines, mergeLines } from "../../shared/contracts/transcript";
 import { meetingEdit, speakerEdit, segmentEdit } from "../../shared/contracts/meetings";
 import { send, endpoint } from "./contract";
 import { type Language, type Meeting } from "../../shared/meetings";
@@ -21,10 +22,10 @@ export const meetingsApi = {
   transcribe: (id: string, language: Language) => call(`/meetings/${id}/transcribe`, "POST", { language }),
   /** Changes many lines at once, and tells how many still read as `was`. */
   changeLines: async (id: string, lines: { idx: number; was: string; text: string }[]) =>
-    ((await (await call(`/meetings/${id}/lines`, "PUT", { lines })).json()) as { changed: number }).changed,
+    (await send(changeLines, endpoint(changeLines.path, { id }), { lines })).changed,
   /** Joins a line with the one above it, or all neighbouring lines by the same speaker. */
   merge: async (id: string, idx?: number) =>
-    ((await (await call(`/meetings/${id}/merge`, "POST", { idx })).json()) as { merged: number }).merged,
+    (await send(mergeLines, endpoint(mergeLines.path, { id }), { idx })).merged,
   insights: (id: string) => call(`/meetings/${id}/insights`, "POST"),
   remove: (id: string) => call(`/meetings/${id}`, "DELETE"),
 };
