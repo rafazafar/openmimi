@@ -1,3 +1,4 @@
+import { checkedPath, type Method } from "../../shared/contracts/routes";
 import type {
   Connection,
   Create,
@@ -12,7 +13,9 @@ import type { NormalizedRecording } from "../../shared/recorders/types";
 import { call, persist } from "./transport";
 
 export async function recorderRequest<T>(path: string, body?: object) {
-  return (await call("/recorders" + path, body ? "POST" : "GET", body)).json() as Promise<T>;
+  return (
+    await call(checkedPath(body ? "POST" : "GET", "/recorders" + path), body ? "POST" : "GET", body)
+  ).json() as Promise<T>;
 }
 // A retry of the same in-memory recording must resume its upload reservation.
 const recordingAttempts = new WeakMap<NormalizedRecording, string>();
@@ -25,7 +28,15 @@ export async function sendRecording(
   recordingAttempts.set(recording, attempt);
   const result = await uploadRecording(
     (path, method, body, claim) =>
-      persist(() => call(path, method, body, undefined, claim ? { "X-Recorder-Claim": claim } : undefined)),
+      persist(() =>
+        call(
+          checkedPath(method, path),
+          method,
+          body,
+          undefined,
+          claim ? { "X-Recorder-Claim": claim } : undefined,
+        ),
+      ),
     source.id,
     recording,
     { attempt, progress, expectedFolderId: source.folderId ?? null },
@@ -37,9 +48,9 @@ export async function sendRecording(
 }
 
 const connections = "/recorders/connections";
-async function manage<T>(suffix: string, method: string, body?: object, revision?: number): Promise<T> {
+async function manage<T>(suffix: string, method: Method, body?: object, revision?: number): Promise<T> {
   const response = await call(
-    connections + suffix,
+    checkedPath(method, connections + suffix),
     method,
     body,
     undefined,

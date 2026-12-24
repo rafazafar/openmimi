@@ -71,3 +71,9 @@ Use type-only imports for types. The compiler checks imports, return paths, over
 Use `PUT /api/meetings/:id/lines` with an array of line changes in `lines`. Each change has an index `idx`, the previous text `was` and the new `text`. The Worker changes only lines that still match. It returns the count in `changed`.
 
 Use `POST /api/meetings/:id/merge` with an index `idx` to join a line to the previous one. Omit the index to join adjacent lines by the same speaker. The response contains the count in `merged`. The database batch moves highlights and clears affected translations.
+
+## API reference
+
+See [the method and path list](../shared/contracts/routes.ts). Add the prefix `/api` to each path. Replace each parameter that starts with `:` with one encoded path segment. Query parameters are separate.
+
+Update the list when you add or change a route. The route test compares the list with the mounted Worker. The client checks dynamic segments before it sends a request. Keep authorization and input checks in the Worker.
