@@ -1,16 +1,26 @@
+function publicInterface(feature, entries = ["index"]) {
+  const runtime = feature.split("/")[0];
+  return {
+    name: feature.replace("/", "-") + "-public-interface",
+    severity: "error",
+    from: { path: "^" + runtime + "/", pathNot: "^" + feature + "/" },
+    to: { path: "^" + feature + "/(?!(?:" + entries.join("|") + ")[.]tsx?$)" },
+  };
+}
+
 module.exports = {
   forbidden: [
+    publicInterface("worker/library"),
+    publicInterface("worker/notes"),
+    publicInterface("worker/recorders"),
+    publicInterface("worker/meetings", ["index", "lifecycle", "translations"]),
+    publicInterface("src/recorders", ["index", "RecorderPromo"]),
+    publicInterface("src/minutes"),
     {
-      name: "library-public-interface",
+      name: "repositories-independent-of-worker-services",
       severity: "error",
-      from: { path: "^worker/", pathNot: "^worker/library/" },
-      to: { path: "^worker/library/(?!index\\.ts$)" },
-    },
-    {
-      name: "minutes-public-interface",
-      severity: "error",
-      from: { path: "^src/", pathNot: "^src/minutes/" },
-      to: { path: "^src/minutes/(?!index\\.tsx$)" },
+      from: { path: "^worker/repositories/" },
+      to: { path: "^worker/" },
     },
     { name: "no-runtime-cycles", severity: "error", from: {}, to: { circular: true } },
     {
@@ -41,7 +51,7 @@ module.exports = {
       name: "meeting-queries-have-no-routes",
       severity: "error",
       from: { path: "^worker/meetings/(read|notes|translations)\\.ts$" },
-      to: { path: "^worker/(meetings|words|notes|library|index)\\.ts$" },
+      to: { path: "^worker/((meetings|notes|library)/(routes|index)|words|index)\\.ts$" },
     },
   ],
   options: {

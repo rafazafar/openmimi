@@ -137,9 +137,14 @@ test("deleting a project keeps every record, and changes nobody's access to any"
     all: string[] = [];
   const levels = (id: string) =>
     Promise.all(
-      people.map(async (p) =>
-        (await p(`/meetings/${id}`)).ok ? (await read<Meeting>(p(`/meetings/${id}`))).level : 0,
-      ),
+      people.map(async (p) => {
+        const response = await p(`/meetings/${id}`);
+        if (!response.ok) {
+          expect([403, 404]).toContain(response.status);
+          return 0;
+        }
+        return ((await response.json()) as Meeting).level;
+      }),
     );
   for (let round = 0; round < 6; round++) {
     const folders: string[] = [],
