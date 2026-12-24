@@ -93,8 +93,8 @@ test("a recording too large to send is fetched by ElevenLabs, from an address th
   const { run } = (await env.DB.prepare("SELECT run_id AS run FROM meetings WHERE id = ?").bind(id).first<{ run: string }>())!, address = `https://mimi.test/p/recording/${id}/${run}`;
   const visit = (headers = {}, method = "GET", url = address) => exports.default.fetch(new Request(url, { method, headers }));
   const open = await vi.waitFor(async () => { const r = await visit(); expect(r.status).toBe(200); return r; }, { timeout: 1000, interval: 50 }), part = await visit({ range: "bytes=5-" });
-  expect([open.headers.get("content-type"), open.headers.get("cache-control"), await open.text()]).toEqual(["audio/mpeg", "private, no-store", "some audio"]);
-  expect([part.status, await part.text()]).toEqual([206, "audio"]);
+  expect([open.headers.get("content-type"), open.headers.get("cache-control"), new TextDecoder().decode(await open.arrayBuffer())]).toEqual(["audio/mpeg", "private, no-store", "some audio"]);
+  expect([part.status, new TextDecoder().decode(await part.arrayBuffer())]).toEqual([206, "audio"]);
   expect((await visit({}, "HEAD")).headers.get("content-length")).toBe("10");
   expect((await visit({}, "GET", `https://mimi.test/p/recording/${id}/${crypto.randomUUID()}`)).status).toBe(404);
 
@@ -269,7 +269,7 @@ test("a link to a file is copied, and other links are read by ElevenLabs", async
   let m = await from("files.test/moved");
   expect(m).toMatchObject({ status: "ready", stored: true, contentType: "audio/mpeg", link: "https://files.test/moved" });
   expect(m.segments.at(-1)!.text).toBe("en//12");
-  expect(await (await call(`/meetings/${m.id}/audio`)).text()).toBe("linked audio");
+  expect(new TextDecoder().decode(await (await call(`/meetings/${m.id}/audio`)).arrayBuffer())).toBe("linked audio");
   m = await from("https://youtu.be/jNQXAC9IVRw?si=tracking");
   expect(m).toMatchObject({ status: "ready", stored: false, link: "https://www.youtube.com/watch?v=jNQXAC9IVRw" });
   expect(((await (await call("/meetings")).json()) as MeetingListItem[]).length).toBeGreaterThan(0);
