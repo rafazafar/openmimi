@@ -1,5 +1,5 @@
 import { folderCreate, folderEdit, type FolderEdit } from "../../shared/contracts/library";
-import { send } from "./contract";
+import { send, endpoint } from "./contract";
 import type { Project } from "../../shared/projects";
 import { type Folder, type MeetingListItem, type View } from "../../shared/types";
 import { call, read } from "./transport";
@@ -19,7 +19,7 @@ export const libraryApi = {
   makeFolder: (name: string, parentId: string | null, hidden: boolean) =>
     send(folderCreate, folderCreate.path, { name, parentId, private: hidden }),
   changeFolder: (id: string, change: FolderEdit) =>
-    send(folderEdit, folderEdit.path.replace(":id", encodeURIComponent(id)), change),
+    send(folderEdit, endpoint(folderEdit.path, { id }), change),
   project: (id: string) => read<Project>(`/projects/${id}`),
   describe: async (id: string, p: Project) =>
     ((await (await call(`/projects/${id}`, "PUT", p)).json()) as { rev: number }).rev,

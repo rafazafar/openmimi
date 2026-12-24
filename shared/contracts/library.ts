@@ -1,9 +1,6 @@
 import * as v from "valibot";
 
-function text(label: string, limit: number) {
-  const message = `${label} must be 1 to ${limit} characters.`;
-  return v.pipe(v.string(message), v.maxLength(limit, message), v.trim(), v.nonEmpty(message));
-}
+import { text } from "./fields";
 const name = text("Name", 100);
 const parentId = v.optional(v.nullable(text("Folder", 80)));
 const level = v.picklist([0, 1, 2], "Unknown access level.");

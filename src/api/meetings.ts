@@ -1,3 +1,5 @@
+import { meetingEdit, speakerEdit, segmentEdit } from "../../shared/contracts/meetings";
+import { send, endpoint } from "./contract";
 import { type Language, type Meeting } from "../../shared/types";
 import { call, read } from "./transport";
 
@@ -8,13 +10,14 @@ export const meetingsApi = {
   /** Makes a record from a link. */
   fromLink: async (url: string, language: Language, folderId: string | null) =>
     ((await (await call("/links", "POST", { url, language, folderId })).json()) as { id: string }).id,
-  move: (id: string, folderId: string | null) => call(`/meetings/${id}`, "PATCH", { folderId }),
+  move: (id: string, folderId: string | null) =>
+    send(meetingEdit, endpoint(meetingEdit.path, { id }), { folderId }),
   get: (id: string) => read<Meeting>(`/meetings/${id}`),
-  rename: (id: string, title: string) => call(`/meetings/${id}`, "PATCH", { title }),
+  rename: (id: string, title: string) => send(meetingEdit, endpoint(meetingEdit.path, { id }), { title }),
   nameSpeaker: (id: string, speaker: string, name: string) =>
-    call(`/meetings/${id}/speakers/${encodeURIComponent(speaker)}`, "PUT", { name }),
+    send(speakerEdit, endpoint(speakerEdit.path, { id, speaker }), { name }),
   editSegment: (id: string, idx: number, change: { text: string; speaker: string }) =>
-    call(`/meetings/${id}/segments/${idx}`, "PATCH", change),
+    send(segmentEdit, endpoint(segmentEdit.path, { id, idx }), change),
   transcribe: (id: string, language: Language) => call(`/meetings/${id}/transcribe`, "POST", { language }),
   /** Changes many lines at once, and tells how many still read as `was`. */
   changeLines: async (id: string, lines: { idx: number; was: string; text: string }[]) =>
