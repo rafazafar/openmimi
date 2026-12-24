@@ -1,3 +1,4 @@
+import { meetingRow } from "./factories/meeting";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { type BookmarkKind, findQuote, mergeLines } from "../shared/notes";
@@ -11,7 +12,7 @@ const ann = person("ann@example.com"), bob = person("bob@example.com");
 let n = 0;
 async function record(lines: [speaker: string, text: string][], everyone = 1) {
   const id = `notes-${n++}`;
-  await env.DB.prepare("INSERT INTO meetings (id, filename, language, status, content_type, size, created_at, owner_id, everyone) VALUES (?, 'talk.mp3', 'en', 'ready', 'audio/mpeg', 1, 1, ?, ?)").bind(id, await idOf(ann), everyone).run();
+  await meetingRow(id, { ownerId: await idOf(ann), everyone, createdAt: 1 }).run();
   await env.DB.prepare("INSERT INTO segments SELECT ?1, key, value->>0, key * 10, key * 10 + 8, value->>1 FROM json_each(?2)").bind(id, JSON.stringify(lines)).run();
   return id;
 }

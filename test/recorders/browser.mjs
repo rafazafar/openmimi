@@ -1,24 +1,22 @@
+import { withBrowser, recorderPage } from "../helpers/browser.mjs";
+import { session as makeSession } from "../factories/user.mjs";
 // Run after npm run build with node test/recorders/browser.mjs.
 // Playwright serves the app and synthetic API responses without a running Worker.
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-try {
-  const page = await browser.newPage({ locale: "en-US", permissions: ["microphone"] });
-  page.setDefaultTimeout(5000);
+await withBrowser(async (browser) => {
+  const { page, errors } = await recorderPage(browser, 5000);
   const device = { managedBy: "user", provider: "omi", id: "device", label: "Desk", paths: ["omi-gatt"],
     revision: 1, options: { audioHosts: [] }, status: "untested" };
   const legacy = { managedBy: "env", provider: "clip", id: "offline", label: "Offline", paths: [] };
   const bridge = { ...device, id: "bridge", label: "Bridge", provider: "onemira", paths: ["onemira-okf"], bridgeEligible: true, hasBridgeToken: false };
   const issuance = [], reservations = [], rotations = [], disconnects = [];
   const sources = [device, legacy, bridge];
-  const session = { signedIn: true, missing: [], calendars: [], workspace: { name: "Test" }, me: { id: "everyone", settings: {} } };
+  const session = makeSession();
   const url = "https://mimi.test/api/hooks/recorders/omi/wh_test", uid = "a+b&c";
   const release = Promise.withResolvers();
   let failed = false;
-  const errors = [], uploads = [], syncs = [];
-  page.on("pageerror", e => errors.push(e.message));
+  const uploads = [], syncs = [];
   const snap = async name => {
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/" + name + ".png", animations: "disabled" });
   };
@@ -353,6 +351,4 @@ try {
   await page.waitForFunction(() => !window.streaming);
   assert.equal(await page.locator("#recorder-device").count(), 0);
   console.log("Recorder setup, Bluetooth capture and retry, sync, files, credentials and removal passed");
-} finally {
-  await browser.close();
-}
+});

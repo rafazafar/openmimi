@@ -12,3 +12,9 @@ The tools directory keeps the TypeScript version for the ESLint parser separate 
 Run `npm run lint` and `npm run check:dependencies` before a pull request.
 Run `npm run format -- path/to/file.ts` to format a file.
 Run `npm run typecheck`, `npm test`, `npm run build` and `npm run build:extension` to verify the application.
+
+## Browser checks
+
+Run `npm run build` and then `npm run test:browser` with Chromium installed.
+Set `CHROME` to use a specific executable. Each browser test uses a separate browser and synthetic data.
+Use the factories in `test/factories` to create fresh data for each test. Use `meetingRow` in a D1 batch or call its `run()` method.

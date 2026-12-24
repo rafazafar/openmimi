@@ -1,23 +1,12 @@
+import { devices } from "playwright-core";
+import {homeFixtures} from "./fixtures/home.mjs";
+import { withBrowser } from "./helpers/browser.mjs";
 // npm run build && node test/home.mjs
 import assert from "node:assert/strict";
-import { chromium, devices } from "playwright-core";
 
-const browser = await chromium.launch({ channel: "chromium", executablePath: process.env.CHROME });
 const origin = "https://workspace.test";
-const me = { id: "1", name: "Alex", settings: {}, picture: null };
-const fixtures = {
-  "/api/session": { signedIn: true, missing: [], accounts: true, calendars: ["google"], me, workspace: { name: "Studio", logo: null } },
-  "/api/people": [me],
-  "/api/calendar": { accounts: [{ provider: "google", state: "ok" }], events: [] },
-  "/api/usage": { bytes: 24890000000, seconds: 105480, meetings: 47 },
-  "/api/folders": [{ id: "project", name: "Design", root: true, starred: true, parentId: null, level: 2 }],
-  "/api/meetings": ["Product review", "Weekly planning", "Team sync"].map((name, i) => ({
-    id: String(i), name, folderId: "project", ownerId: me.id, status: "ready", contentType: "audio/webm",
-    duration: 2350 - i * 534, createdAt: Date.now() - i * 86400000, level: 2,
-  })),
-  "/api/recorders": { sources: [], adapters: [] },
-};
-try {
+const fixtures = homeFixtures();
+await withBrowser(async (browser) => {
   for (const mobile of [false, true]) {
     const page = await browser.newPage({
       ...(mobile ? devices["iPhone 13"] : { viewport: { width: 1440, height: 800 } }),
@@ -110,4 +99,4 @@ try {
     await page.close();
   }
   console.log("Home checks passed.");
-} finally { await browser.close(); }
+});
