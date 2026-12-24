@@ -3,7 +3,7 @@ import { capabilities, defaults, webhookAddress, type Catalog, type Connection }
 import type { Session } from "../../shared/types";
 import { catalogResult, loadCatalog } from "../../src/recorders/catalog";
 import { families, showPromo } from "../../src/recorders/families";
-import { complete, initial, patch, payload, shortcuts } from "../../src/recorders/form";
+import { complete, initial, patch, payload } from "../../src/recorders/form";
 
 const saved: Connection = {
   managedBy: "user", label: "My device", provider: "onemira", id: "rc_" + "a".repeat(64), paths: ["onemira-mcp"],
@@ -55,9 +55,9 @@ test("form gates firmware, explicit opt-ins, hosted credentials and push binding
   expect(complete(dock)).toBe(true);
   dock.options.firmware = "2.0";
   expect(complete(dock)).toBe(false);
-  expect(shortcuts).not.toHaveProperty("hidock");
-  expect(shortcuts).not.toHaveProperty("pocket");
-  for (const p of ["clip", "onemira", "plaud", "omi"] as const) expect(complete({ ...initial(p), paths: [shortcuts[p]!] })).toBe(true);
+  for (const [provider, path] of [["clip", "clip-usb"], ["onemira", "onemira-okf"], ["plaud", "plaud-cli"], ["omi", "omi-gatt"]] as const) {
+    expect(complete({ ...initial(provider), paths: [path] })).toBe(true);
+  }
   expect(capabilities(["omi-gatt"], false, [], false).bridgeEligible).toBe(false);
   expect(capabilities(["plaud-mcp"], true, [], true)).toMatchObject({ bridgeEligible: true, cloud: true });
   expect(capabilities(["plaud-mcp"], true, [], false).bridgeEligible).toBe(false);

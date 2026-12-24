@@ -203,10 +203,18 @@ export async function upload(file: Blob, filename: string, language: Language, f
 export async function recorderRequest<T>(path: string, body?: object) {
   return (await call("/recorders" + path, body ? "POST" : "GET", body)).json() as Promise<T>;
 }
+// A retry of the same in-memory recording must resume its upload reservation.
+const recordingAttempts = new WeakMap<NormalizedRecording, string>();
 export async function sendRecording(source: RecorderSource, recording: NormalizedRecording, progress: (fraction: number) => void) {
-  return uploadRecording((path, method, body, claim) => persist(() =>
+  const attempt = recordingAttempts.get(recording) ?? crypto.randomUUID();
+  recordingAttempts.set(recording, attempt);
+  const result = await uploadRecording((path, method, body, claim) => persist(() =>
     call(path, method, body, undefined, claim ? { "X-Recorder-Claim": claim } : undefined)),
-    source.id, recording, { progress, expectedFolderId: source.folderId ?? null });
+    source.id, recording, { attempt, progress, expectedFolderId: source.folderId ?? null });
+  if (result.status === "pending" || result.status === "failed" || result.status === "skipped") {
+    throw new Error("Import incomplete. Please try again.");
+  }
+  return result;
 }
 
 const connections = "/recorders/connections";

@@ -32,8 +32,8 @@ test("configured families come first and retain each source once, including thos
   const sources = [pocket, { ...pocket, id: "pending", paths: [], cloud: false }];
   const tiles = families({ sources, adapters: [descriptor("pocket-rest")] });
   expect(tiles[0]?.provider).toBe("pocket");
-  expect(tiles[0]?.connected).toBe(true);
-  expect(families({ sources: [sources[1]!], adapters: [] })[0]).toMatchObject({ provider: "pocket", connected: false });
+  expect(tiles[0]?.sources).toHaveLength(2);
+  expect(families({ sources: [sources[1]!], adapters: [] })[0]).toMatchObject({ provider: "pocket", sources: [sources[1]] });
   expect(tiles.flatMap((f) => f.sources)).toEqual(sources);
   expect(tiles[0]?.paths.map((d) => d.standing)).toEqual(["official", "official", "unofficial"]);
   expect(tiles[0]?.capabilities).toEqual(["audio", "transcript", "summary", "webhooks"]);

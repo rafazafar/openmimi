@@ -1,45 +1,86 @@
-import { useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useState, type ComponentProps } from "react";
 import { catalog } from "../../shared/recorders/catalog";
-import { credentialKeys, toolFields, type Connection, type Options } from "../../shared/recorders/connections";
-import type { Provider } from "../../shared/recorders/types";
+import { toolFields, type Connection, type Options } from "../../shared/recorders/connections";
+import type { Provider, NormalizedRecording } from "../../shared/recorders/types";
 import { folderPath } from "../../shared/types";
-import { createConnection, editConnection } from "../api";
+import { createConnection, editConnection, sendRecording } from "../api";
 import { inOrder } from "../New";
 import { T } from "../prefs";
 import { Row } from "../Settings";
 import { useApp } from "../store";
-import { Checkbox, Dialog, Select } from "../ui";
+import { Checkbox, Dialog, Select, Icon } from "../ui";
 import { names } from "./families";
 import { complete, initial, patch, payload, visible, type Draft } from "./form";
 import { feedback, Proof, useProofLifetime } from "./Proof";
 
-function help(provider: Provider) {
-  switch (provider) {
-    case "pocket": return T("Create a key in Pocket Settings → Developer → API keys. For webhooks, enter the user ID and optional organization ID from your webhook setup.", "Pocket の「設定」→「開発者」→「API キー」でキーを作成します。ウェブフックにはユーザー ID と、必要に応じて組織 ID を入力します。");
-    case "omi": return T("Create an API key in Omi’s developer settings. Use your integration UID for webhooks. With Bluetooth, Connect starts capture and Stop and import uploads a WAV.", "Omi の開発者設定で API キーを作成します。ウェブフックには Omi 連携の UID を使います。Bluetooth では接続すると録音が始まり、停止して取り込むと WAV をアップロードします。");
-    case "plaud": return T("Enable Cloud Sync and use the OAuth access token issued for Plaud MCP. If you can’t export it, sign in to the local MCP tool and use the bridge. Use Plaud CLI for audio.", "クラウド同期を有効にし、Plaud MCP 用の OAuth アクセストークンを入力します。取得できない場合はローカルの MCP ツールにログインし、ブリッジを使います。音声には Plaud CLI を使います。");
-    case "essential": return T("Copy the HTTPS URL and bearer token from Essential’s MCP setup. Enter the read tool names shown for your account.", "Essential の MCP 設定から HTTPS URL とトークンをコピーし、アカウントに表示される読み取りツール名を入力します。");
-    case "onemira": return T("Select an OKF Markdown file and optional matching WAV, or use the local MCP bridge. For hosted MCP, get the URL and token from your server settings.", "OKF の Markdown と同名の WAV（任意）を選ぶか、ローカル MCP ブリッジを使います。ホスト型 MCP の URL とトークンはサーバー設定で確認します。");
-    case "clip": return T("Connect by USB and select a recording from the mounted drive after setup.", "設定後、USB で接続し、表示されたドライブから録音ファイルを選びます。");
-    case "hidock": return T("Check the model and firmware, close companion apps and opt in to both unofficial and experimental USB access.", "機種とファームウェアを確認し、専用アプリを閉じて、非公式接続と実験的な USB 機能の両方に同意してください。");
-  }
+import { Device } from "./icons";
+import { available, type Method, methods } from "./MethodPicker";
+import type { Phase } from "./DeviceImport";
+
+const DeviceImport = lazy(async () => ({ default: (await import("./DeviceImport")).DeviceImport }));
+export const sharedWarning = () => T("Anyone with the shared password can use, change or remove saved recorders.", "共通パスワードを知っている人は誰でもこの接続を利用・変更・解除できます。");
+type Props = { provider: Provider } & (
+  { old: Connection; method?: never; onCreated?: never; back?: never; onLock?: never } |
+  { old?: never; method: Method; onCreated(id: string): void; back(): void; onLock(locked: boolean): void }
+);
+
+// New recorders use the setup pane. Editing a saved connection stays in a dialog.
+function Frame({ inline, ...props }: ComponentProps<typeof Dialog> & { inline: boolean }) {
+  if (!inline) return <Dialog {...props} />;
+  return <form className="recorder-setup" aria-label={props.title} onSubmit={e => { e.preventDefault(); props.onSubmit?.(); }}>
+    {props.children}
+    <footer>{props.actions}</footer>
+  </form>;
 }
-export const sharedWarning = () => T("Anyone with the shared password can use, edit or disconnect these connections.", "共通パスワードを知っている人は誰でもこの接続を利用・変更・解除できます。");
-type Props = { provider: Provider; old?: Connection; onCreated?(id: string): void };
-export function ConnectionDialog({ provider, old, onCreated }: Props) {
-  const { session, folders, show, changed } = useApp();
-  const [draft, set] = useState(() => initial(provider, old)), [busy, setBusy] = useState(false), [error, setError] = useState("");
+
+export function ConnectionDialog({ provider, old, method, onCreated, back, onLock }: Props) {
+  const { session, folders, show, changed, say } = useApp();
+  const [draft, set] = useState(() => method ? { ...initial(provider), paths: [method] } : initial(provider, old)), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [pending, setPending] = useState<NormalizedRecording>();
+  const [target, setTarget] = useState<Connection>();
+  const live = method === "omi-gatt";
+  const locked = busy || phase !== "idle";
   const o = draft.options, v = visible(draft), name = names[provider];
   const update = (fields: Partial<Draft>) => set({ ...draft, ...fields });
   const option = (fields: Partial<Options>) => update({ options: { ...o, ...fields } });
-  const paths = catalog.filter((p) => p.provider === provider && p.state !== "stub");
+  const paths = catalog.filter((p) => p.provider === provider && p.state !== "stub" && (available(p.id) || old?.paths.includes(p.id)));
   const targets = inOrder(folders ?? []).filter(({ f }) => f.level === 2 && f.ownerId === (session.accounts ? session.me!.id : null));
   const unavailable = !!o.folderId && !targets.some(({ f }) => f.id === o.folderId);
   const valid = !busy && complete(draft) && !unavailable;
   const begin = useProofLifetime();
-  const close = () => show(null);
+  useLayoutEffect(() => {
+    onLock?.(locked || !!pending);
+    return () => onLock?.(false);
+  }, [locked, pending, onLock]);
+  const close = () => old ? show(null) : back();
+  const [title, hint] = method ? methods()[method] : [];
+  // A cancelled picker or an empty recording must never create a saved recorder.
+  async function importLive(record: NormalizedRecording) {
+    const active = begin();
+    try {
+      const connection = target ?? (await createConnection(payload(draft))).connection;
+      if (!active()) throw new Error();
+      setTarget(connection);
+      const result = await sendRecording(connection, record, () => {});
+      if (active()) {
+        onCreated?.(connection.id);
+        say(result.status === "existing" ? T("Already imported", "取り込み済み") : T("Recording imported", "録音を取り込みました"));
+        show(null);
+      }
+      return result;
+    } catch (e) {
+      if (active()) {
+        setPhase("idle");
+        setPending(record);
+        setError(T("Import failed. Your recording is still here. Try again before closing.", "取り込みに失敗しました。録音は保持されています。閉じる前に再試行してください。"));
+        changed();
+      }
+      throw e;
+    }
+  }
   async function submit() {
-    if (!valid) return;
+    if (!valid || live) return;
     const active = begin();
     setBusy(true);
     try {
@@ -55,28 +96,44 @@ export function ConnectionDialog({ provider, old, onCreated }: Props) {
   const field = (k: "uid" | "organization" | "firmware" | "endpoint", label: string, example?: string) => <label className="field"><span>{label}</span>
     <input value={o[k] ?? ""} placeholder={example} onChange={(e) => option({ [k]: e.target.value || null })} /></label>;
   const check = (k: "local" | "experimental" | "unofficial", label: string) => <label className="inline-check"><Checkbox label={label} on={o[k]} onChange={(on) => option({ [k]: on })} />{label}</label>;
-  return <Dialog wide dismissible={!busy} title={old ? T(`Edit ${name}`, `${name} の接続を編集`) : T(`Connect ${name}`, `${name} を接続`)} onClose={close} onSubmit={() => void submit()}
-    actions={<><button className="button" type="button" disabled={busy} onClick={close}>{T("Cancel", "キャンセル")}</button>
-      <button className="button primary" disabled={!valid}>{busy ? T("Saving…", "保存中…") : old ? T("Save changes", "変更を保存") : T("Connect", "接続")}</button></>}>
-    <div className="recorder-form apps" inert={busy}>
-      <p>{help(provider)}</p>
-      <div className="pair">
+  return <Frame inline={!old} wide={!!old || v.essential} dismissible={!locked} title={old ? T(`Edit ${name}`, `${name} の接続を編集`) : name} onClose={close} onSubmit={() => void submit()}
+    actions={pending ? <>
+      <button type="button" className="button plain danger" disabled={locked} onClick={() => { if (window.confirm(T("Discard this recording?", "録音を破棄しますか？"))) close(); }}>{T("Discard", "破棄")}</button>
+      <button type="button" className="button primary" disabled={locked} onClick={async () => {
+        setBusy(true);
+        try { await importLive(pending); changed(); } catch { setBusy(false); }
+      }}>{busy ? T("Importing…", "取り込み中…") : T("Retry import", "取り込みを再試行")}</button></> : <>
+      {phase === "idle" && <button className="button plain" type="button" disabled={locked} onClick={close}>
+        {old ? T("Cancel", "キャンセル") : <><Icon n="left" size={14} />{T("Back", "戻る")}</>}
+      </button>}
+      {live && <Suspense fallback={<span className="spin" />}>
+        <DeviceImport path="omi-gatt" disabled={!valid} unofficial={false} experimental={false} onPhase={setPhase} upload={importLive} />
+      </Suspense>}
+      {!live && <button className="button primary" disabled={!valid}>{busy ? T("Saving…", "保存中…") : old ? T("Save changes", "変更を保存") : T("Save settings", "設定を保存")}</button>}
+    </>}>
+    {live && ((phase !== "idle" && phase !== "review") || pending) ? <div className="omi-session">
+      <Device provider="omi" />
+      {draft.label !== name && <h3>{draft.label}</h3>}
+      {phase === "live" && <p>{T("Keep your Omi nearby and leave this window open.", "Omi を近くに置き、この画面を開いたままにしてください。")}</p>}
+    </div> : <div className="recorder-form apps" inert={locked && phase !== "review"}>
+      {!old && <div className="method-instructions"><Device provider={provider} /><h3>{phase === "review" ? T("Where should we save your recording?", "録音の保存先を選択してください") : title}</h3>{phase !== "review" && <p>{hint}</p>}</div>}
+      {(!live || phase === "review") && <div className="pair">
         <label className="field"><span>{T("Connection name", "接続名")}</span><input value={draft.label} maxLength={100} onChange={(e) => update({ label: e.target.value })} /></label>
         <label className="field"><span>{T("Save to", "保存先")}</span><Select value={o.folderId ?? ""} onChange={(id) => option({ folderId: id || null })}
           options={[["", T("Unassigned", "未分類")], ...(unavailable ? [[o.folderId!, T("Unavailable · choose again", "利用不可・選び直してください")] as const] : []),
             ...targets.map(({ f }) => [f.id, folderPath(folders!, f.id).map((p) => p.name).join(" / ")] as const)]} /></label>
-      </div>
-      <small>{T("Meetings inherit project access and workspace defaults. Audio alone starts transcription and may incur charges.", "記録はプロジェクトのアクセス権とワークスペースの既定設定を継承します。音声のみの場合は文字起こしが始まり、料金が発生する場合があります。")}</small>
-      {paths.length > 1 && <fieldset><legend>{T("Connection methods", "接続方法")}</legend>
+      </div>}
+      <small>{T("Project and workspace settings control who can see recordings. Transcription may cost extra.", "記録はプロジェクトのアクセス権とワークスペースの既定設定を継承します。音声のみの場合は文字起こしが始まり、料金が発生する場合があります。")}</small>
+      {old && paths.length > 1 && <fieldset><legend>{T("Connection methods", "接続方法")}</legend>
         {paths.map((p) => <label className="inline-check" key={p.id}><Checkbox label={p.name} on={draft.paths.includes(p.id)} onChange={(on) => {
           const paths = on ? [...draft.paths, p.id] : draft.paths.filter((id) => id !== p.id);
           update({ paths, ...(!visible({ ...draft, paths }).auth ? { token: "" } : {}) });
         }} />{p.name}{p.unofficial && <small>{T("Unofficial", "非公式")}</small>}</label>)}
       </fieldset>}
-      {v.dual && check("local", T("Allow local MCP bridge imports (no hosted token needed)", "ローカル MCP ブリッジから取り込む（ホスト用トークン不要）"))}
-      {v.auth && <label className="field"><span>{T("API key or access token", "API キーまたはアクセストークン")} · {credentialKeys[provider]}</span>
+      {v.dual && <details open={o.local}><summary>{T("Local tools", "ローカルツール")}</summary>{check("local", T("Allow local MCP bridge imports (no hosted token needed)", "ローカル MCP ブリッジから取り込む（ホスト用トークン不要）"))}</details>}
+      {v.auth && <label className="field"><span>{T("API key or access token", "API キーまたはアクセストークン")}</span>
         <input type="password" autoComplete="new-password" spellCheck={false} maxLength={16384} value={draft.token}
-          placeholder={draft.saved && !draft.clear ? T("•••••••• Saved · leave blank to keep", "•••••••• 保存済み・空欄で維持") : T("Raw value without Bearer", "Bearer を除いた値")}
+          placeholder={draft.saved && !draft.clear ? T("•••••••• Saved · leave blank to keep", "•••••••• 保存済み・空欄で維持") : T("Paste your key here", "キーを貼り付けます")}
           onChange={(e) => update({ token: e.target.value, clear: false })} /></label>}
       {draft.saved && !draft.token && (v.auth ? <Row name={T("Saved credential", "保存した認証情報")} hint={T("Remove the hosted method or switch to local access before clearing. To remove the last method, disconnect.", "削除するにはホスト型の選択を外すかローカルに切り替えます。最後の接続方法を削除する場合は接続を解除してください。")}>
         <button type="button" className="button" onClick={() => update({ clear: !draft.clear })}>{draft.clear ? T("Undo clear", "削除を取消") : T("Clear", "削除")}</button></Row>
@@ -93,9 +150,9 @@ export function ConnectionDialog({ provider, old, onCreated }: Props) {
         {provider === "pocket" && field("organization", T("Organization ID (optional)", "組織 ID（任意）"))}</div>}
       {old?.hasWebhookSecret && (!v.push || old.options.uid !== o.uid || old.options.organization !== o.organization) &&
         <p className="notice">{T("This change immediately disables the current webhook URL and secret.", "現在のウェブフック URL とシークレットは直ちに無効になります。")}</p>}
-      {v.pocket && <label className="field"><span>{T("Trusted audio hosts, comma separated (optional)", "信頼する音声ホストをカンマ区切りで入力（任意）")}</span>
-        <input placeholder="cdn.example.com" value={draft.hosts} onChange={(e) => update({ hosts: e.target.value })} /></label>}
-      {v.libre && <p>{T("PKT01 firmware 1.7 or 1.8. Choose a date and authorized session key file during import. The browser uses BLE. Wi-Fi AP requires a WifiApTransport host.", "PKT01 の 1.7 / 1.8 系に対応。取り込み時に日付と正規のセッションキーファイルを選びます。ブラウザは BLE 専用です。Wi-Fi AP には WifiApTransport 対応ホストが必要です。")}</p>}
+      {v.pocket && <details><summary>{T("Advanced", "詳細設定")}</summary><label className="field"><span>{T("Trusted audio hosts, comma separated (optional)", "信頼する音声ホストをカンマ区切りで入力（任意）")}</span>
+        <input placeholder="cdn.example.com" value={draft.hosts} onChange={(e) => update({ hosts: e.target.value })} /></label></details>}
+      {v.libre && <p>{T("After saving, select the recording date and the session key file. The key stays on this device.", "保存後に録音日とセッションキーファイルを選択してください。キーは送信されません。")}</p>}
       {(v.libre || v.dock) && <>
         <div className="pair">{v.dock && <label className="field"><span>{T("Model", "機種")}</span><Select value={o.model ?? ""} options={[["", T("Choose…", "選択…")], ["H1E", "H1E"], ["P1", "P1"]]} onChange={(model) => option({ model, firmware: null })} /></label>}
           {field("firmware", T("Firmware version", "ファームウェアバージョン"), v.libre ? "1.8.9" : o.model === "P1" ? "1.2.26 / 1.4.x" : "6.2.5 / 6.3.0")}</div>
@@ -104,7 +161,7 @@ export function ConnectionDialog({ provider, old, onCreated }: Props) {
       </>}
       {old?.hasBridgeToken && <small>{T("Changing the folder or local methods revokes the bridge token.", "フォルダやローカル接続方法の変更でブリッジトークンは無効になります。")}</small>}
       {!session.accounts && <p className="notice">{sharedWarning()}</p>}
-      {error && <p className="problem" role="alert">{error}</p>}
-    </div>
-  </Dialog>;
+    </div>}
+    {error && <p className="problem" role="alert">{error}</p>}
+  </Frame>;
 }

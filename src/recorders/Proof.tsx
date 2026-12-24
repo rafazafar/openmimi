@@ -3,8 +3,7 @@ import { webhookAddress } from "../../shared/recorders/connections";
 import { ApiError } from "../api";
 import { T } from "../prefs";
 import { useApp } from "../store";
-import { Dialog } from "../ui";
-import { Glyph } from "./icons";
+import { Dialog, Icon } from "../ui";
 
 // A late response must not reopen a proof after navigation, including a back/forward cache restore.
 export function useProofLifetime() {
@@ -48,7 +47,7 @@ export function Copy({ label, value }: { label: string; value: string }) {
     }
   }
   return <div className="recorder-copy"><small>{label}</small><code ref={ref} tabIndex={0}>{value}</code>
-    <button type="button" className="button" onClick={() => void copy()} aria-label={T(`Copy ${label}`, `${label} をコピー`)}><Glyph name="copy" />{T("Copy", "コピー")}</button>
+    <button type="button" className="button" onClick={() => void copy()} aria-label={T(`Copy ${label}`, `${label} をコピー`)}><Icon n="copy" size={15} />{T("Copy", "コピー")}</button>
     <small role="status">{status}</small></div>;
 }
 export function Proof({ secret, url, omiUid }: { secret: string; url?: string; omiUid?: string | null }) {

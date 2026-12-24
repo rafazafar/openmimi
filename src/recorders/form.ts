@@ -4,7 +4,6 @@ import { pocketFirmware } from "../../shared/recorders/protocols/pocketLibre";
 import type { Provider } from "../../shared/recorders/types";
 import { names } from "./families";
 
-export const shortcuts: Partial<Record<Provider, string>> = { clip: "clip-usb", omi: "omi-gatt", onemira: "onemira-okf", plaud: "plaud-cli" };
 const primary = { clip: "clip-usb", omi: "omi-rest", pocket: "pocket-rest", plaud: "plaud-mcp", essential: "essential-mcp", onemira: "onemira-okf", hidock: "hidock-jensen" };
 export function initial(provider: Provider, old?: Connection) {
   return { label: old?.label ?? names[provider], provider, paths: old?.paths ?? [primary[provider]],
@@ -22,7 +21,7 @@ export function visible(d: Draft) {
 }
 export function complete(d: Draft) {
   const v = visible(d), o = d.options;
-  if (!d.label.trim() || !d.paths.length || (v.push && !o.uid?.trim())) return false;
+  if ((v.auth && d.token && !d.token.trim()) || !d.label.trim() || !d.paths.length || (v.push && !o.uid?.trim())) return false;
   if (v.auth && !v.hosted && !(v.dual && o.local)) return false;
   if (v.endpoint && (!o.endpoint || (!d.token && o.endpoint !== d.originalEndpoint))) return false;
   if (v.essential && (!o.tools?.list.trim() || !o.tools.detail.trim() || (!d.token && !sameTools(d.originalTools, o.tools)))) return false;

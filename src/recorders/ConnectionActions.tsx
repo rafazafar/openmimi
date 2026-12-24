@@ -42,22 +42,19 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
   const omiUid = s.provider === "omi" ? s.options.uid : null;
   const replace = T("Rotate token", "トークンを再発行"), revoke = T("Revoke token", "トークンを無効化");
   const warning = T("The current bridge token will stop working immediately.", "現在のブリッジトークンは直ちに無効になります。");
-  const rotate = T("Rotate secret", "シークレットを再発行"), remove = T("Disconnect", "接続を解除");
+  const rotate = T("Rotate secret", "シークレットを再発行"), remove = T("Remove recorder", "登録を解除");
   return <div className="recorder-actions">
-    <div className="picture">
-      <small>{s.status === "ready" ? T("Ready", "利用可能") : s.status === "untested" ? T("Untested", "未テスト") : T("Needs attention", "要確認")}
-        {" · "}{T("Last sync", "最終同期")} {s.lastSyncAt ? when(s.lastSyncAt) : T("Never", "なし")}</small>
-      {s.hasCredentials && <small>{T("Key saved", "キー保存済み")} ••••••••</small>}
-    </div>
+    {s.lastSyncAt && <small>{T("Last sync", "最終同期")} {when(s.lastSyncAt)}</small>}
     {s.hasWebhookSecret && !s.webhookUrl && <p className="problem" role="status">{T("Webhook URL unavailable. Ask the operator to check APP_URL.", "ウェブフック URL を表示できません。管理者に APP_URL の確認を依頼してください。")}</p>}
     {s.lastError && <p className="problem" role="status">{feedback(s.lastError)}</p>}
+    <details className="recorder-settings"><summary>{T("Settings", "設定")}</summary>
     <div className="picture">
       <button className="button" disabled={busy} onClick={() => show(<ConnectionDialog provider={s.provider} old={s} />)}>{T("Edit", "編集")}</button>
-      <button className="button" disabled={busy} onClick={() => void run(test)}>{T("Test connection", "接続をテスト")}</button>
+      {s.cloud && <button className="button" disabled={busy} onClick={() => void run(test)}>{T("Test connection", "接続をテスト")}</button>}
       <button className="button plain danger" disabled={busy} onClick={() => confirm(remove,
         T("Imported meetings stay. Deliveries and bridge access stop. Reconnecting can import duplicates.", "取り込んだ記録は残ります。配信とブリッジの利用は停止します。再接続すると重複して取り込む場合があります。"), () => disconnect(s))}>{remove}</button>
     </div>
-    <details><summary>{T("Connection ID", "接続 ID")}{s.hasWebhookSecret && T(" & webhooks", "・ウェブフック")}{s.bridgeEligible && T(" & bridge", "・ブリッジ")}</summary>
+    <details><summary>{T("Advanced", "詳細設定")}{s.hasWebhookSecret && T(" & webhooks", "・ウェブフック")}{s.bridgeEligible && T(" & bridge", "・ブリッジ")}</summary>
       <div className="recorder-details">
         <Copy label={T("Connection ID", "接続 ID")} value={s.id} />
         {s.webhookUrl && <>
@@ -84,6 +81,7 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
           </> : <button className="button" disabled={busy} onClick={() => void run(issue)}>{T("Generate bridge token", "ブリッジトークンを発行")}</button>}</div>
         </>}
       </div>
+    </details>
     </details>
   </div>;
 }

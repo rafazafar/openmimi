@@ -17,6 +17,11 @@ try {
   const url = "https://mimi.test/api/hooks/recorders/omi/wh_test", uid = "a+b&c";
   const release = Promise.withResolvers();
   let failed = false;
+  const errors = [], uploads = [], syncs = [];
+  page.on("pageerror", e => errors.push(e.message));
+  const snap = async name => {
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/" + name + ".png", animations: "disabled" });
+  };
   await page.route("**/*", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/recorders") return route.fulfill({ path: "dist/index.html" });
@@ -25,6 +30,22 @@ try {
     if (path === "/api/folders") return route.fulfill({ json: [{ id: "shared", name: "Shared project", parentId: null, ownerId: null, level: 2 }] });
     if (path === "/api/recorders") return failed ? route.fulfill({ status: 503 }) : route.fulfill({ json: { adapters: [], sources } });
     const revision = route.request().headers()["if-match"];
+    if (path === "/api/recorders/new-omi/import") {
+      uploads.push(route.request().postDataJSON());
+      if (uploads.length === 1) return route.fulfill({ status: 409, json: { code: "unavailable" } });
+      return route.fulfill({ json: { status: "created", id: "demo" } });
+    }
+    if (path === "/api/recorders/connections/cloud/test") return route.fulfill({ json: { checked: "vendor" } });
+    if (path === "/api/recorders/cloud/sync") {
+      syncs.push(route.request().postDataJSON().selection);
+      return route.fulfill({ json: { job: "cloud-job" } });
+    }
+    if (path === "/api/recorders/jobs/cloud-job") return route.fulfill({ json: { state: "done", result: syncs.length === 1 ? { items: [{ id: "first", status: "created" }], next: "second" } : { items: [] } } });
+    if (path === "/api/recorders/bridge/import") return route.fulfill({ json: { id: "notes", status: "created" } });
+    if (path === "/api/recorders/connections/cloud" && route.request().method() === "DELETE") {
+      sources.splice(sources.findIndex(s => s.id === "cloud"), 1);
+      return route.fulfill({ status: 204 });
+    }
     if (path === "/api/recorders/device/import") {
       const body = route.request().postDataJSON();
       reservations.push(body);
@@ -38,6 +59,11 @@ try {
     if (path === "/api/recorders/device/uploads/meeting/finish") return route.fulfill({ json: { id: "meeting", status: "created" } });
     if (path === "/api/recorders/connections") {
       const input = route.request().postDataJSON();
+      if (input.paths.includes("omi-gatt")) {
+        const connection = { ...device, ...input, id: "new-omi" };
+        sources.push(connection);
+        return route.fulfill({ status: 201, json: { connection } });
+      }
       const connection = { ...device, ...input, id: "push", revision: 1, hasWebhookSecret: true, webhookUrl: null };
       sources.push(connection);
       return route.fulfill({ status: 201, json: { connection, webhookUrl: url, webhookSecret: "initial-secret" } });
@@ -53,6 +79,11 @@ try {
       return route.fulfill({ status: 409, json: { code: "stale_connection" } });
     }
     if (path === "/api/recorders/connections/bridge/bridge-token") {
+      if (route.request().method() === "DELETE") {
+        bridge.revision++;
+        bridge.hasBridgeToken = false;
+        return route.fulfill({ status: 204 });
+      }
       issuance.push({ ...route.request().postDataJSON(), revision });
       bridge.revision++;
       if (!bridge.hasBridgeToken) {
@@ -70,28 +101,115 @@ try {
     return route.fulfill({ json: [] });
   });
   await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async value => { window.copied = value; } } });
     const characteristic = Object.assign(new EventTarget(), {
       async readValue() { return new DataView(new ArrayBuffer(1)); },
       async startNotifications() {
         window.streaming = true;
         this.value = new DataView(new Uint8Array([0, 0, 0, 1, 2, 3, 4]).buffer);
-        this.dispatchEvent(new Event("characteristicvaluechanged"));
+        window.deliver = () => this.dispatchEvent(new Event("characteristicvaluechanged"));
+        if (!window.holdAudio) window.deliver();
       },
     });
     const gatt = { async connect() { return this; }, disconnect() { window.streaming = false; },
       async getPrimaryService() { return { getCharacteristic: () => characteristic }; } };
-    Object.defineProperty(navigator, "bluetooth", { value: { requestDevice: async () => Object.assign(new EventTarget(), { gatt }) } });
+    Object.defineProperty(navigator, "usb", { value: { requestDevice: async () => { throw new DOMException("", "NotFoundError"); } } });
+    Object.defineProperty(navigator, "bluetooth", { value: { requestDevice: async () => {
+      if (window.failure) throw new DOMException("", window.failure);
+      return Object.assign(new EventTarget(), { gatt });
+    } } });
   });
   await page.goto("https://mimi.test/recorders");
   const group = page.getByRole("group", { name: "Desk" }), dialog = page.getByRole("dialog");
   const button = (scope, name) => scope.getByRole("button", { name, exact: true });
-  await page.locator('[aria-labelledby="family-clip"] .recorder-badge', { hasText: "Needs attention" }).waitFor();
-  await button(group, "Connect").click();
+  const settings = async scope => {
+    const panel = scope.locator(".recorder-settings");
+    if (!await panel.evaluate(d => d.open)) await panel.locator(":scope > summary").click();
+  };
+  const advanced = async scope => {
+    await settings(scope);
+    await scope.locator(".recorder-settings details > summary").click();
+  };
+  const pane = page.locator("#recorder-pane"), form = pane.locator(".recorder-setup");
+  const choices = page.locator(".recorder-choice"), methods = pane.locator("[data-method]");
+  const select = async provider => {
+    await page.locator("#choice-" + provider).click();
+    if (await button(pane, "Add another").isVisible()) await button(pane, "Add another").click();
+  };
+  const pick = async id => {
+    const option = pane.locator('[data-method="' + id + '"]');
+    if (!await option.isVisible()) await pane.getByText("Advanced options").click();
+    await option.click();
+  };
+  await page.locator("#recorder-device").waitFor();
+  await snap("saved");
+  await page.locator("#choice-clip").click();
+  await page.getByRole("group", { name: "Offline" }).getByText(/Needs attention/).waitFor();
+  assert.equal(await page.getByText("Connected", { exact: true }).count(), 0);
+  assert.equal(await choices.count(), 7);
+  const visited = new Set();
+  for (const choice of await choices.all()) {
+    await select((await choice.getAttribute("id")).slice(7));
+    await methods.first().waitFor();
+    for (const method of await methods.all()) {
+      const id = await method.getAttribute("data-method");
+      await pick(id);
+      if (id !== "omi-gatt") await form.getByLabel("Connection name").waitFor();
+      await button(form, "Back").click();
+      visited.add(id);
+    }
+  }
+  assert.equal(visited.size, 13);
+  await page.locator("#choice-plaud").click();
+  await button(pane, "Import audio file").click();
+  await dialog.getByText("Upload & transcribe", { exact: true }).first().waitFor();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 375, height: 740 });
+  await button(pane, "Recorders").click();
+  await select("omi");
+  await snap("methods-mobile");
+  await pick("omi-gatt");
+  await button(form, "Choose Omi and record").waitFor();
+  assert(await form.evaluate(d => d.scrollWidth <= d.clientWidth));
+  await snap("setup-mobile");
+  await button(form, "Back").click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await snap("methods");
+  await pick("omi-gatt");
+  const start = "Choose Omi and record";
+  for (const failure of ["NotFoundError", "NetworkError"]) {
+    await page.evaluate(value => window.failure = value, failure);
+    await button(form, start).click();
+    await button(form, start).waitFor();
+    assert.equal(await form.getByRole("alert").count(), Number(failure === "NetworkError"));
+  }
+  await page.evaluate(() => { window.failure = null; window.holdAudio = true; });
+  await button(form, start).click();
+  await page.waitForFunction(() => window.streaming);
+  assert(await form.getByText(/Waiting for the device/).isVisible());
+  await button(form, "Cancel").click();
+  await page.waitForFunction(() => !window.streaming);
+  await button(form, start).click();
+  await page.waitForFunction(() => window.streaming);
+  await page.evaluate(() => window.deliver());
+  await button(form, "Stop and review").waitFor();
+  await snap("live");
+  page.once("dialog", d => d.dismiss());
+  await page.locator('a[href="/"]:visible').first().click();
+  assert(await button(form, "Stop and review").isVisible());
+  page.once("dialog", d => d.accept());
+  await button(form, "Discard").click();
+  await button(form, "Back").click();
+  await button(pane, "Back").click();
+  assert.equal(sources.length, 3);
+  assert.equal(reservations.length, 0);
+  await page.evaluate(() => window.holdAudio = false);
+  await button(group, start).click();
   await page.waitForFunction(() => window.streaming);
   failed = true;
   await page.evaluate(() => dispatchEvent(new Event("focus")));
   await page.getByText(/Couldn’t refresh connections/).waitFor();
-  assert(await button(group, "Stop and import").isVisible());
+  assert(await button(group, "Stop and review").isVisible());
   assert(await page.evaluate(() => window.streaming));
   failed = false;
   await button(page, "Retry").click();
@@ -102,7 +220,9 @@ try {
   Object.assign(device, { folderId: "shared", options: { ...device.options, folderId: "shared" }, revision: 2 });
   await page.evaluate(() => dispatchEvent(new Event("focus")));
   await group.getByText(/Shared project/).waitFor();
-  await button(group, "Stop and import").click();
+  await button(group, "Stop and review").click();
+  assert.equal(reservations.length, 0);
+  await button(group, "Import recording").click();
   const retry = button(group, "Retry import to Shared project");
   await retry.waitFor();
   assert.deepEqual(reservations.map((r) => r.expectedFolderId), [null]);
@@ -111,6 +231,8 @@ try {
   assert.deepEqual(reservations.map((r) => r.expectedFolderId), [null, "shared"]);
   assert.deepEqual(reservations[1].recording, reservations[0].recording);
 
+  await settings(group);
+  assert.equal(await button(group, "Test connection").count(), 0);
   await button(group, "Edit").click();
   await dialog.getByText("Omi webhooks", { exact: true }).click();
   await dialog.getByLabel("Vendor user ID").fill(uid);
@@ -124,12 +246,19 @@ try {
   await dialog.getByText("one-time-proof").waitFor();
   const callback = url + "?uid=a%2Bb%26c";
   assert(await dialog.getByText(callback, { exact: true }).isVisible());
+  await button(dialog, "Copy Webhook URL").click();
+  assert.equal(await page.evaluate(() => window.copied), callback);
   await button(dialog, "Done").click();
-  await group.locator("summary").click();
+  await advanced(group);
   await group.getByText(callback, { exact: true }).waitFor();
 
+  await page.locator("#choice-onemira").click();
   const actions = page.getByRole("group", { name: "Bridge", exact: true });
-  await actions.locator("summary").click();
+  const picker = page.waitForEvent("filechooser");
+  await actions.getByText("Import files").click();
+  await (await picker).setFiles({ name: "test.md", mimeType: "text/markdown", buffer: Buffer.from("---\nid: notes\ntitle: Test\n---\n## Transcript\nHello") });
+  await actions.getByText("Open meeting").waitFor();
+  await advanced(actions);
   await button(actions, "Generate bridge token").click();
   await button(actions, "Rotate token").click();
   await dialog.getByText(/will stop working immediately/).waitFor();
@@ -139,33 +268,38 @@ try {
   assert.deepEqual(issuance, [{ replace: false, revision: '"1"' }, { replace: true, revision: '"2"' }]);
   await button(dialog, "Done").click();
 
-  await button(page.getByRole("group", { name: "Updated bridge" }), "Disconnect").click();
+  await button(page.getByRole("group", { name: "Updated bridge" }), "Remove recorder").click();
   bridge.revision++;
   bridge.label = "Edited bridge";
   await page.evaluate(() => dispatchEvent(new Event("focus")));
   const edited = page.getByRole("group", { name: "Edited bridge", includeHidden: true });
   await edited.waitFor();
-  await button(dialog, "Disconnect").click();
+  await button(dialog, "Remove recorder").click();
   await page.getByText(/Review the refreshed settings and confirm again/).waitFor();
   assert.deepEqual(disconnects, ['"3"']);
-  await button(edited, "Disconnect").click();
-  await dialog.getByText(/Disconnect · Edited bridge/).waitFor();
+  await button(edited, "Remove recorder").click();
+  await dialog.getByText(/Remove recorder · Edited bridge/).waitFor();
   await button(dialog, "Cancel").click();
   assert.equal(disconnects.length, 1);
 
+  await button(edited, "Revoke token").click();
+  await button(dialog, "Revoke token").click();
+  await button(edited, "Generate bridge token").waitFor();
+  assert.equal(bridge.hasBridgeToken, false);
+
   // Without APP_URL only one-time responses include the callback.
-  await button(page, "Add another · Omi").click();
-  await dialog.getByLabel("Connection name").fill("Fallback");
-  await dialog.getByText("Omi webhooks", { exact: true }).click();
-  await dialog.getByLabel("Vendor user ID").fill(uid);
-  await dialog.locator('input[type="password"]').fill("test-key");
-  await button(dialog, "Connect").click();
+  await select("omi");
+  await pick("omi-push");
+  await form.getByLabel("Connection name").fill("Fallback");
+  assert(await button(form, "Save settings").isDisabled());
+  await form.getByLabel("Vendor user ID").fill(uid);
+  await button(form, "Save settings").click();
   await dialog.getByText("initial-secret").waitFor();
   await button(dialog, "Done").click();
   await page.reload();
   const fallback = page.getByRole("group", { name: "Fallback" });
   await fallback.getByText(/Webhook URL unavailable/).waitFor();
-  await fallback.locator("summary").click();
+  await advanced(fallback);
   await button(fallback, "Rotate secret").click();
   await button(dialog, "Rotate secret").click();
   await dialog.getByText("rotated-secret").waitFor();
@@ -173,13 +307,48 @@ try {
   assert.deepEqual(rotations, ['"1"']);
   await button(dialog, "Done").click();
 
-  await button(group, "Connect").click();
+  await select("omi");
+  await pick("omi-gatt");
+  await button(form, start).click();
+  await button(form, "Stop and review").click();
+  await button(form, "Import recording").waitFor();
+  assert.equal(uploads.length, 0);
+  assert(await choices.first().isDisabled());
+  await form.getByLabel("Connection name").fill("Pendant");
+  await form.locator("select").selectOption("shared");
+  await snap("review");
+  await button(form, "Import recording").click();
+  await button(form, "Retry import").click();
+  await form.waitFor({ state: "hidden" });
+  await page.locator("#recorder-new-omi").waitFor();
+  assert.equal(uploads.length, 2);
+  assert.equal(sources.find(s => s.id === "new-omi").options.folderId, "shared");
+  assert.deepEqual(uploads[0], uploads[1]);
+  assert.equal(sources.length, 5);
+  sources.push({ ...device, id: "cloud", label: "Cloud", paths: ["omi-rest"], cloud: true, audio: true });
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  const cloud = page.locator("#recorder-cloud");
+  await cloud.waitFor();
+  await settings(cloud);
+  await button(cloud, "Test connection").click();
+  await page.getByText("Vendor connection verified.").waitFor();
+  await cloud.getByLabel("Include audio").check();
+  await button(cloud, "Sync recordings").click();
+  await button(cloud, "Next page").click();
+  await cloud.getByText(/No recordings found/).waitFor();
+  assert.deepEqual(syncs, [{ audio: true }, { audio: true }]);
+  await settings(cloud);
+  await button(cloud, "Remove recorder").click();
+  await button(dialog, "Remove recorder").click();
+  await cloud.waitFor({ state: "detached" });
+  assert.deepEqual(errors, []);
+  await button(group, start).click();
   await page.waitForFunction(() => window.streaming);
   session.signedIn = false;
   await page.evaluate(() => dispatchEvent(new Event("signed-out")));
   await page.waitForFunction(() => !window.streaming);
   assert.equal(await page.locator("#recorder-device").count(), 0);
-  console.log("Recorder catalog, Bluetooth lifetime and retry, save dialog, confirmations and webhook rotation passed");
+  console.log("Recorder setup, Bluetooth capture and retry, sync, files, credentials and removal passed");
 } finally {
   await browser.close();
 }

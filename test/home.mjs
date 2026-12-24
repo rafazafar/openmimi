@@ -24,6 +24,10 @@ try {
       locale: "en-US", permissions: ["microphone"],
     });
     page.setDefaultTimeout(4000);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "bluetooth", { value: undefined });
+      Object.defineProperty(navigator, "usb", { value: undefined });
+    });
     const errors = [];
     page.on("pageerror", e => { errors.push(e.message); console.error(e.stack); });
     let requests = 0;
@@ -57,6 +61,31 @@ try {
     await promo.focus();
     await page.keyboard.press("Enter");
     await page.locator(".recorders h1").waitFor();
+    const cards = page.locator(".recorder-art img");
+    assert.equal(await cards.count(), 7);
+    await cards.evaluateAll(images => Promise.all(images.map(image => image.decode())));
+    assert.equal(new Set(await cards.evaluateAll(images => images.map(image => image.src))).size, 7);
+    if (process.env.SHOTS) {
+      await page.setViewportSize({ width: mobile ? 390 : 1480, height: mobile ? 4200 : 1900 });
+      const wrap = page.locator(".recorder-wrap");
+      const path = process.env.SHOTS + (mobile ? "/products-mobile" : "/products");
+      await wrap.screenshot({ path: path + ".png", scale: "css", animations: "disabled" });
+      await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+      await wrap.screenshot({ path: path + "-dark.png", scale: "css", animations: "disabled" });
+    }
+    // No hardware picker is available in this browser.
+    await page.locator("#choice-omi").click();
+    const pane = page.locator("#recorder-pane");
+    assert.equal(await pane.locator('[data-method="omi-gatt"]').count(), 0);
+    assert(await pane.locator('[data-method="omi-rest"]').isVisible());
+    if (mobile) await page.keyboard.press("Escape");
+    await page.locator("#choice-hidock").click();
+    assert.equal(await pane.locator('[data-method="hidock-jensen"]').count(), 0);
+    await pane.getByText(/Chrome or Edge/).waitFor();
+    if (mobile) {
+      await page.keyboard.press("Escape");
+      await page.locator("#choice-hidock").waitFor();
+    }
     await page.goBack();
     await promo.waitFor();
     await page.goto(origin + "/records/recent");

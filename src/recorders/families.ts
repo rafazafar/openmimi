@@ -15,7 +15,7 @@ export function families(data?: Catalog | null) {
     const models = [...new Set(paths.flatMap((d) => d.models))];
     const capabilities = features.filter((k) => paths.some((d) => d.state !== "stub" && d.capabilities[k]));
     const sources = (data?.sources ?? []).filter((s) => s.provider === provider);
-    return { provider, name: names[provider], models, capabilities, paths, sources, connected: sources.some((s) => s.paths.length > 0) };
+    return { provider, name: names[provider], models, capabilities, paths, sources };
   }).sort((a, b) => Number(!!b.sources.length) - Number(!!a.sources.length)
     || Number(a.paths.every((p) => p.unofficial)) - Number(b.paths.every((p) => p.unofficial)));
 }

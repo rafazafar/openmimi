@@ -29,11 +29,14 @@ function audio(blob: Blob, filename: string) {
 export function omiGatt(port: GattTransport, decoder?: OpusDecoderPort): RecorderAdapter {
   return { descriptor: descriptor("omi-gatt"), capture: (signal) => omiCapture(port, decoder, signal) };
 }
-export async function captureWav(adapter: RecorderAdapter, signal: AbortSignal): Promise<NormalizedRecording> {
+export async function captureWav(adapter: RecorderAdapter, signal: AbortSignal, onAudio?: (pcm: Uint8Array) => void): Promise<NormalizedRecording> {
   check(adapter.descriptor.id === "omi-gatt" && adapter.capture);
   const start = Date.now(), pcm = buffer();
   try {
-    for await (const chunk of adapter.capture(signal)) pcm.add(chunk);
+    for await (const chunk of adapter.capture(signal)) {
+      pcm.add(chunk);
+      if (chunk.byteLength) onAudio?.(chunk);
+    }
   } catch (e) {
     if (!signal.aborted || signal.reason !== "save") throw e;
   }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import type { IngestResult, NormalizedRecording, RecorderDescriptor } from "../../shared/recorders/types";
 import { folderPath } from "../../shared/types";
 import { ApiError, recorderRequest, sendRecording } from "../api";
@@ -6,20 +6,28 @@ import { T } from "../prefs";
 import { Row } from "../Settings";
 import { useApp } from "../store";
 import { Link } from "../ui";
+import { ConnectionActions } from "./ConnectionActions";
 import type { Source } from "./families";
 import { feedback } from "./Proof";
 
 const DeviceImport = lazy(async () => ({ default: (await import("./DeviceImport")).DeviceImport }));
 type Report = { state: string; result?: { items?: IngestResult[]; code?: string; next?: string } };
 
-export function RecorderPanel({ source, adapters }: { source: Source; adapters: RecorderDescriptor[] }) {
+export function RecorderPanel({ source, adapters, onWorking }: { source: Source; adapters: RecorderDescriptor[]; onWorking(id?: string): void }) {
   const { attempt, folders, session } = useApp(), [busy, setBusy] = useState(false), [audio, setAudio] = useState(false), [progress, setProgress] = useState("");
   const [items, setItems] = useState<IngestResult[]>([]), [more, setMore] = useState(false);
   const [empty, setEmpty] = useState(false);
+  const [capturing, setCapturing] = useState(false);
   const [pending, setPending] = useState<NormalizedRecording>();
+  useLayoutEffect(() => {
+    if (!(busy || capturing || pending)) return;
+    onWorking(source.id);
+    return () => onWorking();
+  }, [busy, capturing, pending, source.id, onWorking]);
   const device = source.paths.find((p) => ["omi-gatt", "pocket-libre", "hidock-jensen"].includes(p));
   const okf = source.paths.includes("onemira-okf"), clip = source.paths.includes("clip-usb");
   const flags = source.managedBy === "user" ? source.options : adapters.find((d) => d.id === device);
+  const captureSource = useRef<Source | null>(null);
   const picker = useRef<Source | null>(null);
   const destination = source.folderId ? folderPath(folders ?? [], source.folderId).map((f) => f.name).join(" / ") || source.folderId : T("Unassigned", "未分類");
   const run = async (work: () => Promise<IngestResult[]>) => {
@@ -57,10 +65,12 @@ export function RecorderPanel({ source, adapters }: { source: Source; adapters: 
     try {
       const item = await sendRecording(started, record, (fraction) => setProgress(Math.round(fraction * 100) + "%"));
       setPending(undefined);
+      setCapturing(false);
       return item;
     } catch (e) {
+      setCapturing(false);
+      if (device === "omi-gatt" || (e instanceof ApiError && e.code === "configuration_changed")) setPending(record);
       if (!(e instanceof ApiError && e.code === "configuration_changed")) throw e;
-      setPending(record);
       throw new Error(T("Recorder settings changed. Review the destination before retrying.", "録音設定が変更されました。保存先を確認してから再試行してください。"));
     } finally { setProgress(""); }
   };
@@ -76,20 +86,21 @@ export function RecorderPanel({ source, adapters }: { source: Source; adapters: 
     return record ? [await upload(record, started)] : [];
   };
   return <><Row name={source.label} off={!adapters.length} hint={<>
-    {adapters.map((d) => d.name).join(" · ") || T("Check server credentials", "サーバーの認証情報を確認してください")} · {destination}<br />
-    {session.workspace?.newRecords === "private" && session.accounts ? T("Private by default. Project members inherit access.", "既定は非公開です。プロジェクトのアクセス権を継承します。") : T("Workspace members may have access.", "ワークスペースのメンバーが閲覧できる場合があります。")}
+    {adapters.length ? T(`Save to ${destination}`, `保存先　${destination}`) : T("Needs attention. Ask your administrator to check the settings.", "管理者に設定の確認を依頼してください。")}
+    <br />
+    {(clip || okf || source.audio || device) && (session.workspace?.newRecords === "private" && session.accounts ? T("Private by default. Project members inherit access.", "既定は非公開です。プロジェクトのアクセス権を継承します。") : T("Workspace members may have access.", "ワークスペースのメンバーが閲覧できる場合があります。"))}
     {empty && T(" No recordings found.", " 該当する記録がありません。")}
-    {(clip || okf || source.audio || device) && T(" Audio alone starts transcription and may incur charges.", " 音声のみの場合は文字起こしを開始し、料金が発生する場合があります。")}
+    {(clip || okf || source.audio || device) && T(" Transcription may cost extra.", " 音声のみの場合は文字起こしを開始し、料金が発生する場合があります。")}
     {items.map((item, i) => <span key={i}> · {item.id ? <Link to={"/m/" + item.id}>{item.status === "existing" ? T("Already imported", "取り込み済み") : T("Open meeting", "記録を開く")}</Link> : T("Skipped", "スキップ")}</span>)}
   </>}>
     {busy ? <span role="status">{T("Importing…", "取り込み中…")} {progress}</span> : pending ? <span className="picture">
       <span role="status">{T("Recording kept on this page. Check the destination before importing.", "このページで録音を保持しています。取り込む前に保存先を確認してください。")}</span>
       <button className="button" onClick={() => void run(async () => [await upload(pending)])}>{T(`Retry import to ${destination}`, `${destination} への取り込みを再試行`)}</button>
-      <button className="button plain" onClick={() => setPending(undefined)}>{T("Discard recording", "録音を破棄")}</button>
-    </span> : <span className="picture">
+      <button className="button plain" onClick={() => { if (window.confirm(T("Discard this recording?", "録音を破棄しますか？"))) setPending(undefined); }}>{T("Discard recording", "録音を破棄")}</button>
+    </span> : capturing ? null : <span className="picture">
       {source.cloud && <>{source.audio && <label className="inline-check"><input type="checkbox" checked={audio} onChange={(e) => { setAudio(e.target.checked); setMore(false); }} />{T("Include audio", "音声を含める")}</label>}
-        <button type="button" className="button" onClick={() => void run(sync)}>{more ? T("Next page", "次のページ") : T("Sync recordings", "録音を同期")}</button></>}
-      {(clip || okf) && window.isSecureContext && <label className="button recorder-picker">{T("Import files", "ファイルを取り込む")}<input className="sr" type="file" multiple={okf} accept={okf ? ".md,.wav" : undefined} onClick={() => { picker.current = source; }} onChange={(e) => {
+        <button type="button" className="button primary" onClick={() => void run(sync)}>{more ? T("Next page", "次のページ") : T("Sync recordings", "録音を同期")}</button></>}
+      {(clip || okf) && window.isSecureContext && <label className="button primary recorder-picker">{T("Import files", "ファイルを取り込む")}<input className="sr" type="file" multiple={okf} accept={okf ? ".md,.wav" : undefined} onClick={() => { picker.current = source; }} onChange={(e) => {
         const files = Array.from(e.currentTarget.files ?? []);
         e.currentTarget.value = "";
         const started = picker.current ?? source;
@@ -98,8 +109,14 @@ export function RecorderPanel({ source, adapters }: { source: Source; adapters: 
       }} /></label>}
     </span>}
   </Row>
+    {source.managedBy === "user" && !source.cloud && !clip && !okf && !device && source.bridgeEligible && !source.hasBridgeToken &&
+      <p className="hint">{T("Open Settings → Advanced to generate a bridge token.", "「設定」→「詳細設定」でブリッジトークンを発行してください。")}</p>}
     {!pending && device && window.isSecureContext && <Suspense fallback={null}>
-      <DeviceImport unofficial={!!flags?.unofficial} experimental={!!flags?.experimental} upload={upload} path={device} model={source.model} firmware={source.firmware} done={(item) => setItems([item])} />
+      <DeviceImport disabled={busy} onPhase={phase => {
+        setCapturing(phase !== "idle");
+        if (phase === "connecting") { captureSource.current = source; setItems([]); setEmpty(false); }
+      }} unofficial={!!flags?.unofficial} experimental={!!flags?.experimental} upload={record => upload(record, captureSource.current ?? source)} path={device} model={source.model} firmware={source.firmware} done={(item) => setItems([item])} />
     </Suspense>}
+    {!busy && !pending && !capturing && (source.managedBy === "user" ? <ConnectionActions source={source} /> : <small>{T("Managed by the workspace administrator", "管理者が設定しています")}</small>)}
   </>;
 }
