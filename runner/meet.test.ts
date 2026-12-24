@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { installCapture, join } from "./meet.ts";
+
+test(
+  "admission and notice precede capture, refusal and timeout never record",
+  { skip: !process.env.CHROMIUM },
+  async (t) => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+    t.after(() => browser.close());
+    for (const result of ["refused", "not-admitted", "accepted"]) {
+      const page = await browser.newPage(),
+        phases: string[] = [];
+      await page.setContent(`<input aria-label="Your name"><button>Ask to join</button><section></section><script>
+ const root=document.querySelector('section');
+ document.querySelector('button').onclick=()=>{
+ root.innerHTML=${JSON.stringify(result === "refused" ? "Access denied" : result === "accepted" ? "<button>Leave call</button><button>Chat with everyone</button><textarea></textarea>" : "")};
+ };
+ document.addEventListener("keydown",e=>{if(e.key==="Enter"){const p=document.createElement('p');p.innerText=e.target.value;root.appendChild(p)}});
+ window.startCapture=async()=>{if(!root.innerText.includes("録音中"))throw Error("no notice");root.innerHTML="";};
+ </script>`);
+      const failure = await join(page, true, new AbortController().signal, (p) => phases.push(p), 100);
+      assert.equal(failure, result === "accepted" ? undefined : result);
+      assert.deepEqual(phases, result === "accepted" ? ["lobby", "recording"] : ["lobby"]);
+      await page.close();
+    }
+  },
+);
+
+test(
+  "Chrome forwards incoming WebRTC frames only after the notice",
+  { skip: !process.env.CHROMIUM },
+  async (t) => {
+    const browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM,
+      args: ["--autoplay-policy=no-user-gesture-required"],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await installCapture(page);
+    let received = 0;
+    await page.exposeFunction("receivePCM", (data: string) => {
+      received += Buffer.from(data, "base64").length;
+    });
+    await page.goto("data:text/html,<title>Local WebRTC fixture</title>");
+    await page.evaluate(() => {
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      const peer = new RTCPeerConnection();
+      peer.dispatchEvent(
+        new RTCTrackEvent("track", {
+          track: stream.getAudioTracks()[0]!,
+          receiver: peer.addTransceiver("audio").receiver,
+          transceiver: peer.getTransceivers()[0]!,
+        }),
+      );
+    });
+    assert.equal(received, 0);
+    await page.evaluate(() => window.startCapture());
+    await t.waitFor(() => received > 0, { timeout: 5000 });
+    assert.equal(received % 8192, 0);
+  },
+);

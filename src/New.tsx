@@ -1,3 +1,5 @@
+import { meetLink } from "../shared/runner";
+import { sendRecorder } from "./Runners";
 import { speechCapabilities } from "../shared/speech";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readLink } from "../shared/links";
@@ -417,6 +419,7 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
     [url, setUrl] = useState(""),
     [busy, setBusy] = useState(false),
     [problem, setProblem] = useState(""),
+    meet = meetLink(url),
     link = readLink(url);
   const what =
     link &&
@@ -436,11 +439,13 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
         if (!busy) show(null);
       }}
       onSubmit={async () => {
-        if (!link || busy) return;
+        if ((!link && !meet) || busy) return;
         setBusy(true);
         setProblem("");
         try {
-          const id = await meetingsApi.fromLink(url, place.language, place.folder);
+          const id = meet
+            ? await sendRecorder(meet, place)
+            : await meetingsApi.fromLink(url, place.language, place.folder);
           show(null);
           changed();
           go(`/m/${id}`);
@@ -454,15 +459,15 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
           <button type="button" className="button" disabled={busy} onClick={() => show(null)}>
             {T("Cancel", "キャンセル")}
           </button>
-          <button className="button primary" disabled={!link || busy}>
+          <button className="button primary" disabled={(!link && !meet) || busy}>
             {busy && <span className="spin" aria-hidden="true" />}
-            {T("Start transcription", "文字起こしを開始")}
+            {meet ? T("Send recorder", "レコーダーを送信") : T("Start transcription", "文字起こしを開始")}
           </button>
         </>
       }
     >
       <label className="field">
-        <span>{T("Link to a video or audio file", "動画または音声のリンク")}</span>
+        <span>{T("Google Meet, video or audio link", "Google Meet、動画または音声のリンク")}</span>
         <textarea
           className="url-box"
           autoFocus
@@ -492,9 +497,14 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
           }}
         />
       </label>
-      <p className={url.trim() && !link ? "problem small-text" : "hint"}>
+      <p className={url.trim() && !meet && !link ? "problem small-text" : "hint"}>
         {url.trim()
-          ? (what ?? T("This is not a complete link.", "正しいリンクではありません。"))
+          ? meet
+            ? T(
+                "The host must admit OpenMimi. It announces recording in chat.",
+                "主催者の参加承認が必要です。チャットで録音を通知します。",
+              )
+            : (what ?? T("This is not a complete link.", "正しいリンクではありません。"))
           : T(
               "Anyone must be able to open the link without signing in.",
               "サインインなしで誰でも開けるリンクが必要です。",

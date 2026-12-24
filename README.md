@@ -178,6 +178,50 @@ If you registered the app for your organization only (single tenant), also set `
 
 What OpenMimi keeps to reach a calendar is encrypted with the client secret. If you replace a secret, everyone who used it has to connect again. **Disconnect** deletes it, and also withdraws the access at Google. Microsoft has no way for an app to do that, so people remove it in their Microsoft account.
 
+## Meeting runners
+
+A runner joins calls and saves audio. It needs outgoing connections only. Run it on a machine that you trust. **The operator can hear the calls and see the Discord bot token.** Use a separate runner and data volume for each OpenMimi site. Tell all participants about recording and transcription. Get their permission before you start.
+
+1. Apply the database migrations when you update OpenMimi. Keep the usual Cloudflare Access bypass for `/p/*`. The Worker authenticates runner requests and checks Discord signatures on this path.
+2. As an admin, open **Workspace settings → Runners**. Enter a name. Select **Include Google Meet** if necessary. Select **Add runner**.
+3. Copy the command now. OpenMimi stores only a hash of the key. Keep the command out of logs and shared shell history.
+4. Run the command on a Docker host. Verify that the page shows **Online** and the correct number of slots. To disconnect every instance that uses a key, select **Revoke key**.
+
+The command uses the GitHub Container Registry. Before the first image release, build the required tag locally from the repository root.
+
+```sh
+docker build -f runner/Dockerfile -t ghcr.io/rafazafar/openmimi-runner .
+docker build -f runner/Dockerfile.browser -t ghcr.io/rafazafar/openmimi-runner:browser .
+```
+
+The manual **Publish runner images** workflow builds both tags for Linux AMD64 and ARM64. The standard image has one Discord slot and one finishing slot. The browser image adds one Meet slot. Adjust `DISCORD_SLOTS`, `FINISH_SLOTS`, and `MEET_SLOTS` to match the host. Use zero to disable a service. Keep at least one finishing slot available across the workspace.
+
+### Discord
+
+1. Create a bot in the [Discord developer portal](https://discord.com/developers/applications). Install it with the bot and application command scopes. Give it permission to view and connect to the voice channel, change its nickname, send messages, create public threads and send messages in threads. Allow outgoing voice traffic on the host.
+2. Set the Worker secrets `DISCORD_PUBLIC_KEY` and `DISCORD_TOKEN`. Set the application's interaction endpoint to `https://YOUR-SITE/p/discord`.
+3. Export `APPLICATION_ID`, `GUILD_ID` and `DISCORD_TOKEN` in a private shell. Run `node runner/commands.mjs` to register the two guild commands. Remove the token from the shell.
+4. In **Integrations & Apps → Discord**, enter the server ID, voice channel ID and destination text channel ID. Select a project you can edit. Check who can read the destination before you link it. The person who makes the link owns the recording. Discord messages use the language selected at link time.
+5. In the voice channel chat, use `/record`. Wait for the recording notice. Use `/stop` to stop. The bot also leaves when the last person leaves. Only one voice channel per server can record at a time. When minutes are ready, OpenMimi posts them in a thread in the destination channel.
+
+Voice reception is experimental. Before use, test the bot in a private server. With Node 24, FFmpeg and `npm ci --prefix runner`, set `DISCORD_TOKEN`, `GUILD_ID`, `CHANNEL_ID` and `DATA_DIR` in the test shell. Run `node runner/probe.ts`. For Docker, override the standard image entry point with `--entrypoint node`, pass the variables and mount a writable volume at `/data`. Put `probe.ts` after the image name. The probe stops after ten minutes. Check the MP3 files by user ID, including when two people speak at once. Delete the test data after verification. Review the [Discord Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) and [Developer Terms](https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service) before use.
+
+### Google Meet
+
+Select **Transcribe from URL** and paste a Google Meet link. Select **Send recorder**. You can also select **Send recorder** on a calendar event. This action sends one recorder. It does not enable automatic calendar access. Admit the named guest and allow meeting chat. Capture starts only after the bot sends the notice. Open the record to stop the bot. If the host refuses the guest or does not admit it within ten minutes, use the [Chrome extension](#chrome-extension). Guest access and the Meet interface can change.
+
+### Recovery and scaling
+
+The runner writes ten-second pieces to `/data` and retries uploads after a connection failure. Protect this disk as you protect recordings. Each instance needs its own writable volume. Keep the same volume and key on restart. Stop the process with SIGTERM to hand off work. After a crash the lease expires in 60 seconds. Another runner can then join. Expect a gap in playback. Late pieces can cause a new mix and transcription. A permanent deletion removes the server files for that record.
+
+To add instances, export `OPENMIMI_URL` and `RUNNER_KEY` and run `docker compose -f runner/compose.yaml up -d --scale runner=3`. Compose gives each instance a separate volume. For autoscaling, request `GET /p/runner/load` with `Authorization: Bearer RUNNER_KEY`. It returns waiting jobs, running jobs and free slots by service. Keep one compatible runner online for new calls. A runner with `--once` exits after one job. [The Kubernetes example](runner/job.yaml) reads both variables from a Secret named `openmimi-runner`. Add persistent storage if the pod must survive replacement.
+
+### Local runner checks
+
+Use Node 24 and FFmpeg. Run `npm ci --prefix runner`, then `npm --prefix runner test`. Set `CHROMIUM` to a local Chrome or Chromium executable for the browser test. To connect without Docker, export the URL and key and run `DATA_DIR=./.wrangler/runner node runner/main.ts`. For Meet, set `MEET_SLOTS=1` and `CHROMIUM`. For test calls, set `TEST_SLOTS=1`. Set `TEST_PCM` to a local signed 16-bit little-endian mono file at 16 kHz. The default test input is silence.
+
+Use an isolated local Worker for `runner/smoke.mjs`. Set `OPENMIMI_URL` to the loopback URL and `APP_PASSWORD` to the local password. Disable external providers. Run `node runner/smoke.mjs` to check ten records across three processes. Repeat with `HARD_KILL=1` to check lease recovery. This test leaves records in the local database and checks playback. The Worker tests use simulated providers for transcripts and minutes.
+
 ## Voice recorders
 
 Open **Recorders**, choose a device, then connect one or more accounts or enable local imports. Choose an owned, editable folder or Unassigned. Test the connection, sync transcripts and minutes, or receive signed Pocket and authenticated Omi deliveries. Audio alone starts normal transcription and may incur charges. Imported meetings inherit project access. Disconnect keeps them. A new connection can import duplicates.
@@ -207,6 +251,9 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 
 | What | Goes to | When |
 | --- | --- | --- |
+| Meeting links, audio and speaker IDs | Your [runner](#meeting-runners) | When you send a recorder or it prepares the playback file |
+| Discord bot token | The runner that claims a Discord call | When it joins the channel |
+| Meeting minutes | The linked Discord text channel | When a Discord recording has minutes |
 | Audio, and the words in My Vocabulary | ElevenLabs | For every transcription, if you set `ELEVENLABS_API_KEY`. It fetches recordings over 99 MB from your address |
 | Live sound from the browser | ElevenLabs | While you record with real-time transcription on |
 | A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |

@@ -1,0 +1,22 @@
+{
+  "name": "openmimi-runner",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node main.ts",
+    "test": "node --test *.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@discordjs/voice": "^0.19.2",
+    "discord.js": "^14.29.0",
+    "opusscript": "^0.0.8",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}

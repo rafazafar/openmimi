@@ -37,3 +37,7 @@ APP_URL=
 # Deprecated read-only server sources (JSON). See docs/voice-recorder-adapters.md.
 # RECORDER_SOURCES=[]
 # RECORDER_CREDENTIALS={}
+
+# Optional Discord meeting bot. Set both values on the Worker.
+# DISCORD_PUBLIC_KEY=
+# DISCORD_TOKEN=

@@ -1,6 +1,8 @@
 // Paths are relative to /api. The route test checks every mounted Worker endpoint.
 export const routes = {
   DELETE: [
+    "/runners/:id",
+    "/discord/:id",
     "/bookmarks/:id",
     "/calendar/:provider",
     "/chats/:id",
@@ -24,6 +26,8 @@ export const routes = {
     "/workspace/logo",
   ],
   GET: [
+    "/runners",
+    "/discord",
     "/analytics",
     "/bookmarks",
     "/calendar",
@@ -70,6 +74,10 @@ export const routes = {
     "/workspace",
   ],
   POST: [
+    "/runners",
+    "/bots",
+    "/bots/:id/stop",
+    "/discord",
     "/ask",
     "/bookmarks",
     "/calendar/:provider/connect",

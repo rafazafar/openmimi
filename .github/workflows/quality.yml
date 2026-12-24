@@ -19,12 +19,17 @@ jobs:
             package-lock.json
             tools/package-lock.json
             bridge/package-lock.json
+            runner/package-lock.json
       - run: npm ci --prefix tools
       - run: npm run format:check
       - run: npm run lint
       - run: npm run check:dependencies
       - run: npm ci
       - run: npm run typecheck
+      - run: npm ci --prefix runner
+      - run: npm --prefix runner run typecheck
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: CHROMIUM=$(which google-chrome) npm --prefix runner test
       - run: npm test
       - run: npm run build
       - run: npm run build:extension

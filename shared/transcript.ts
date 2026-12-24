@@ -15,7 +15,7 @@ const PAUSE = 1.5,
   LONGEST = 400;
 
 /** Groups timed words into readable paragraphs: one speaker each, split at sentence ends. */
-export function toSegments(words: Word[]): Segment[] {
+export function toSegments(words: Word[], splitPauses = false): Segment[] {
   const out: Segment[] = [];
   let cur: Segment | null = null;
   for (const w of words) {
@@ -31,6 +31,7 @@ export function toSegments(words: Word[]): Segment[] {
     const split =
       cur === null ||
       speaker !== cur.speaker ||
+      (splitPauses && start - cur.end >= PAUSE) ||
       cur.text.length >= LONGEST ||
       (ended && (cur.text.length >= COMFORTABLE || start - cur.end >= PAUSE));
     if (split || cur === null) {
@@ -88,4 +89,42 @@ export function exportMeeting(m: Meeting, format: ExportFormat, words: Words = E
       ? `## ${words.transcript}\n\n${m.segments.map((s) => `**${who(s)}**${m.timed === false ? "" : ` (${clock(s.start)})`}\n\n${s.text}\n`).join("\n")}`
       : "")
   );
+}
+
+/** At a cut, a word ending belongs to the left part and a word starting to the right. */
+export function mergeTracks(
+  inputs: { track: import("./runner").Track; words: Word[]; speaker_names?: Record<string, string> | null }[],
+) {
+  const speaker_names: Record<string, string> = {},
+    segments: Segment[] = [];
+  let audio_duration_secs = 0;
+  for (const { track, words, speaker_names: names } of inputs) {
+    if (track.person) speaker_names[track.person.id] = track.person.name;
+    else Object.assign(speaker_names, names);
+    const last = track.parts.at(-1)!;
+    audio_duration_secs = Math.max(audio_duration_secs, last.at + last.length);
+    const time = (value: number | null, end = false) => {
+      if (value === null) return null;
+      let lo = 0,
+        hi = track.parts.length;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1,
+          from = track.parts[mid]!.from;
+        if (from < value || (!end && from === value)) lo = mid;
+        else hi = mid;
+      }
+      const p = track.parts[lo]!;
+      return p.at + Math.max(0, Math.min(p.length, value - p.from));
+    };
+    const mapped = words.map((w) => ({
+      ...w,
+      start: time(w.start),
+      end: time(w.end, true),
+      speaker_id: track.person?.id ?? w.speaker_id,
+    }));
+    // Group each voice independently so simultaneous speech cannot split a sentence into alternating words.
+    segments.push(...toSegments(mapped, true));
+  }
+  segments.sort((a, b) => a.start - b.start).forEach((s, i) => (s.idx = i));
+  return { segments, speaker_names, audio_duration_secs };
 }

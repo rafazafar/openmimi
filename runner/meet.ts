@@ -1,0 +1,139 @@
+import { chromium, type Page } from "playwright-core";
+import { meetLink, type Failure, type Phase } from "../shared/runner.ts";
+import { wait, type Sink } from "./audio.ts";
+
+export async function join(
+  page: Page,
+  ja: boolean,
+  signal: AbortSignal,
+  phase: (p: Phase) => void,
+  timeout = 600000,
+): Promise<Failure | undefined> {
+  const name = ja ? "OpenMimi • 録音中" : "OpenMimi • Recording";
+  const input = page.getByRole("textbox", { name: /your name|名前/i }).first();
+  const denied = page
+    .getByText(/can't join|denied|not allowed|couldn.t join|can.t enter|参加できません|拒否されました/i)
+    .first();
+  const leave = page.getByRole("button", { name: /leave call|通話から退出/i }).first();
+  const ask = page.getByRole("button", { name: /ask to join|join now|参加をリクエスト|今すぐ参加/i }).first();
+  await input.fill(name, { timeout: 30000 });
+  await ask.click({ timeout: 15000 });
+  phase("lobby");
+  const deadline = Date.now() + timeout;
+  while (!(await leave.isVisible())) {
+    if (signal.aborted) return;
+    if (await denied.isVisible()) return "refused";
+    if (Date.now() >= deadline) return "not-admitted";
+    await wait(250);
+  }
+  await page
+    .getByRole("button", { name: /chat with everyone|chat with all|参加者全員とチャット/i })
+    .first()
+    .click({ timeout: 10000 });
+  const message = ja ? "🔴 OpenMimi がこの会議を録音中です。" : "🔴 OpenMimi is recording this meeting.";
+  const chat = page.locator("textarea,[contenteditable=true]").last();
+  await chat.fill(message, { timeout: 5000 });
+  await chat.press("Enter");
+  await page.getByText(message, { exact: true }).last().waitFor({ timeout: 5000 });
+  if (signal.aborted || !(await leave.isVisible())) return;
+  phase("recording");
+  await page.evaluate(() => window.startCapture());
+  while (!signal.aborted && (await leave.isVisible())) await wait(400);
+  if (await leave.isVisible()) await leave.click({ timeout: 2000 }).catch(() => {});
+  return;
+}
+declare global {
+  interface Window {
+    startCapture: () => Promise<void>;
+    receivePCM: (data: string) => void;
+  }
+}
+export async function meet(
+  url: string,
+  ja: boolean,
+  push: Sink,
+  signal: AbortSignal,
+  phase: (p: Phase) => void,
+) {
+  if (!meetLink(url) || meetLink(url) !== url) return "refused";
+  if (signal.aborted) return;
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM,
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "en_US.UTF-8" },
+    args: ["--autoplay-policy=no-user-gesture-required", "--disable-dev-shm-usage"],
+    chromiumSandbox: process.env.CHROMIUM_SANDBOX === "1",
+  });
+  if (signal.aborted) {
+    await browser.close();
+    return;
+  }
+  const close = () => void browser.close();
+  signal.addEventListener("abort", close, { once: true });
+  try {
+    const page = await browser.newPage({ locale: "en-US", permissions: [], serviceWorkers: "block" });
+    await page.route("**/*", (route) => {
+      const u = new URL(route.request().url());
+      const allowed =
+        u.protocol === "https:" &&
+        !u.port &&
+        /(^|\.)(google\.com|googleapis\.com|gstatic\.com|googleusercontent\.com)$/.test(u.hostname);
+      return allowed && (!route.request().isNavigationRequest() || u.hostname === "meet.google.com")
+        ? route.continue()
+        : route.abort();
+    });
+    let recording = false;
+    await page.exposeFunction("receivePCM", (data: string) => {
+      if (recording && !signal.aborted && page.url().startsWith(url)) push(Buffer.from(data, "base64"));
+    });
+    await installCapture(page);
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    return await join(page, ja, signal, (p) => {
+      recording = p === "recording";
+      phase(p);
+    });
+  } catch {
+    return signal.aborted ? undefined : "refused";
+  } finally {
+    signal.removeEventListener("abort", close);
+    await browser.close();
+  }
+}
+
+export function installCapture(page: Page) {
+  // Collect only incoming WebRTC audio. No microphone or camera permission is granted.
+  return page.addInitScript(() => {
+    const tracks = new Set<MediaStreamTrack>();
+    let context: AudioContext | undefined;
+    const attach = (track: MediaStreamTrack) => {
+      if (!context || track.readyState !== "live") return;
+      context.createMediaStreamSource(new MediaStream([track])).connect(bus!);
+    };
+    let bus: ScriptProcessorNode;
+    const Original = window.RTCPeerConnection;
+    window.RTCPeerConnection = class extends Original {
+      constructor(config?: RTCConfiguration) {
+        super(config);
+        this.addEventListener("track", (e) => {
+          if (e.track.kind !== "audio" || tracks.has(e.track)) return;
+          tracks.add(e.track);
+          e.track.addEventListener("ended", () => tracks.delete(e.track), { once: true });
+          attach(e.track);
+        });
+      }
+    };
+    window.startCapture = async () => {
+      context = new AudioContext({ sampleRate: 16000 });
+      bus = context.createScriptProcessor(4096, 1, 1);
+      bus.onaudioprocess = (e) => {
+        if (!tracks.size) return;
+        const samples = Int16Array.from(e.inputBuffer.getChannelData(0), (x) =>
+          Math.min(32767, Math.max(-32768, x * 32768)),
+        );
+        window.receivePCM(btoa(String.fromCharCode(...new Uint8Array(samples.buffer))));
+      };
+      bus.connect(context.destination);
+      tracks.forEach(attach);
+      await context.resume();
+    };
+  });
+}

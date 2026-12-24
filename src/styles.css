@@ -854,3 +854,8 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
 }
 @media (prefers-reduced-motion:reduce) { .storage-flow { animation:none; } }
 .comu-notes { display:grid; gap:12px; text-align:left; overflow-wrap:anywhere; }
+
+.runner-form { display:grid; gap:14px; margin:18px 0; max-width:34rem; }
+.runner-form :is(input:not([type=checkbox]),select,textarea) { display:block; width:100%; padding:9px; margin-top:5px; border:1px solid var(--line); border-radius:8px; color:inherit; background:transparent; }
+.runner-form button { justify-self:start; }
+.runner-form textarea { font:13px/1.5 monospace; overflow-wrap:anywhere; }

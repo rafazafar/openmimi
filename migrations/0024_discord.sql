@@ -1,0 +1,5 @@
+CREATE TABLE discord_links (
+  guild TEXT NOT NULL, channel TEXT PRIMARY KEY, destination TEXT NOT NULL,
+  folder TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, locale TEXT NOT NULL
+);

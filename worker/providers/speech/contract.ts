@@ -9,7 +9,13 @@ export type Transcription = {
 
 /** A recording in storage. `address` is where the provider can fetch it, if it can be reached from outside. */
 export type Stored = { size: number; open: () => Promise<R2ObjectBody>; address: string | null };
-export type AudioInput = [from: Stored | string, filename: string, language: Language, words?: string[]];
+export type AudioInput = [
+  from: Stored | string,
+  filename: string,
+  language: Language,
+  words?: string[],
+  diarize?: boolean,
+];
 
 export interface SpeechProvider {
   id: SpeechEngine;

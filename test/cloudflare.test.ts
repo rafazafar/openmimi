@@ -210,3 +210,9 @@ test("a server without keys is complete, and says what it cannot do", async () =
   expect(((await link.json()) as { error: string }).error).toContain("ElevenLabs API key");
   expect((await call("/live", "POST", { language: "en" }, cookie)).status).toBe(502);
 });
+
+test("a named speaker track does not request speaker detection", async () => {
+  const { calls, server } = keyless(() => Response.json({ results: { channels: [] } }));
+  await transcribe(server, recording, "voice.mp3", "ja+en", [], false);
+  expect(calls[0]?.inputs.diarize).toBe(false);
+});

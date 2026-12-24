@@ -77,3 +77,7 @@ export function noStoredAudio(DB: D1Database, id: string) {
     .bind(id)
     .first();
 }
+
+export function activeBot(db: D1Database, id: string) {
+  return db.prepare("SELECT 1 FROM jobs WHERE meeting=? AND state IN ('running','waiting')").bind(id).first();
+}

@@ -20,6 +20,7 @@ export type MeetingListItem = Access & {
   id: string;
   name: string;
   status: Status;
+  bot?: import("./runner").Phase | null;
   duration: number | null;
   createdAt: number;
   folderId: string | null;

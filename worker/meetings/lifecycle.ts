@@ -17,6 +17,7 @@ type RunOptions = {
   language?: Language | null;
   origin?: string;
   minutes?: ProcessParams["minutes"];
+  finish?: { update: D1PreparedStatement; size: number };
   recorder?: { claim: string; guard: { sql: string; args: unknown[] }; commit: D1PreparedStatement };
 };
 
@@ -27,7 +28,7 @@ export async function startRun(
   by: string,
   id: string,
   action: keyof typeof transitions,
-  { language = null, origin, minutes, recorder }: RunOptions = {},
+  { language = null, origin, minutes, recorder, finish }: RunOptions = {},
 ) {
   const { from, allowed } = transitions[action];
   const run = crypto.randomUUID(),
@@ -35,20 +36,27 @@ export async function startRun(
   const guard = recorder
     ? ` AND ${recorder.guard.sql} AND EXISTS (SELECT 1 FROM recorder_items
     WHERE meeting_id=meetings.id AND state='reserved' AND claim_id=? AND lease_until>?)`
-    : "";
+    : finish
+      ? " AND changes()=1"
+      : "";
   const claim = env.DB.prepare(
     `UPDATE meetings SET status = ?, error = NULL, run_id = ?, language = COALESCE(?, language)
-    ${recorder ? ", upload_id=NULL" : ""} WHERE id = ? AND status IN (${allowed.map(() => "?").join(",")})${guard}`,
+    ${finish ? ", size=?" : ""}${recorder ? ", upload_id=NULL" : ""} WHERE id = ? AND status IN (${allowed.map(() => "?").join(",")})${guard}`,
   ).bind(
     status,
     run,
     language,
+    ...(finish ? [finish.size] : []),
     id,
     ...allowed,
     ...(recorder ? [...recorder.guard.args, recorder.claim, Date.now()] : []),
   );
   // Close the recorder claim in the same transaction that authorizes billing.
-  const saved = recorder ? (await env.DB.batch([claim, recorder.commit]))[0]! : await claim.run();
+  const saved = finish
+    ? (await env.DB.batch([finish.update, claim]))[1]!
+    : recorder
+      ? (await env.DB.batch([claim, recorder.commit]))[0]!
+      : await claim.run();
   if (saved.meta.changes === 0) throw bad("This meeting is already being processed.", 409);
   try {
     await env.PROCESS.create({ id: run, params: { meetingId: id, from, by, origin, minutes } });

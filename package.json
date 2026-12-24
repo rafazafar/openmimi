@@ -19,11 +19,11 @@
     "test": "vitest run",
     "types": "wrangler types worker/env.d.ts --env-file .dev.vars.example --strict-vars false",
     "deploy": "(wrangler d1 migrations apply DB --remote || echo 'No database yet. The deploy creates it.') && wrangler deploy && wrangler d1 migrations apply DB --remote",
-    "lint": "tools/node_modules/.bin/eslint --config tools/eslint.config.mjs src worker shared extension bridge test",
+    "lint": "tools/node_modules/.bin/eslint --config tools/eslint.config.mjs src worker shared extension bridge runner test",
     "check:dependencies": "tools/node_modules/.bin/depcruise --config tools/dependencies.cjs --output-type err src worker shared extension bridge",
     "format": "node tools/format.mjs --write",
     "format:check": "node tools/format.mjs --check",
-    "test:browser": "node test/home.mjs && node test/microphone.mjs && node test/recorders/browser.mjs && node test/recorders/storage.mjs && node test/minutes.mjs"
+    "test:browser": "node test/home.mjs && node test/runners.mjs && node test/microphone.mjs && node test/recorders/browser.mjs && node test/recorders/storage.mjs && node test/minutes.mjs"
   },
   "cloudflare": {
     "bindings": {

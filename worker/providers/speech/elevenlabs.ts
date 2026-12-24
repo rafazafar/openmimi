@@ -9,19 +9,20 @@ const MAX_SENT = 99 * 1024 ** 2;
 /** Streams the recording from storage to ElevenLabs without holding it in memory, or tells it which link to read. A recording too large to send is read from its address. Returns the raw JSON text. */
 async function transcribeElevenLabs(
   env: Env,
-  ...[from, filename, language, words = []]: AudioInput
+  ...[from, filename, language, words = [], diarize = true]: AudioInput
 ): Promise<string> {
   const link = typeof from === "string" ? from : from.size > MAX_SENT ? from.address : null;
   const audio = link === null ? await (from as Stored).open() : null;
   const boundary = `openmimi-${crypto.randomUUID()}`;
   const fields: [string, string][] = [
     ["model_id", "scribe_v3"],
-    ["diarize", "true"],
+    ["diarize", String(diarize)],
     ["timestamps_granularity", "word"],
     ["tag_audio_events", "false"],
   ];
   // Data-residency regions reject name inference.
-  if (!env.ELEVENLABS_BASE_URL.includes(".residency.")) fields.push(["infer_speaker_names", "true"]);
+  if (diarize && !env.ELEVENLABS_BASE_URL.includes(".residency."))
+    fields.push(["infer_speaker_names", "true"]);
   if (language !== "auto") fields.push(["language_code", language === "en" ? "en" : "ja"]);
   if (language === "ja+en") fields.push(["secondary_language_codes", "en"]);
   fields.push(...words.map((w): [string, string] => ["keyterms", w]));
@@ -64,7 +65,7 @@ async function transcribeElevenLabs(
     // One word it cannot take must not cost the whole transcript.
     if (words.length && /keyterm|keyword/i.test(e.message)) {
       console.warn("Transcribing without the vocabulary:", e.message);
-      return transcribeElevenLabs(env, from, filename, language);
+      return transcribeElevenLabs(env, from, filename, language, [], diarize);
     }
     if (link !== null && /download the file/i.test(e.message)) {
       if (typeof from !== "string")

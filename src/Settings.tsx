@@ -1,3 +1,4 @@
+import { Runners } from "./Runners";
 import { Row, Toggle, adminsOnly } from "./SettingsControls";
 import { speechCapabilities } from "../shared/speech";
 import { type ReactNode, useEffect, useId, useState } from "react";
@@ -12,7 +13,7 @@ import { Automations } from "./Automations";
 import { Members } from "./Members";
 import { writtenChoices } from "./minutes";
 import { BookmarkSettings } from "./Notes";
-import { languageChoices } from "./New";
+import { LinkDialog, languageChoices } from "./New";
 import { Avatar, needsAccounts, squarePicture } from "./people";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { length, message, type Prefs, setPref, size, T, usePrefs } from "./prefs";
@@ -639,10 +640,46 @@ type Page = {
   body?: () => ReactNode;
   /** Why it is greyed out, when it does exist. */ why?: string;
 };
+function MeetingBot() {
+  const { show, session } = useApp();
+  return (
+    <>
+      <Row
+        name="Google Meet"
+        hint={T(
+          "Paste a meeting link or send the recorder from a calendar event. The host must admit the recorder.",
+          "会議のリンクを貼り付けるか、カレンダーの予定から送信します。主催者の参加承認が必要です。",
+        )}
+      >
+        <button className="button" onClick={() => show(<LinkDialog />)}>
+          {T("Paste a link", "リンクを貼り付け")}
+        </button>
+      </Row>
+      <Row
+        name="Discord"
+        hint={T(
+          "Use /record and /stop in a linked voice channel.",
+          "連携した音声チャンネルで /record と /stop を使用します。",
+        )}
+      >
+        {session.admin && (
+          <Link className="button" to="/integrations">
+            {T("Manage channels", "チャンネルを管理")}
+          </Link>
+        )}
+      </Row>
+      {session.admin && (
+        <Link className="link" to="/settings/runners">
+          {T("Manage runners", "ランナーを管理")}
+        </Link>
+      )}
+    </>
+  );
+}
 const personal = (s: Session): Page[] => [
   { id: "", icon: "gear", name: T("Settings", "設定"), body: Account },
   { id: "preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: Preferences },
-  { id: "bot", icon: "bot", name: T("Meeting Bot", "会議ボット") },
+  { id: "bot", icon: "bot", name: T("Meeting Bot", "会議ボット"), body: MeetingBot },
   { id: "scheduler", icon: "calendar", name: T("Scheduler", "スケジューラー") },
   {
     id: "notification",
@@ -652,6 +689,12 @@ const personal = (s: Session): Page[] => [
   },
 ];
 const shared = (s: Session): Page[] => [
+  {
+    id: "runners",
+    icon: "bot",
+    name: T("Runners", "ランナー"),
+    ...(s.admin ? { body: Runners } : { why: adminsOnly() }),
+  },
   { id: "workspace", icon: "gear", name: T("Workspace settings", "ワークスペース設定"), body: Workspace },
   {
     id: "workspace-preferences",

@@ -1,3 +1,4 @@
+import { botError, StopBot } from "./Runners";
 import {
   type ReactNode,
   useCallback,
@@ -117,7 +118,7 @@ export function MeetingPage({ id }: { id: string }) {
   useEffect(() => {
     void load();
   }, [load, version]);
-  const working = m !== null && isWorking(m.status);
+  const working = m !== null && (isWorking(m.status) || !!m.bot);
   useEffect(() => {
     if (!working) return;
     const t = setInterval(() => void load(), 2500);
@@ -530,19 +531,23 @@ export function MeetingPage({ id }: { id: string }) {
       {m?.error && (
         <div className="notice bad" role="alert">
           <Icon n="alert" />
-          <p>{said(m.error)}</p>
+          <p>{botError(m.error) ?? said(m.error)}</p>
         </div>
       )}
-      {m?.status === "uploading" && (
-        <div className="notice">
-          <Icon n="cloud" />
-          <p>
-            {T(
-              "This recording has not finished uploading. If it is not uploading in another tab, delete it and try again.",
-              "この録音のアップロードは完了していません。別のタブでアップロード中でなければ、削除してやり直してください。",
-            )}
-          </p>
-        </div>
+      {m?.bot ? (
+        <StopBot id={m.id} phase={m.bot} owner={!session.accounts || session.me?.id === m.ownerId} />
+      ) : (
+        m?.status === "uploading" && (
+          <div className="notice">
+            <Icon n="cloud" />
+            <p>
+              {T(
+                "This recording has not finished uploading. If it is not uploading in another tab, delete it and try again.",
+                "この録音のアップロードは完了していません。別のタブでアップロード中でなければ、削除してやり直してください。",
+              )}
+            </p>
+          </div>
+        )
       )}
 
       <div className="desk">

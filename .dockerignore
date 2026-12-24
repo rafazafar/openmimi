@@ -1,0 +1,7 @@
+**
+!runner/
+!runner/*.ts
+!runner/package*.json
+!runner/Dockerfile*
+!shared/
+!shared/runner.ts

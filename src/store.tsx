@@ -336,7 +336,7 @@ export function useMeetings(where: Where) {
     if (session.signedIn) void load();
   }, [load, version, session.signedIn]);
   const list = (got?.key === key ? got.list : seen.get(key))?.filter((m) => trash || !gone.has(m.id)) ?? null;
-  const working = list?.some((m) => isWorking(m.status)) ?? false;
+  const working = list?.some((m) => isWorking(m.status) || !!m.bot) ?? false;
   useEffect(() => {
     if (!working) return;
     const t = setInterval(() => void load(), 3000);

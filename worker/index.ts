@@ -1,3 +1,6 @@
+import { commands, discord } from "./discord";
+import { runnerApi, runners } from "./runners";
+export { Dispatch } from "./dispatch";
 import { RecorderError, bridgeHeader, hooks, recorders, cleanup, uploads } from "./recorders";
 import { type ErrorHandler, Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
@@ -104,6 +107,8 @@ app.post("/logout", (c) => {
 // Everything from here on needs a signed-in person.
 app.use(signedIn);
 app
+  .route("/", discord)
+  .route("/", runners)
   .route("/", recorders)
   .route("/", people)
   .route("/", publicLinks)
@@ -124,7 +129,7 @@ app
 /** The app, and the only pages that open without signing in. */
 const site = new Hono<App>();
 site.onError(failed as ErrorHandler);
-site.route("/", app).route("/p", publicPages);
+site.route("/p/discord", commands).route("/p/runner", runnerApi).route("/", app).route("/p", publicPages);
 site.notFound((c) => c.json({ error: "Not found." }, 404));
 export default Object.assign(site, {
   scheduled: (_: ScheduledController, env: Env) =>

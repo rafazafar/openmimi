@@ -1,3 +1,4 @@
+import { botPhase } from "./Runners";
 import { Confirm } from "./Confirm";
 import { type DragEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { type ExportFormat, exportMeeting, EXPORTS } from "../shared/transcript";
@@ -814,7 +815,7 @@ function MeetingRow({
 }) {
   const a = useActions(),
     { folders } = useApp(),
-    state = stateName(m.status),
+    state = m.bot ? botPhase(m.bot) : stateName(m.status),
     place =
       showPlace && folders
         ? folderPath(folders, m.folderId)

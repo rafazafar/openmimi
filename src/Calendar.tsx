@@ -1,3 +1,6 @@
+import { Discord } from "./Discord";
+import { sendRecorder } from "./Runners";
+import { meetLink } from "../shared/runner";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CALENDAR_DAYS,
@@ -198,7 +201,7 @@ function EventRow({
   tag: boolean;
   full?: boolean;
 }) {
-  const { show, busy } = useApp(),
+  const { show, busy, attempt, changed } = useApp(),
     title = e.title || T("(No title)", "（タイトルなし）"),
     over = e.end <= now;
   return (
@@ -231,6 +234,20 @@ function EventRow({
           >
             {T("Join", "参加")}
           </a>
+        )}
+        {!over && !e.record && e.join && meetLink(e.join) && (
+          <button
+            className="button"
+            onClick={() =>
+              void attempt(async () => {
+                const id = await sendRecorder(e.join!, { event: { id: e.id, title } });
+                changed();
+                go("/m/" + id);
+              })
+            }
+          >
+            {T("Send recorder", "レコーダーを送信")}
+          </button>
         )}
         {e.record ? (
           <Link className="button" to={`/m/${e.record}`}>
@@ -725,6 +742,7 @@ export function IntegrationsPage() {
           {T("View recorders", "レコーダーを見る")}
         </Link>
       </Row>
+      {session.admin && <Discord />}
       {["Slack", "Notion", "Google Drive", "Zapier"].map((name) => (
         <Row key={name} name={name} off>
           <Off className="button" label={T("Connect", "接続")}>

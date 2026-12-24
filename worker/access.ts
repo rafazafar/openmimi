@@ -74,7 +74,7 @@ const FROM = `meetings m LEFT JOIN (SELECT value->>0 AS id, value->>1 AS given, 
   LEFT JOIN grants g ON g.meeting_id = m.id AND g.user_id = ?1 LEFT JOIN stars s ON s.meeting_id = m.id AND s.user_id = ?1`;
 const LEVEL =
   "max(iif(m.owner_id IS ?1, 2, 0), COALESCE(g.level, 0), COALESCE(p.given, 0), min(m.everyone, iif(m.folder_id IS NULL, 2, COALESCE(p.everyone, 0))))";
-const COLS = `m.id, ${NAME} AS name, m.status, m.duration, m.created_at AS createdAt, m.folder_id AS folderId, m.content_type AS contentType, m.language, m.deleted_at AS deletedAt,
+const COLS = `m.id, ${NAME} AS name, m.status, (SELECT COALESCE(phase,'joining') FROM jobs WHERE meeting=m.id AND state IN ('waiting','running') LIMIT 1) AS bot, m.duration, m.created_at AS createdAt, m.folder_id AS folderId, m.content_type AS contentType, m.language, m.deleted_at AS deletedAt,
   m.owner_id AS ownerId, m.everyone, ${LEVEL} AS level, s.user_id IS NOT NULL AS starred, g.level IS NOT NULL AND m.owner_id IS NOT ?1 AS given,
   EXISTS (SELECT 1 FROM public_links l JOIN workspace w ON w.key = 'publicLinks' AND w.value = 'true' WHERE l.meeting_id = m.id AND (l.expires_at IS NULL OR l.expires_at > unixepoch() * 1000)) AS isPublic`;
 

@@ -18,7 +18,7 @@ import { ownerOf } from "../auth";
 import type { Copied } from "../../shared/events";
 import { EXPORTS } from "../../shared/transcript";
 import { getMeeting } from "./read";
-import { audioKey } from "../db";
+import { audioKey, playbackKey } from "../db";
 import { log } from "../events";
 import { type App, bad, changedOne, fileName, json, sendRecording, text } from "../http";
 
@@ -258,7 +258,7 @@ meetings.post("/meetings/:id/exports", async (c) => {
 meetings.get("/meetings/:id/audio", async (c) => {
   const id = c.req.param("id");
   if (await repo.noStoredAudio(c.env.DB, id)) throw bad("No recording.", 404);
-  const res = await sendRecording(c.env, audioKey(id), c.req.raw.headers);
+  const res = await sendRecording(c.env, await playbackKey(c.env.DB, id), c.req.raw.headers);
   if (c.req.query("download") === undefined || !res.ok) return res;
   const m = (await oneMeeting<{ filename: string }>(c.env.DB, c.var.reach, id, ", m.filename"))!,
     ending = `.${endingOf(m.filename, res.headers.get("content-type") ?? "")}`;

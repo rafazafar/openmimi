@@ -12,6 +12,8 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "openmimi-files" }],
   // Transcribes and writes minutes when ELEVENLABS_API_KEY or OPENAI_API_KEY is not set. Needs no key.
   "ai": { "binding": "AI", "remote": true },
+  "durable_objects": { "bindings": [{ "name": "DISPATCH", "class_name": "Dispatch" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dispatch"] }],
   "workflows": [
     { "binding": "PROCESS", "name": "openmimi-process", "class_name": "ProcessMeeting" },
     { "binding": "RECORDER_SYNC", "name": "openmimi-recorder-sync", "class_name": "SyncRecorders" },

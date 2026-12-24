@@ -42,7 +42,10 @@ export function fromNova(reply: Nova): Transcription {
   }
   return { words, audio_duration_secs: reply.metadata?.duration };
 }
-async function transcribeCloudflare(env: Env, ...[from, , language]: AudioInput): Promise<string> {
+async function transcribeCloudflare(
+  env: Env,
+  ...[from, , language, , diarize = true]: AudioInput
+): Promise<string> {
   if (typeof from === "string")
     throw new NonRetryableError(
       "Links to web pages and videos need an ElevenLabs API key on the server. Download the video and upload the file instead.",
@@ -53,7 +56,7 @@ async function transcribeCloudflare(env: Env, ...[from, , language]: AudioInput)
     {
       audio: { body: audio.body, contentType: audio.httpMetadata?.contentType ?? "application/octet-stream" },
       language: NOVA_LANGUAGE[language],
-      diarize: true,
+      diarize,
       punctuate: true,
       smart_format: true,
     },

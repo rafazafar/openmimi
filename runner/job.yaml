@@ -1,0 +1,17 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: openmimi-runner-
+spec:
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: runner
+          image: ghcr.io/rafazafar/openmimi-runner
+          args: ["--once"]
+          envFrom:
+            - secretRef:
+                name: openmimi-runner

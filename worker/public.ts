@@ -6,7 +6,7 @@ import { readSummary } from "../shared/minutes";
 import { LINK_DAYS, type PublicLink, type SharedRecord } from "../shared/sharing";
 import { oneMeeting, reach } from "./access";
 import { ownerOf, passwordMatches } from "./auth";
-import { audioKey, getSegments, getSpeakers } from "./db";
+import { playbackKey, getSegments, getSpeakers } from "./db";
 import { log } from "./events";
 import { type App, bad, json, sendRecording, text } from "./http";
 import { getWorkspace } from "./workspace";
@@ -186,7 +186,7 @@ publicPages.get("/recording/:id/:run", async (c) => {
     .then((i) => i.status())
     .catch(() => null);
   if (state?.status !== "running") throw gone();
-  return sendRecording(c.env, audioKey(id), c.req.raw.headers);
+  return sendRecording(c.env, await playbackKey(c.env.DB, id), c.req.raw.headers);
 });
 publicPages.get("/:token/data", async (c) => {
   const { DB } = c.env,
@@ -244,5 +244,5 @@ publicPages.post("/:token/unlock", async (c) => {
 publicPages.get("/:token/media", async (c) => {
   const m = await open(c.env.DB, c.req.param("token"));
   if (!m?.media || !m.size || !(await unlocked(c, m))) throw gone();
-  return sendRecording(c.env, audioKey(m.id), c.req.raw.headers);
+  return sendRecording(c.env, await playbackKey(c.env.DB, m.id), c.req.raw.headers);
 });

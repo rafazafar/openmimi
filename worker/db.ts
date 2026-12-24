@@ -29,3 +29,11 @@ export const getUsage = async (db: D1Database) =>
       "SELECT count(*) FILTER (WHERE deleted_at IS NULL) AS meetings, COALESCE(sum(duration), 0) AS seconds, COALESCE(sum(size), 0) AS bytes FROM meetings WHERE status <> 'uploading'",
     )
     .first<Usage>())!;
+
+export async function playbackKey(db: D1Database, id: string) {
+  const attempt = await db
+    .prepare("SELECT attempt FROM jobs WHERE meeting=? AND service='finish' AND state='done'")
+    .bind(id)
+    .first<number>("attempt");
+  return attempt ? id + "/finish/" + attempt + "/playback.mp3" : audioKey(id);
+}

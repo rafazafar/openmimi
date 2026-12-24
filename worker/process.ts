@@ -1,6 +1,8 @@
+import { postMinutes } from "./discord";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
-import { toSegments } from "../shared/transcript";
+import type { Track } from "../shared/runner";
+import { mergeTracks, toSegments } from "../shared/transcript";
 import { readLink } from "../shared/links";
 import type { Language } from "../shared/meetings";
 import { reach } from "./access";
@@ -73,7 +75,37 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
               rawKey(id, run),
               await transcribe(this.env, m.url, m.filename, m.language, words),
             ));
-          if (!m || !(await FILES.head(audioKey(id))))
+          if (!m) return;
+          const manifest = await DB.prepare(
+            "SELECT tracks FROM jobs WHERE meeting=? AND service='finish' AND state='done'",
+          )
+            .bind(id)
+            .first<string>("tracks");
+          if (manifest) {
+            const results = [];
+            for (const track of JSON.parse(manifest) as Track[]) {
+              const key: string = rawKey(id, run) + "-" + results.length;
+              let raw = await FILES.get(key);
+              if (!raw) {
+                const file = await FILES.head(track.file);
+                if (!file) throw new NonRetryableError("Missing speaker track.");
+                const reply = await transcribe(
+                  this.env,
+                  { size: file.size, open: async () => (await FILES.get(track.file))!, address: null },
+                  "speaker.mp3",
+                  m.language,
+                  words,
+                  !track.person,
+                );
+                await FILES.put(key, reply);
+                raw = await FILES.get(key);
+              }
+              results.push({ ...(await raw!.json<Transcription>()), track });
+            }
+            await FILES.put(rawKey(id, run), JSON.stringify(mergeTracks(results)));
+            return;
+          }
+          if (!(await FILES.head(audioKey(id))))
             throw new NonRetryableError("The recording is no longer in storage.");
           const address = origin?.startsWith("https:") ? `${origin}/p/recording/${id}/${run}` : null;
           await FILES.put(
@@ -90,8 +122,8 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
         await step.do("save transcript", RETRY, async () => {
           const raw = await FILES.get(rawKey(id, run));
           if (!raw) throw new NonRetryableError("The transcript is no longer in storage.");
-          const t = (await raw.json()) as Transcription,
-            segments = toSegments(t.words);
+          const t = (await raw.json()) as Transcription & { segments?: ReturnType<typeof toSegments> },
+            segments = t.segments ?? toSegments(t.words);
           if (!segments.length) throw new NonRetryableError("No speech was found in this recording.");
           await saveTranscript(
             DB,
@@ -158,5 +190,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
       return;
     }
     await finish("finish", "ready", null);
+    if (from === "audio" && this.env.DISCORD_TOKEN)
+      await step.do("post Discord minutes", RETRY, () => postMinutes(this.env, id));
   }
 }

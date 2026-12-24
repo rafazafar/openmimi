@@ -31,6 +31,7 @@ export async function editSegment(db: D1Database, id: string, idx: number, body:
   }
 }
 export async function trashMeeting(env: Env, user: User, id: string) {
+  if (await repo.activeBot(env.DB, id)) throw bad("Stop the recorder before deleting this meeting.", 409);
   const kept = await repo.trash(env.DB, id);
   if (kept.meta.changes) await log(env.DB, user, { action: "trash" }, { kind: "meeting", id });
   else await deleteForever(env, id);

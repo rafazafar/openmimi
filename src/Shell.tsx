@@ -314,7 +314,7 @@ export function AccountBar() {
             icon: "download",
             run: install,
           },
-          { label: T("Meeting Bot", "会議ボット"), icon: "bot" },
+          { label: T("Meeting Bot", "会議ボット"), icon: "bot", run: () => go("/settings/bot") },
           null,
           { head: T("Display language", "表示言語") },
           { label: "English", on: prefs.lang === "en", run: () => setPref({ lang: "en" }) },
