@@ -5,6 +5,7 @@ import { bytes, check, field, JSON_LIMIT, list, minutes, object, recording, tran
 import type { McpTransport } from "./ports";
 import type { NormalizedRecording, RecorderAdapter, Selection } from "./types";
 
+export const onemiraTools = ["mira_sessions", "mira_session_read", "mira_segments"];
 type MarkdownReader = (body: string, id: string) => NormalizedRecording;
 function fromVault(body: string, id: string, selection: Selection, parse?: MarkdownReader) {
   check(parse && body.trimStart().startsWith("---"), "Select an OKF file or use a structured session server.");
@@ -16,7 +17,7 @@ function fromVault(body: string, id: string, selection: Selection, parse?: Markd
 }
 
 export function oneMira(port: McpTransport, parse?: MarkdownReader): RecorderAdapter {
-  const client = mcp(port, ["mira_sessions", "mira_session_read", "mira_segments"]);
+  const client = mcp(port, onemiraTools);
   return {
     descriptor: descriptor("onemira-mcp"), close: client.close,
     async list(q, signal) {

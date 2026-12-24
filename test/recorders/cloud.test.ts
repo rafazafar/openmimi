@@ -107,14 +107,14 @@ test("Pocket filters, detail flags, expiring URL refresh, and webhook parity", a
   await expect(adapter.list!({ limit: 101 })).rejects.toThrow();
 });
 
-function mockMcp(results: Fields) {
+function mockMcp(results: Fields, readOnly = false) {
   const calls: string[] = [];
   const port: McpTransport = {
     async request({ id, method, params }) {
       const p = params as Fields;
       calls.push(String(p.name ?? method));
       const result = method === "initialize" ? { protocolVersion: "2025-06-18" }
-        : method === "tools/list" ? { tools: Object.keys(results).map((name) => ({ name })) }
+        : method === "tools/list" ? { tools: Object.keys(results).map((name) => ({ name, annotations: readOnly ? { readOnlyHint: true } : undefined })) }
         : { content: [{ type: "text", text: JSON.stringify(results[String(p.name)]) }] };
       return { id, jsonrpc: "2.0", result };
     },
@@ -142,8 +142,13 @@ test("Plaud hydrates text tools only and the CLI resolver refreshes after 24 hou
   if (audio.kind === "url") expect(await audio.refresh()).toMatchObject({ url: "https://cdn.test/2" });
   await expect(plaudAudio("-x", async () => "")).rejects.toThrow();
 });
+test("Essential refuses unannotated tools before making any calls", async () => {
+  const { port, calls } = mockMcp({ list: {}, detail: {} });
+  await expect(essential(port, { list: "list", detail: "detail" }).list!({})).rejects.toThrow("Unsafe");
+  expect(calls).toEqual(["initialize", "notifications/initialized", "tools/list"]);
+});
 test("Essential uses configured fields and OneMira reads session metadata and labels", async () => {
-  const { port } = mockMcp({ enumerate: { notes: [{ key: "1" }] }, detail: { key: "1", title: "Note" }, words: { paragraphs: "First\nSecond" } });
+  const { port } = mockMcp({ enumerate: { notes: [{ key: "1" }] }, detail: { key: "1", title: "Note" }, words: { paragraphs: "First\nSecond" } }, true);
   const a = essential(port, { list: "enumerate", detail: "detail", transcript: "words", itemsField: "notes", idField: "key", transcriptField: "paragraphs" });
   expect((await a.read!((await a.list!({})).items[0]!))?.segments).toHaveLength(2);
   const b = oneMira(mockMcp({ mira_sessions: { sessions: [{ session_id: "s" }] }, mira_session_read: { session_id: "s", summary: "Today", decisions: ["Ship"] },

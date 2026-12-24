@@ -6,7 +6,7 @@ import { check, field } from "../shared/recorders/normalize";
 import { oneMira } from "../shared/recorders/onemira";
 import { plaud } from "../shared/recorders/plaud";
 import { okf, parseOkf } from "../shared/recorders/protocols/okf";
-import { client } from "./client";
+import { authentication, client } from "./client";
 import { pullPlaud } from "./plaud";
 import { stdio } from "./stdio";
 
@@ -14,7 +14,12 @@ const setting = (name: string) => field(process.env[name], 16384);
 async function main() {
   const [source, mode, arg, wav] = process.argv.slice(2);
   check(source && arg && /^[\w-]+$/.test(source));
-  const send = await client(setting("OPENMIMI_URL"), setting("OPENMIMI_COOKIE"), setting("OPENMIMI_USER"));
+  const listing = (mode === "plaud" || mode === "onemira") && arg === "--list";
+  const send = listing ? undefined : await client(setting("OPENMIMI_URL"), authentication(source, process.env));
+  if (!send) {
+    const adapter = mode === "plaud" ? plaud(stdio(mode)) : oneMira(stdio("onemira"), parseOkf);
+    try { return await adapter.list!({ limit: 10 }); } finally { await adapter.close?.(); }
+  }
   if (mode === "plaud-audio") return pullPlaud(arg, setting("PLAUD_AUDIO_HOST"), (r) => send(source, r));
   if (mode === "clip" || mode === "okf") {
     const selected = [arg, ...(wav ? [wav] : [])].map((p) => resolve(p));
@@ -36,7 +41,6 @@ async function main() {
   check(mode === "plaud" || mode === "onemira");
   const adapter = mode === "plaud" ? plaud(stdio(mode)) : oneMira(stdio(mode), parseOkf);
   try {
-    if (arg === "--list") return await adapter.list!({ limit: 10 });
     const record = await adapter.read!({ kind: mode === "plaud" ? "files" : "sessions", externalId: arg });
     check(record);
     return await send(source, record);

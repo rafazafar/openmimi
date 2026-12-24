@@ -5,6 +5,7 @@ import { bytes, check, field, JSON_LIMIT, list, minutes, object, recording, tran
 import type { Fields, HttpTransport, McpTransport } from "./ports";
 import type { NormalizedAudio, RecorderAdapter } from "./types";
 
+export const plaudTools = ["list_files", "get_file", "get_transcript", "get_note"];
 export const PLAUD_MCP = "https://mcp.plaud.ai/mcp";
 export const PLAUD_API_BASE = "https://platform.plaud.ai/developer/api";
 export const plaudEmbedded: RecorderAdapter = { descriptor: descriptor("plaud-embedded") };
@@ -57,7 +58,7 @@ async function readTranscript(call: (name: string, extra?: Fields) => Promise<un
   throw new Error("Too many transcript pages.");
 }
 export function plaud(port: McpTransport): RecorderAdapter {
-  const client = mcp(port, ["list_files", "get_file", "get_transcript", "get_note"]);
+  const client = mcp(port, plaudTools);
   return {
     descriptor: descriptor("plaud-mcp"), close: client.close,
     async list(q, signal) {

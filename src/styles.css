@@ -238,24 +238,84 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .for-event { display: flex; align-items: center; gap: 8px; font-weight: 500; overflow-wrap: anywhere; }
 
 /* recorders */
-.notice.recorder-promo { flex-wrap: nowrap; gap: 10px; padding: 8px 8px 8px 14px; }
-.recorder-promo > .icon { color: var(--blue); }
+.recorder-devices { display: flex; align-items: center; justify-content: space-between; gap: 3%; color: var(--ink); }
+.recorder-device { width: 100%; min-width: 0; aspect-ratio: 1; }
+.notice.recorder-promo { display: grid; grid-template-columns: 1fr auto; padding: 14px 12px 14px 18px; gap: 8px 12px; border-radius: 12px; }
+.recorder-promo .recorder-devices { width: min(100%, 225px); color: var(--body); }
+.recorder-promo p { grid-area: 2/1/3/3; }
+.recorder-promo .icon-button { grid-area: 1/2; }
+.recorder-promo .link { white-space: nowrap; margin-inline-end: 4px; }
 .home-main .recorder-promo { margin: -12px 0 24px; }
-.shell > main > .recorders { overflow-y: auto; padding: 20px; }
-.recorders > header { display: grid; gap: 6px; margin-bottom: 20px; }
-.recorders h1 { font-size: 24px; line-height: 28px; }
-.recorder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; max-width: 1200px; }
-.recorder-grid section { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--edge); border-radius: 8px; overflow-wrap: anywhere; }
+.shell > main > .recorders { overflow-y: auto; padding: clamp(16px, 2.5vw, 36px); container-type: inline-size; }
+.recorder-wrap { max-width: 1176px; margin: auto; padding-bottom: 32px; }
+.recorder-hero { display: grid; gap: 24px; align-items: center; padding: clamp(20px, 3.4cqi, 40px); border-radius: 18px;
+  background: radial-gradient(ellipse at bottom right, var(--blue-wash), transparent 70%), var(--blue-pale); }
+.recorder-hero > div > span { font-size: 12px; color: var(--body); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.recorder-hero h1 { margin: 8px 0 10px; font-size: clamp(26px, 3.5cqi, 38px); line-height: 1.16; font-weight: 620; letter-spacing: -.035em; text-wrap: balance; }
+:lang(ja) .recorder-hero h1 { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.recorder-hero p, .recorder-grid section > p, .recorder-form > p { color: var(--body); max-width: 62ch; }
+.recorder-hero .link { display: inline-block; margin-top: 10px; font-weight: 500; }
+.recorder-hero .recorder-devices { max-width: 500px; }
+.recorder-note { margin: 12px 0 18px; color: var(--body); font-size: 12px; line-height: 18px; }
+.recorder-group { margin-top: 28px; }
+.recorder-group > h2 { display: flex; gap: 8px; align-items: center; font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+.recorder-group > h2 span { font-size: 12px; font-weight: 500; color: var(--body); background: var(--fill); padding: 0 8px; border-radius: 30px; }
+.recorder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(295px, 100%), 1fr)); gap: 16px; }
+.recorder-grid.configured { grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); align-items: start; }
+.recorder-grid section { display: flex; flex-direction: column; gap: 13px; min-width: 0; padding: 20px; border: 1px solid var(--edge);
+  border-radius: 15px; overflow-wrap: anywhere; transition: box-shadow .15s, border-color .15s; }
+.recorder-grid section:is(:hover, :focus-within) { box-shadow: 0 4px 18px var(--shadow); border-color: var(--muted); }
 .recorder-grid section > header { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
-.recorder-grid h2 { font-size: 16px; line-height: 24px; }
-.recorder-features { margin: 4px 0; }
-.recorder-path { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; line-height: 18px; color: var(--body); }
-.recorder-path .pill { border: 0; background: var(--fill); color: var(--body); }
-.recorder-grid .connected { grid-column: 1 / -1; }
-.recorder-grid .connected .row { flex-wrap: wrap; gap: 12px; padding-bottom: 0; border-top: 1px solid var(--line); border-bottom: 0; }
-.recorder-grid .row > div:first-child { flex: 1 1 320px; }
+.recorder-grid h2 { font-size: 19px; line-height: 26px; letter-spacing: -.02em; font-weight: 600; }
+.recorder-grid small, .recorder-form small, .recorder-copy small { color: var(--body); }
+.recorder-art { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 17px; background: var(--shell); }
+.recorder-art .recorder-device { width: 52px; }
+.recorder-badge, .recorder-features span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; line-height: 18px; color: var(--body); }
+.recorder-badge { background: var(--fill); border-radius: 24px; padding: 3px 10px; font-weight: 500; }
+.recorder-badge.partner { align-self: flex-start; border-radius: 6px; padding-inline: 7px; }
+.recorder-badge.experimental { background: color-mix(in srgb, var(--orange) 13%, var(--card)); color: var(--ink); }
+.recorder-features, .recorder-grid section > footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.recorder-features span { border: 1px solid var(--edge); border-radius: 7px; padding: 3px 7px; }
+.recorder-features svg { color: var(--body); }
+.recorder-grid section > footer { margin-top: auto; padding-top: 6px; }
+.recorders .button, .recorder-copy .button { min-height: 38px; white-space: normal; }
+.recorders .button.primary { background: light-dark(#185fbb, #1d63bd); padding: 0 15px; }
+.recorders .button.primary:hover { background: #154f9e; }
+.recorder-grid .button.plain { padding: 0 8px; font-size: 13px; }
+.recorder-grid section.connected { border-color: var(--blue); }
+.connected .recorder-art, .connected .recorder-badge { background: var(--blue-pale); color: light-dark(#185fbb, var(--blue)); }
+.recorder-source { border-top: 1px solid var(--line); }
+.recorder-grid .connected .row { flex-wrap: wrap; gap: 12px; border-bottom: 0; }
+.recorder-grid .row > div:first-child { flex: 1 1 300px; }
+.recorder-grid .connected .row b { font-weight: 600; margin-bottom: 5px; }
 .recorder-grid .picture { flex-wrap: wrap; max-width: 100%; }
-.recorder-grid .picture:empty { display: none; }
+.recorder-grid .picture:empty, .recorder-copy small:empty { display: none; }
+.recorder-picker { cursor: pointer; }
+.recorder-picker:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.recorder-actions, .recorder-details, .recorder-form { display: grid; gap: 12px; min-width: 0; }
+.recorder-actions summary { color: var(--body); cursor: pointer; font-weight: 500; padding: 5px 0; }
+.recorder-actions summary:hover { color: var(--blue); }
+.recorder-details { padding: 14px; border-radius: 10px; background: var(--shell); }
+.recorder-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; min-width: 0; }
+.recorder-copy small { grid-column: 1 / -1; }
+.recorder-copy code { padding: 8px; user-select: all; }
+.recorder-form { gap: 16px; }
+.recorder-form fieldset { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--edge); border-radius: 10px; }
+.recorder-form legend { padding-inline: 4px; }
+.recorder-form input, .recorder-form .select, .recorder-form select { min-width: 0; max-width: 100%; }
+.recorder-form .row { flex-wrap: wrap; }
+.recorder-form .row > div { flex: 1 1 220px; }
+@container (min-width: 790px) {
+  .recorder-hero { grid-template-columns: 1.1fr 1fr; gap: 5%; }
+}
+@media (min-width: 1060px) {
+  .home-main .recorder-promo { grid-template-columns: minmax(140px, 26%) 1fr auto; }
+  .home-main .recorder-promo p, .home-main .recorder-promo .icon-button { grid-area: auto; }
+}
+@media (max-width: 520px) {
+  .recorder-grid .button { min-height: 42px; }
+  .recorder-copy .button { min-width: 40px; padding-inline: 8px; }
+}
 
 /* records */
 .records { display: grid; grid-template-columns: 284px minmax(0, 1fr); }

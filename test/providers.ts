@@ -5,7 +5,7 @@ const MODELS: Record<string, string> = { "https://router.test/v1/responses": "ho
 const say = (text: string, speaker: string, at: number) => [...text].map((ch, i) => ({ text: ch, start: at + i * 0.1, end: at + (i + 1) * 0.1, type: "word", speaker_id: speaker }));
 
 export async function providers(request: Request): Promise<Response> {
-  const recording = recorderProvider(request);
+  const recording = await recorderProvider(request);
   if (recording) return recording;
   const url = new URL(request.url);
   if (url.href === "https://api.elevenlabs.io/v1/speech-to-text") {

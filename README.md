@@ -72,7 +72,7 @@ Without these keys, OpenMimi uses Cloudflare Workers AI: Deepgram Nova-3 for tra
 
 To use ElevenLabs or OpenAI, open **Workers & Pages** in the Cloudflare dashboard, select your Worker, then **Settings > Variables and Secrets**. Add `ELEVENLABS_API_KEY` or `OPENAI_API_KEY` as a secret. To turn off the AI features completely, set `ELEVENLABS_API_KEY`, leave out `OPENAI_API_KEY`, and remove `ai` from `wrangler.jsonc`.
 
-Changes you push to your copy deploy automatically.
+Changes you push to your copy deploy automatically. For a new installation, confirm migrations and set the optional recorder key after provisioning. **Before updating an existing installation**, follow the [recorder rollout and recovery steps](docs/voice-recorder-adapters.md#operator-rollout-and-recovery). Back up D1, provision the key for hosted secrets, check `npx wrangler d1 migrations list DB --remote` and run `npx wrangler d1 migrations apply DB --remote` through 0021 before merging to an auto-deployed branch.
 
 ### From your computer
 
@@ -106,6 +106,8 @@ npx wrangler secret put OPENAI_API_KEY        # optional
 | **Accounts** | None, because nobody can be told apart | One for each person |
 | **Permissions** | Everyone can read, edit and delete everything | Projects have members. Folders and recordings can be shared with more people |
 | **Set up with** | `APP_PASSWORD`, set to something long | The steps below |
+
+With a shared password, all password holders act as `everyone` and can use, edit, rotate and disconnect shared recorder connections. With Access each verified identity manages only its own connections, including admins. Setting either Access variable disables password login. Verification requires both. Switching modes never transfers connections.
 
 ### Set up Cloudflare Access
 
@@ -178,7 +180,9 @@ What OpenMimi keeps to reach a calendar is encrypted with the client secret. If 
 
 ## Voice recorders
 
-Import existing transcripts and minutes, with or without audio, under **Recorders**. A configured source can also receive authenticated Omi or Pocket webhooks. Audio alone starts normal transcription. See the [recorder support matrix and setup guide](docs/voice-recorder-adapters.md) for Plaud, Omi, Pocket, reSpeaker Clip, Nothing Ear (note), OneMira C1 and experimental HiDock support.
+Open **Recorders**, choose a device, then connect one or more accounts or enable local imports. Choose an owned, editable folder or Unassigned. Test the connection, sync transcripts and minutes, or receive signed Pocket and authenticated Omi deliveries. Audio alone starts normal transcription and may incur charges. Imported meetings inherit project access. Disconnect keeps them. A new connection can import duplicates.
+
+Local devices, scoped bridge tokens and legacy server sources work without a recorder encryption key. For hosted credentials or webhook secrets, generate a separate key per environment with `openssl rand -base64 32`. Save the full `k1:<output>` ring securely and enter it interactively with `npx wrangler secret put RECORDER_ENCRYPTION_KEY`. Preserve existing keys during rotation. See the [recorder support matrix and setup guide](docs/voice-recorder-adapters.md) for Plaud, Omi, Pocket, reSpeaker Clip, Nothing Ear (note), OneMira C1 and experimental HiDock support.
 
 ## Chrome extension
 
@@ -208,7 +212,8 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 | A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
 | Names of records, projects and folders, comments, and the address of the person notified | Resend | If you set up emails |
 | Your sign-in address, and requests for your list of calendars and the events of a period | Google or Microsoft | If you connect your calendar |
-| Selected recording IDs and filters | The configured recorder service | When you list or import [voice recordings](#voice-recorders) |
+| Vendor bearer and a one-item recordings or conversations list request, or MCP initialization and read tool discovery | The chosen recorder service | On Test connection for hosted access. Test discards results. Local and push-only tests make no external requests. |
+| Vendor bearer, selected recording IDs and filters | The configured recorder service | When you list or import [voice recordings](#voice-recorders) |
 | Transcript text | OpenAI, or the server in `OPENAI_BASE_URL` | If you set `OPENAI_API_KEY` |
 
 Without those keys, audio and transcript text are processed by Workers AI in your Cloudflare account. OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.
@@ -217,7 +222,8 @@ Without those keys, audio and transcript text are processed by Workers AI in you
 
 | Name | Set it in | Purpose |
 | --- | --- | --- |
-| `RECORDER_SOURCES`, `RECORDER_CREDENTIALS` | Secrets | Optional [recorder profiles and credentials](docs/voice-recorder-adapters.md#configuration). |
+| `RECORDER_ENCRYPTION_KEY` | A Worker secret | AES-256-GCM ring for user recorder credentials and webhook secrets. First entry writes. See [key rotation](docs/voice-recorder-adapters.md#key-rotation). |
+| `RECORDER_SOURCES`, `RECORDER_CREDENTIALS` | Secrets | Deprecated [server-managed recorder profiles and credentials](docs/voice-recorder-adapters.md#deprecated-server-configuration). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secrets | The app for connecting [Google Calendar](#calendars). |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Secrets | The app for connecting [Outlook](#calendars). |
 | `MICROSOFT_TENANT` | A secret | The tenant ID, if the Microsoft app is for your organization only. Default: `common`. |
@@ -238,7 +244,7 @@ npm test
 
 Workers AI has no local version, so `npm run dev` needs both API keys to transcribe and write minutes. To use Workers AI instead, run `npm run dev:cloudflare`. It signs in to your Cloudflare account and uses its allowance. If you have several accounts, set `CLOUDFLARE_ACCOUNT_ID` first.
 
-For the optional Node 22+ [local bridge](docs/voice-recorder-adapters.md#local-bridge), run `npm --prefix bridge ci && npm --prefix bridge run build`.
+For hosted recorder setup, use an independent development `RECORDER_ENCRYPTION_KEY` in ignored `.dev.vars`. Keep production keys separate. For the optional Node 22+ [local bridge](docs/voice-recorder-adapters.md#local-bridge), run `npm --prefix bridge ci && npm --prefix bridge run build`.
 
 To test the extension, install Chrome for Testing with `npx playwright-core install chromium`, then run `npm run build:extension && npm run test:extension`.
 

@@ -46,6 +46,8 @@ test("nothing is readable without the password", async () => {
     expect((await call("/folders")).status).toBe(401);
     expect((await call("/folders/x", "DELETE")).status).toBe(401);
     expect((await call("/usage")).status).toBe(401);
+    expect((await call("/recorders")).status).toBe(401);
+    expect((await call("/recorders/connections", "POST", {})).status).toBe(401);
     expect((await call("/people")).status).toBe(401);
     expect((await call("/trash/x", "DELETE")).status).toBe(401);
   }
@@ -385,4 +387,26 @@ test("a failed language request preserves the last saved minutes and their langu
   const after = await settled(id);
   expect(after.error).toContain("Bad key");
   expect(after).toMatchObject({ summary: before.summary, rev: before.rev, minutesLanguage: before.minutesLanguage, versions: {} });
+});
+
+test("shared-password sessions manage the same recorder and mutations always require CSRF protection", async () => {
+  const path = "/recorders/connections";
+  const other = (await login("correct horse", "3.3.3.3")).headers.get("set-cookie")!.split(";")[0]!;
+  const created = await call(path, "POST", { label: "Shared", provider: "clip", paths: ["clip-usb"] });
+  expect(created.status).toBe(201);
+  expect(created.headers.get("Cache-Control")).toBe("private, no-store");
+  const { connection } = await created.json() as { connection: { id: string; revision: number } };
+  const target = path + "/" + connection.id;
+  for (const [method, route] of [["POST", path], ["PATCH", target], ["DELETE", target], ["POST", target + "/test"],
+    ["POST", target + "/rotate-webhook"], ["POST", target + "/bridge-token"], ["DELETE", target + "/bridge-token"]] as const) {
+    const r = await exports.default.fetch(new Request("https://mimi.test/api" + route, { method, headers: { cookie: other } }));
+    expect(r.status).toBe(400);
+  }
+  expect((await call("/recorders")).headers.get("cache-control")).toBe("private, no-store");
+  const edit = await call(target, "PATCH", { label: "Renamed" }, { cookie: other });
+  expect(edit.status).toBe(200);
+  const { connection: updated } = await edit.json() as { connection: typeof connection };
+  expect(await env.DB.prepare("SELECT label,user_id FROM recorder_connections WHERE id=?").bind(connection.id).first()).toEqual({ label: "Renamed", user_id: "everyone" });
+  expect((await call(target, "DELETE", undefined, { "If-Match": `"${connection.revision}"` })).status).toBe(409);
+  expect((await call(target, "DELETE", undefined, { cookie: other, "If-Match": `"${updated.revision}"` })).status).toBe(204);
 });
