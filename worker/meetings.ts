@@ -1,13 +1,12 @@
 import { readMinutes, writeMinutes } from "./savedMinutes";
-import { type Context, Hono } from "hono";
-import { isWritten, type Written } from "../shared/languages";
+import { Hono } from "hono";
+import { isWritten } from "../shared/languages";
 import { linkName, readLink } from "../shared/links";
 import { parseSummary } from "../shared/minutes";
 import { MAX_LINE } from "../shared/notes";
-import { isLanguage, isWorking, type Language, type Level, MAX_SIZE, PART_SIZE, type Segment, type UploadedPart } from "../shared/types";
-import { folderLevel, oneMeeting, reach, type Reach } from "./access";
+import { isLanguage, isWorking, type Level, MAX_SIZE, PART_SIZE, type UploadedPart } from "../shared/types";
+import { oneMeeting, reach, type Reach } from "./access";
 import { ownerOf } from "./auth";
-import { eventOf } from "./calendar";
 import type { Copied } from "../shared/events";
 import { EXPORTS } from "../shared/transcript";
 import { audioKey, getMeeting } from "./db";
@@ -23,7 +22,7 @@ import { liveAddress, speechEngine } from "./providers";
 import { applyFolderRules } from "./rules";
 import { startRun } from "./steps";
 import { dropTranslated, translate } from "./words";
-import { getWorkspace } from "./workspace";
+import { importStatements, insertMeeting, joinParts, mediaType, openUpload, readTranscript } from "./ingest";
 
 export type Record1 = { Bindings: Env; Variables: App["Variables"] & { reach: Reach; level: Level } };
 export const meetings = new Hono<Record1>();
@@ -45,21 +44,13 @@ meetings.use("/meetings/:id/*", async (c, next) => {
   if (c.req.method !== "GET" && c.res.ok && CHANGES.test(c.req.path)) await c.env.DB.prepare("UPDATE meetings SET updated_at = ? WHERE id = ?").bind(Date.now(), m.id).run();
 });
 
-/** Files are served back from this origin, so only media types are ever stored. */
-function mediaType(declared: unknown, filename: string) {
-  if (typeof declared === "string" && /^(audio|video)\/[\w.+-]+(;\s*codecs=[\w.,"-]+)?$/.test(declared)) return declared;
-  const type = typeByName(filename);
-  if (!type) throw bad("Choose an audio or video file.");
-  return type;
-}
-
 meetings.post("/meetings", async (c) => {
   const b = await json(c), filename = text(b.filename, "File name", 300), contentType = mediaType(b.contentType, filename);
   if (!isLanguage(b.language)) throw bad("Unknown language.");
   if (typeof b.size !== "number" || !Number.isInteger(b.size) || b.size <= 0) throw bad("The file is empty.");
   if (b.size > MAX_SIZE) throw bad("Files can be at most 4 GB.", 413);
   const id = crypto.randomUUID(), upload = await c.env.FILES.createMultipartUpload(audioKey(id), { httpMetadata: { contentType } });
-  await insert(c, { id, filename, language: b.language, contentType, size: b.size, folderId: b.folderId, uploadId: upload.uploadId, url: null, event: b.event });
+  await (await insertMeeting(c.env, c.var.user, { id, filename, language: b.language, contentType, size: b.size, folderId: b.folderId, uploadId: upload.uploadId, url: null, event: b.event })).run();
   return c.json({ id }, 201);
 });
 /** Where a browser can send sound while it records, to read along. */
@@ -74,33 +65,10 @@ meetings.post("/links", async (c) => {
   if (!isLanguage(b.language)) throw bad("Unknown language.");
   if (!link) throw bad("This is not a link that can be opened. Paste the full address, starting with https://.");
   if (link.kind !== "file" && speechEngine(c.env) !== "elevenlabs") throw bad("YouTube and TikTok links need an ElevenLabs API key on the server. Download the video and upload the file instead.", 503);
-  await insert(c, { id, filename: (await linkTitle(link)) ?? linkName(link), language: b.language, contentType: link.kind === "file" ? typeByName(new URL(link.url).pathname) ?? "video/link" : "video/link", size: 0, folderId: b.folderId, uploadId: "", url: link.url });
+  await (await insertMeeting(c.env, c.var.user, { id, filename: (await linkTitle(link)) ?? linkName(link), language: b.language, contentType: link.kind === "file" ? typeByName(new URL(link.url).pathname) ?? "video/link" : "video/link", size: 0, folderId: b.folderId, uploadId: "", url: link.url })).run();
   await startRun(c.env, c.var.user.id, id, "audio", "'uploading'", { origin: new URL(c.req.url).origin });
   return c.json({ id }, 201);
 });
-type New = { id: string; filename: string; language: Language; contentType: string; size: number; folderId: unknown; uploadId: string; url: string | null; event?: unknown };
-async function insert(c: Context<Record1>, m: New) {
-  // A folder deleted or closed during a long recording must not cost the recording, so it falls back to no folder.
-  const { DB } = c.env, r = await reach(DB, c.var.user), folder = typeof m.folderId === "string" && folderLevel(r, m.folderId) === 2 ? m.folderId : null, owner = ownerOf(c.var.user), event = owner === null ? null : eventOf(m.event);
-  // It may have been a private one, so then only its owner can open the recording.
-  const hidden = owner !== null && ((m.folderId && !folder) || (await getWorkspace(DB)).newRecords === "private");
-  await DB.prepare("INSERT INTO meetings (id, filename, language, status, upload_id, content_type, size, created_at, folder_id, owner_id, everyone, minutes_language, source_url, event_id, title) VALUES (?, ?, ?, 'uploading', ?, ?, ?, ?, (SELECT id FROM folders WHERE id = ?), ?, ?, ?, ?, ?, ?)")
-    .bind(m.id, m.filename, m.language, m.uploadId, m.contentType, m.size, Date.now(), folder, owner, hidden ? 0 : 2, c.var.user.settings.minutesLanguage ?? null, m.url, event?.id ?? null, event?.title ?? null).run();
-}
-
-async function openUpload(env: Env, id: string) {
-  const m = await env.DB.prepare("SELECT upload_id, size FROM meetings WHERE id = ? AND status = 'uploading'").bind(id).first<{ upload_id: string; size: number }>();
-  if (!m) throw bad("This upload is not open.", 409);
-  return { size: m.size, upload: env.FILES.resumeMultipartUpload(audioKey(id), m.upload_id) };
-}
-async function joinParts(env: Env, id: string, parts: unknown) {
-  const { upload, size } = await openUpload(env, id);
-  const valid = Array.isArray(parts) && parts.every((p): p is UploadedPart => Number.isInteger(p?.partNumber) && typeof p?.etag === "string");
-  if (!valid) throw bad("Bad list of parts.");
-  // If an earlier attempt joined the parts and then lost its reply, the object is already there.
-  const object = (await env.FILES.head(audioKey(id))) ?? (await upload.complete(parts));
-  if (object.size !== size) throw bad("The upload is incomplete. Delete it and try again.");
-}
 meetings.put("/meetings/:id/parts/:n", async (c) => {
   const n = Number(c.req.param("n")), length = Number(c.req.header("content-length"));
   if (!Number.isInteger(n) || n < 1 || !c.req.raw.body || !(length > 0 && length <= PART_SIZE)) throw bad("Bad upload part.");
@@ -126,42 +94,18 @@ meetings.post("/meetings/:id/import", async (c) => {
   // A reply can get lost, and by then the record is complete.
   if (await DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND status = 'ready'").bind(id).first()) return c.body(null, 204);
   await joinParts(c.env, id, b.parts);
-  const open = "EXISTS (SELECT 1 FROM meetings WHERE id = ?1 AND status = 'uploading')";
-  await DB.batch([
-    DB.prepare(`INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?2) WHERE ${open}`).bind(id, JSON.stringify(segments)),
-    DB.prepare(`INSERT INTO speakers SELECT ?1, key, value FROM json_each(?2) WHERE ${open}`).bind(id, JSON.stringify(speakers)),
-    ...(translation ? [
-      DB.prepare(`INSERT INTO translations SELECT ?1, ?2, 'ready', NULL, 'import', ?3 WHERE ${open}`).bind(id, translation.language, Date.now()),
-      DB.prepare(`INSERT INTO translated SELECT ?1, ?2, key, value FROM json_each(?3) WHERE value <> '' AND ${open}`).bind(id, translation.language, JSON.stringify(translation.lines)),
-    ] : []),
-    // Rules for new records would sort or even remove what somebody already sorted, so they count as done.
-    DB.prepare("UPDATE meetings SET status = 'ready', upload_id = NULL, automated = 1, title = ?2, duration = ?3, created_at = ?4, summary = ?5, summary_rev = summary_rev + 1 WHERE id = ?1 AND status = 'uploading'").bind(id, title, b.duration, b.createdAt, summary && JSON.stringify(summary)),
-  ]);
+  await DB.batch(importStatements(DB, id, { segments, speakers, translation, summary, title, createdAt: b.createdAt, duration: b.duration }));
   return c.body(null, 204);
 });
-/** Lines are numbered here. Speakers without a name keep their number. */
-function readTranscript(b: Record<string, unknown>) {
-  const time = (v: unknown): v is number => typeof v === "number" && v >= 0, lines = b.segments, names = b.speakers;
-  if (!Array.isArray(lines) || lines.length > 20000) throw bad("Bad transcript.");
-  const segments = lines.map((l: Partial<Segment> | null, idx): Segment => {
-    if (!l || !time(l.start) || !time(l.end) || l.end < l.start) throw bad(`Line ${idx + 1} has no valid time.`);
-    return { idx, start: l.start, end: l.end, speaker: text(l.speaker, "Speaker", 80), text: text(l.text, "Text", MAX_LINE) };
-  });
-  if (typeof names !== "object" || names === null || Array.isArray(names)) throw bad("Bad list of speakers.");
-  const t = b.translation as { language?: unknown; lines?: unknown } | null | undefined;
-  // One text for each line. An empty one is not translated yet.
-  const translation = t ? { language: t.language, lines: t.lines } : null;
-  if (translation && !(isWritten(translation.language) && Array.isArray(translation.lines) && translation.lines.length === segments.length && translation.lines.every((l) => typeof l === "string" && l.length <= MAX_LINE))) throw bad("Bad translation.");
-  return { segments, translation: translation as { language: Written; lines: string[] } | null, speakers: Object.fromEntries(Object.entries(names).map(([k, v]) => [k, text(v, "Name", 80)])) };
-}
-
 meetings.post("/meetings/:id/transcribe", async (c) => {
   const { language } = await json(c), id = c.req.param("id");
   if (!isLanguage(language)) throw bad("Unknown language.");
+  if (!await c.env.DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND (size > 0 OR source_url IS NOT NULL)").bind(id).first()) throw bad("There is no recording.", 409);
   await startRun(c.env, c.var.user.id, id, "audio", "'ready','failed'", { language, origin: new URL(c.req.url).origin });
   return c.body(null, 202);
 });
 meetings.post("/meetings/:id/summarize", async (c) => {
+  if (await c.env.DB.prepare("SELECT 1 FROM recorder_items WHERE meeting_id = ?1 AND NOT EXISTS (SELECT 1 FROM segments WHERE meeting_id = ?1)").bind(c.req.param("id")).first()) throw bad("There is no transcript.", 409);
   if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to generate minutes.", 503);
   const b = await json(c), id = c.req.param("id"), { DB } = c.env;
   if (b.language !== undefined && b.language !== null && !isWritten(b.language)) throw bad("Unknown language.");
@@ -180,7 +124,7 @@ meetings.get("/meetings/:id", async (c) => {
     const row = await c.env.DB.prepare("SELECT run_id FROM meetings WHERE id = ?").bind(id).first<{ run_id: string }>();
     const state = row && (await c.env.PROCESS.get(row.run_id).then((i) => i.status()).catch(() => null));
     if (row && (state?.status === "errored" || state?.status === "terminated")) {
-      const error = "Processing stopped unexpectedly. Try again.", status = m.segments.length ? "ready" : "failed";
+      const error = "Processing stopped unexpectedly. Try again.", status = m.segments.length || m.summary ? "ready" : "failed";
       await c.env.DB.prepare("UPDATE meetings SET status = ?, error = ? WHERE id = ? AND run_id = ?").bind(status, error, id, row.run_id).run();
       return c.json({ ...m, status, error });
     }
@@ -248,7 +192,9 @@ meetings.post("/meetings/:id/exports", async (c) => {
 
 /** Plays the recording, or with `?download` saves the file under the name of the record. */
 meetings.get("/meetings/:id/audio", async (c) => {
-  const id = c.req.param("id"), res = await sendRecording(c.env, audioKey(id), c.req.raw.headers);
+  const id = c.req.param("id");
+  if (await c.env.DB.prepare("SELECT 1 FROM meetings WHERE id=? AND (content_type='text/plain' OR (status='uploading' AND EXISTS (SELECT 1 FROM recorder_items WHERE meeting_id=meetings.id)))").bind(id).first()) throw bad("No recording.", 404);
+  const res = await sendRecording(c.env, audioKey(id), c.req.raw.headers);
   if (c.req.query("download") === undefined || !res.ok) return res;
   const m = (await oneMeeting<{ filename: string }>(c.env.DB, c.var.reach, id, ", m.filename"))!, ending = `.${endingOf(m.filename, res.headers.get("content-type") ?? "")}`;
   const name = m.name.toLowerCase().endsWith(ending) ? m.name.slice(0, -ending.length) : m.name;

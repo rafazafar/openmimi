@@ -7,6 +7,7 @@ import { Home, ProjectsPage, Records } from "./Library";
 import { MeetingPage } from "./Meeting";
 import { RecordingPage, UploadDialog } from "./New";
 import { message, T, usePrefs } from "./prefs";
+import { RecordersPage } from "./recorders/Recorders";
 import { Settings } from "./Settings";
 import { Corner, Logo, Shell } from "./Shell";
 import { Provider, useApp } from "./store";
@@ -79,6 +80,7 @@ function Platform() {
     path === "/" || lost ? <Shell><Home /></Shell>
     : area === "m" && rest ? <MeetingPage key={rest} id={rest} />
     : area === "events" && !rest ? <Shell><EventsPage /></Shell>
+    : area === "recorders" && !rest ? <Shell><RecordersPage /></Shell>
     : area === "integrations" && !rest ? <Shell><IntegrationsPage /></Shell>
     : area === "ask" ? <Shell><AskPage id={rest === "project" ? null : rest || null} project={rest === "project" ? more : null} /></Shell>
     : area === "settings" ? <Settings page={rest} />

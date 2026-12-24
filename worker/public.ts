@@ -34,7 +34,9 @@ publicLinks.get("/meetings/:id/public", async (c) => c.json(tidy(await find(c.en
 publicLinks.put("/meetings/:id/public", async (c) => {
   const b = await json(c), id = c.req.param("id"), { DB } = c.env, now = Date.now();
   const flag = (v: unknown) => { if (v === undefined) return null; if (typeof v !== "boolean") throw bad("Unknown setting."); return Number(v); };
-  const transcript = flag(b.transcript), notes = flag(b.notes), media = flag(b.media);
+  const parts = await DB.prepare(`SELECT EXISTS (SELECT 1 FROM segments WHERE meeting_id=m.id) AS transcript, summary IS NOT NULL AS notes, size > 0 AS media
+    FROM meetings m JOIN recorder_items r ON r.meeting_id=m.id WHERE m.id=?`).bind(id).first<{ transcript: number; notes: number; media: number }>();
+  const transcript = parts?.transcript === 0 ? 0 : flag(b.transcript), notes = parts?.notes === 0 ? 0 : flag(b.notes), media = parts?.media === 0 ? 0 : flag(b.media);
   if (!(b.days === undefined || b.days === null || (LINK_DAYS as readonly unknown[]).includes(b.days))) throw bad("Unknown setting.");
   if (!(await getWorkspace(DB)).publicLinks) throw bad("Public links are turned off for this workspace.", 403);
   const password = b.password == null ? null : await hash(text(b.password, "Password", 100), random(16));
@@ -53,10 +55,10 @@ publicLinks.delete("/meetings/:id/public", async (c) => {
 
 /* ---------- opening it, for anyone ---------- */
 type Public = { Bindings: Env };
-type Open = { id: string; name: string; summary: string | null; createdAt: number; duration: number | null; contentType: string; size: number; link: string | null; transcript: number; notes: number; media: number; password: string | null };
+type Open = { timed: number | null; id: string; name: string; summary: string | null; createdAt: number; duration: number | null; contentType: string; size: number; link: string | null; transcript: number; notes: number; media: number; password: string | null };
 async function open(db: D1Database, token: string): Promise<Open | null> {
   if (!(await getWorkspace(db)).publicLinks) return null;
-  return db.prepare(`SELECT m.id, COALESCE(m.title, m.summary->>'title', m.filename) AS name, m.summary, m.created_at AS createdAt, m.duration, m.content_type AS contentType, m.size, m.source_url AS link, p.transcript, p.notes, p.media, p.password
+  return db.prepare(`SELECT m.id, (SELECT timed FROM recorder_items WHERE meeting_id=m.id) AS timed, COALESCE(m.title, m.summary->>'title', m.filename) AS name, m.summary, m.created_at AS createdAt, m.duration, m.content_type AS contentType, m.size, m.source_url AS link, p.transcript, p.notes, p.media, p.password
     FROM public_links p JOIN meetings m ON m.id = p.meeting_id WHERE p.token = ? AND (p.expires_at IS NULL OR p.expires_at > ?) AND m.deleted_at IS NULL AND m.status IN ('ready', 'summarizing')`).bind(token, Date.now()).first<Open>();
 }
 const DAY = 86_400, COOKIE = "openmimi-link";
@@ -97,7 +99,7 @@ publicPages.get("/:token/data", async (c) => {
   const link = m.media && !m.size && m.link ? readLink(m.link) : null, summary = m.notes ? readSummary(m.summary) : null;
   const [segments, speakers, space] = await Promise.all([m.transcript ? getSegments(DB, m.id) : [], m.transcript ? getSpeakers(DB, m.id) : {}, getWorkspace(DB)]);
   return c.json<SharedRecord>({
-    locked: false, name: m.name, by: space.name, createdAt: m.createdAt, duration: m.duration, contentType: m.contentType, transcript: m.transcript === 1, notes: m.notes === 1, segments, speakers, summary,
+    locked: false, ...(m.timed === 0 ? { timed: false } : {}), name: m.name, by: space.name, createdAt: m.createdAt, duration: m.duration, contentType: m.contentType, transcript: m.transcript === 1, notes: m.notes === 1, segments, speakers, summary,
     stored: m.media === 1 && m.size > 0, embed: link && link.kind !== "file" && link.video ? { site: link.kind, video: link.video } : null,
   });
 });

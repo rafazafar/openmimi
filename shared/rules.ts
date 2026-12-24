@@ -19,5 +19,5 @@ export const acts = (f: Flow) => Boolean(f.folder || f.minutes || f.translate);
 
 export function matches(f: Flow, m: { filename: string; contentType: string; language: Language; text: string }): boolean {
   const said = `${m.filename}\n${m.text}`.toLowerCase();
-  return (f.media === "any" || m.contentType.startsWith("video/") === (f.media === "video")) && (f.spoken === null || f.spoken === m.language) && (!f.words.length || f.words.some((w) => said.includes(w.toLowerCase())));
+  return (f.media === "any" || m.contentType.startsWith(f.media + "/")) && (f.spoken === null || f.spoken === m.language) && (!f.words.length || f.words.some((w) => said.includes(w.toLowerCase())));
 }

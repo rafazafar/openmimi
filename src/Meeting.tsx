@@ -41,7 +41,7 @@ export function MeetingPage({ id }: { id: string }) {
   const audio = useRef<Media>(null), start = useRef(Number(/^#t=([\d.]+)$/.exec(location.hash)?.[1] ?? 0)), [time, setTime] = useState(start.current), [jump, setJump] = useState<Jump>({ t: start.current, n: start.current ? 1 : 0 });
 
   const asked = useRef(0);
-  const load = useCallback(() => { const mine = ++asked.current; return api.get(id).then((x) => { if (mine !== asked.current) return; setM(x); setProblem(""); document.title = `${x.name} · OpenMimi`; }, (e) => { if (mine === asked.current) setProblem(message(e)); }); }, [id]);
+  const load = useCallback(() => { const mine = ++asked.current; return api.get(id).then((x) => { if (mine !== asked.current) return; setM(x); if (!x.segments.length && x.summary) setTab("minutes"); setProblem(""); document.title = `${x.name} · OpenMimi`; }, (e) => { if (mine === asked.current) setProblem(message(e)); }); }, [id]);
   useEffect(() => { void load(); }, [load, version]);
   const working = m !== null && isWorking(m.status);
   useEffect(() => {
@@ -65,12 +65,12 @@ export function MeetingPage({ id }: { id: string }) {
   const rename = useCallback((speaker: string, name: string) => change(api.nameSpeaker(id, speaker, name)), [change, id]);
 
   const name = m?.name ?? seenName(id), path = folders && m ? folderPath(folders, m.folderId) : [], hasText = Boolean(m?.segments.length), kept = m !== null && m.stored && m.status !== "uploading", edits = m?.level === 2, settled = m !== null && edits && !working && m.status !== "uploading";
-  const current = m ? m.segments.findLastIndex((s) => s.start <= time + 0.05) : -1;
-  const again = () => show(<AgainDialog language={m!.language} hasText={hasText} onRun={(l) => void change(api.transcribe(id, l))} />);
+  const current = m && m.timed !== false && (m.stored || m.link) ? m.segments.findLastIndex((s) => s.start <= time + 0.05) : -1;
+  const again = () => show(<AgainDialog language={m!.language} hasText={hasText || !!m?.summary} onRun={(l) => void change(api.transcribe(id, l))} />);
   const copy = () => void navigator.clipboard.writeText(exportMeeting(asShown(), "md", words())).then(() => { api.exported(id, "copy"); say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。")); }, () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true));
 
   const kinds = useKinds(), kindsRef = useMemo(() => kinds, [JSON.stringify(kinds.all)]), [finding, setFinding] = useState(false), [seeking, setSeeking] = useState<Seeking>(null), [target, setTarget] = useState<Target>(null), [fresh, setFresh] = useState<string | null>(null);
-  const look = useCallback((s: Seeking, start: number | null) => { setSeeking(s); if (start !== null) setJump((j) => ({ t: start, n: j.n + 1 })); }, []);
+  const look = useCallback((s: Seeking, start: number | null) => { setSeeking(s); if (start !== null) setJump((j) => ({ t: start, idx: s?.now?.idx, n: j.n + 1 })); }, []);
   const find = () => { setTab("transcript"); if (!matchMedia(WIDE).matches) setSide("minutes"); setFinding(true); }, attach = () => show(<AttachmentsDialog id={id} name={m!.name} edits={Boolean(edits)} onChange={() => void load()} />);
   const copyText = useCallback((t: string) => void navigator.clipboard.writeText(t).then(() => say(T("Copied.", "コピーしました。")), () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true)), [say]);
   const bookmark = useCallback(async (at: number, kind: string) => {
@@ -111,12 +111,12 @@ export function MeetingPage({ id }: { id: string }) {
           {actions.share ? <button type="button" className="button wide-only" onClick={(e) => actions.share!("meetings", m, e.currentTarget)}><Icon n="share" />{T("Share", "共有")}</button> : <Off className="button wide-only" label={T("Share", "共有")} why={needsAccounts()}><Icon n="share" />{T("Share", "共有")}</Off>}
           <button type="button" className="button wide-only roomy" title={T("Find & replace", "検索と置換")} disabled={!hasText} aria-expanded={finding} onClick={() => (finding ? setFinding(false) : find())}><Icon n="replace" /><span>{T("Find & replace", "検索と置換")}</span></button>
           <span className="badged wide-only"><IconButton icon="clip" label={T("Attachments", "添付ファイル")} onClick={attach} />{m.notes.attachments.length > 0 && <i>{m.notes.attachments.length}</i>}</span>
-          {(hasText || kept) && <Menu label={T("Download", "ダウンロード")} items={[...(hasText ? exportItems((f) => { save(m.name, f, exportMeeting(asShown(), f, words())); api.exported(id, f); }) : []), kept && mediaItem(m)]}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
+          {(hasText || !!m.summary || kept) && <Menu label={T("Download", "ダウンロード")} items={[...(hasText || m.summary ? exportItems((f) => { save(m.name, f, exportMeeting(asShown(), f, words())); api.exported(id, f); }, m) : []), kept && mediaItem(m)]}><IconButton icon="download" label={T("Download", "ダウンロード")} /></Menu>}
           {edits && <IconButton icon="folderMove" label={T("Move to project or folder", "プロジェクト・フォルダに移動")} onClick={() => actions.askMove([m])} />}
           {translation.button}
           <Menu label={T("More", "その他")} items={[
             edits && { label: T("Rename", "名前を変更"), icon: "edit", run: () => actions.rename(m) }, edits && { label: T("Move", "移動"), icon: "folderMove", run: () => actions.askMove([m]) }, { label: m.starred ? T("Remove star", "スターを外す") : T("Star", "スターを付ける"), icon: "star", run: () => void change(api.star("meetings", id, !m.starred)) },
-            ...PANELS().map(([k, icon, label]): MenuItem => ({ label, icon, run: () => setSide(k) })), null, m.link !== null && { label: T("Open the original", "元のページを開く"), icon: "link", run: () => window.open(m.link!, "_blank", "noopener,noreferrer") }, hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy }, settled && { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: again }, null,
+            ...PANELS().map(([k, icon, label]): MenuItem => ({ label, icon, run: () => setSide(k) })), null, m.link !== null && { label: T("Open the original", "元のページを開く"), icon: "link", run: () => window.open(m.link!, "_blank", "noopener,noreferrer") }, hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy }, settled && (kept || !!m.link) && { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: again }, null,
             shareItem(actions, "meetings", m), hasText && { label: T("Find & replace", "検索と置換"), icon: "replace", run: find }, { label: T("Attachments", "添付ファイル"), icon: "clip", hint: m.notes.attachments.length ? String(m.notes.attachments.length) : undefined, run: attach }, hasText && settled && { label: T("Merge lines by the same speaker", "同じ話者の行を結合"), icon: "merge", run: mergeAll }, translation.menu, null,
             edits && { label: T("Delete", "削除"), icon: "trash", danger: true, run: () => actions.remove([m]) }]}><IconButton icon="more" label={T("More", "その他")} /></Menu>
         </div>}
@@ -132,7 +132,7 @@ export function MeetingPage({ id }: { id: string }) {
           {/* One place for both tabs, so that switching does not load the video again. */}
           {picture && <div className={`stage ${small ? "small" : ""}`}><div ref={setStage} /><IconButton icon={small ? "down" : "up"} size={14} label={small ? T("Show video", "動画を表示") : T("Hide video", "動画を隠す")} onClick={() => setSmall(!small)} /></div>}
           {together && tab === "minutes" ? <div className="minutes">{minutes}</div> : !m ? !problem && <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div> : <>
-            <div className="by"><span>{T("Transcript by", "文字起こし:")} <b>{ENGINES[session.speech]}</b></span>{settled && <button type="button" className="link" aria-label={T("Re-transcribe", "再度文字起こし")} onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && !m.translations.length && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}{translation.display}</div>
+            <div className="by">{hasText && <span>{m.importedTranscript ? T("Imported transcript", "取り込んだ文字起こし") : <>{T("Transcript by", "文字起こし:")} <b>{ENGINES[session.speech]}</b></>}</span>}{settled && (kept || m.link) && <button type="button" className="link" aria-label={T("Re-transcribe", "再度文字起こし")} onClick={again}><Icon n="redo" size={14} />{T("Re-transcribe", "再度文字起こし")}</button>}{!edits ? <small>{T("View only", "閲覧のみ")}</small> : hasText && !working && !m.translations.length && <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>}{translation.display}</div>
             {translation.bar}
             {m.status === "transcribing" && <div className="waiting" role="status"><span className="spin" aria-hidden="true" /><b>{T("Transcribing", "文字起こし中")}</b><p>{T("An hour of audio usually takes a few minutes. You can close this page.", "1時間の音声なら、通常は数分で完了します。このページを閉じても問題ありません。")}</p></div>}
             {m.status === "failed" && !hasText && <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>{T("Transcribing this recording failed. You can try again, or delete it.", "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。")}</Empty>}
@@ -150,7 +150,7 @@ export function MeetingPage({ id }: { id: string }) {
         {!together && <aside className="minutes" aria-label={T("Minutes", "議事録")}>{minutes}</aside>}
         {wide && side && <Divider />}
         <div className="rail" role="toolbar" aria-orientation="vertical" aria-label={T("Panels", "パネル")}>{PANELS().map(([k, icon, label]) => <IconButton key={k} icon={icon} label={label} aria-pressed={side === k} onClick={() => setSide(side === k ? "minutes" : k)} />)}</div>
-        {m && m.status !== "uploading" && (m.stored || embed ? (!picture || stage) && <Player segments={m.segments} summary={m.summary} captionSource={m} key={picture ? "picture" : "sound"} audio={audio} src={m.stored ? `/api/meetings/${id}/audio` : null} embed={embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={m.duration} start={start.current} time={time} onTime={setTime} marks={m.notes.bookmarks} kinds={kinds} onBookmark={edits ? (at, kind) => void bookmark(at, kind) : undefined} />
+        {m && m.status !== "uploading" && (m.stored || embed ? (!picture || stage) && <Player segments={m.timed === false ? [] : m.segments} summary={m.summary} captionSource={m} key={picture ? "picture" : "sound"} audio={audio} src={m.stored ? `/api/meetings/${id}/audio` : null} embed={embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={m.duration} start={start.current} time={time} onTime={setTime} marks={m.notes.bookmarks} kinds={kinds} onBookmark={edits ? (at, kind) => void bookmark(at, kind) : undefined} />
           : m.link && m.status !== "transcribing" && <div className="player elsewhere"><p>{T("This recording stays on its own website.", "この録音は元のウェブサイトにあります。")}</p><a className="button" href={m.link} target="_blank" rel="noopener noreferrer"><Icon n="link" />{T("Open the original", "元のページを開く")}</a></div>)}
       </div>
     </div>

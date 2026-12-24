@@ -49,9 +49,10 @@ export type ExportFormat = keyof typeof EXPORTS;
 
 export function exportMeeting(m: Meeting, format: ExportFormat, words: Words = ENGLISH): string {
   const who = (s: Segment) => speakerName(m.speakers, s.speaker, words);
+  if (format === "srt" && m.timed === false) return "";
   if (format === "srt") return m.segments.map((s, i) => `${i + 1}\n${srtTime(s.start)} --> ${srtTime(s.end)}\n${who(s)}: ${s.text}\n`).join("\n");
-  if (format === "txt") return m.segments.map((s) => `[${clock(s.start)}] ${who(s)}: ${s.text}\n`).join("");
+  if (format === "txt") return m.segments.map((s) => `${m.timed === false ? "" : `[${clock(s.start)}] `}${who(s)}: ${s.text}\n`).join("");
   return `# ${m.name}\n\n${new Date(m.createdAt).toISOString().slice(0, 10)}\n\n`
     + (m.summary ? `${summaryText(m.summary)}\n` : "")
-    + `## ${words.transcript}\n\n${m.segments.map((s) => `**${who(s)}** (${clock(s.start)})\n\n${s.text}\n`).join("\n")}`;
+    + (m.segments.length ? `## ${words.transcript}\n\n${m.segments.map((s) => `**${who(s)}**${m.timed === false ? "" : ` (${clock(s.start)})`}\n\n${s.text}\n`).join("\n")}` : "");
 }

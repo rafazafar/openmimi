@@ -99,16 +99,16 @@ test("downloading a recording names the file after the record and is logged once
   await env.DB.prepare("UPDATE meetings SET title = '定例: 7/9', filename = 'raw.M4A' WHERE id = ?").bind(id).run();
   await env.FILES.put(`${id}/audio`, "sound", { httpMetadata: { contentType: "audio/mp4" } });
   const played = await bob(`/meetings/${id}/audio`);
-  expect([await played.text(), played.headers.get("content-disposition")]).toEqual(["sound", null]);
+  expect([new TextDecoder().decode(await played.arrayBuffer()), played.headers.get("content-disposition")]).toEqual(["sound", null]);
   expect(await did(id)).toEqual([]);
   for (let i = 0; i < 2; i++) {
     const res = await bob(`/meetings/${id}/audio?download`);
-    expect([await res.text(), res.headers.get("content-disposition")]).toEqual(["sound", `attachment; filename*=UTF-8''${encodeURIComponent("定例- 7-9.m4a")}`]);
+    expect([new TextDecoder().decode(await res.arrayBuffer()), res.headers.get("content-disposition")]).toEqual(["sound", `attachment; filename*=UTF-8''${encodeURIComponent("定例- 7-9.m4a")}`]);
   }
   expect((await about(id)).map((e) => e.what)).toEqual([{ action: "export", format: "media" }]);
   await env.DB.prepare("UPDATE meetings SET title = 'Talk.mp4', filename = 'A video' WHERE id = ?").bind(id).run();
   await env.FILES.put(`${id}/audio`, "film", { httpMetadata: { contentType: "video/mp4" } });
-  const film = await bob(`/meetings/${id}/audio?download`); await film.text();
+  const film = await bob(`/meetings/${id}/audio?download`); await film.arrayBuffer();
   expect(film.headers.get("content-disposition")).toBe("attachment; filename*=UTF-8''Talk.mp4");
 });
 
@@ -155,7 +155,7 @@ test("the log says when a record is in the trash, and when somebody takes an att
   const ann = someone("ann11"), bob = someone("bob11"), id = await record(ann), item = crypto.randomUUID();
   await env.DB.prepare("INSERT INTO attachments (id, meeting_id, name, type, size, created_at) VALUES (?, ?, 'plan.pdf', 'application/pdf', 4, 0)").bind(item, id).run();
   await env.FILES.put(`${id}/files/${item}`, "plan");
-  await (await bob(`/meetings/${id}/attachments/${item}`)).text();
+  await (await bob(`/meetings/${id}/attachments/${item}`)).arrayBuffer();
   expect((await about(id))[0]).toMatchObject({ target: { state: "open" }, what: { action: "export", format: "file" } });
   await ann(`/meetings/${id}`, "DELETE");
   expect((await about(id)).map((e) => e.target!.state)).toEqual(["trashed", "trashed"]);

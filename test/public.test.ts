@@ -55,7 +55,7 @@ test("only what the owner chose is sent, and other choices stay as they were", a
   expect((await visit(`${path}/media`)).status).toBe(404);
   await share(ann, id, { media: true });
   const part = await visit(`${path}/media`, { range: "bytes=1-2" });
-  expect([part.status, await part.text()]).toEqual([206, "ou"]);
+  expect([part.status, new TextDecoder().decode(await part.arrayBuffer())]).toEqual([206, "ou"]);
   expect((await share(ann, id, { days: null })).expiresAt).toBe(null);
   expect((await put(ann, id, { days: 5 })).status).toBe(400);
 });

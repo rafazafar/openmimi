@@ -1,3 +1,5 @@
+import { uploadRecording } from "../shared/recorders/bridge";
+import type { NormalizedRecording } from "../shared/recorders/types";
 import type { Analytics, Period } from "../shared/analytics";
 import type { AskEvent, Chat, ChatItem } from "../shared/ask";
 import type { CalendarChoice, CalendarProvider, CalendarView } from "../shared/calendar";
@@ -18,12 +20,12 @@ export class ApiError extends Error {
 let server = "";
 export const setServer = (origin: string) => { server = origin; };
 const unreachable = () => new ApiError("Could not reach the server. Check your connection.", 0);
-async function call(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<Response> {
+async function call(path: string, method = "GET", body?: unknown, signal?: AbortSignal, claim?: string): Promise<Response> {
   const raw = body instanceof Blob;
   const res = await fetch(`${server}/api${path}`, {
-    method, credentials: server ? "include" : "same-origin", body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    method, ...(path.startsWith("/recorders/") ? { redirect: "error" } : {}), credentials: server ? "include" : "same-origin", body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     // Also tells Cloudflare Access to answer an expired sign-in with 401 instead of a redirect fetch cannot follow.
-    headers: { "x-requested-with": "XMLHttpRequest", ...(body === undefined || raw ? {} : { "content-type": "application/json" }) },
+    headers: { ...(claim ? { "X-Recorder-Claim": claim } : {}), "x-requested-with": "XMLHttpRequest", ...(body === undefined || raw ? {} : { "content-type": "application/json" }) },
     signal: signal ?? (method === "GET" ? AbortSignal.timeout(10_000) : undefined),
     // The page moves on before a delete is confirmed, so let it finish even if the tab is closed.
     keepalive: method === "DELETE",
@@ -195,4 +197,11 @@ export async function upload(file: Blob, filename: string, language: Language, f
     await api.remove(id).catch(() => undefined);
     throw e;
   }
+}
+
+export async function recorderRequest<T>(path: string, body?: object) {
+  return (await call("/recorders" + path, body ? "POST" : "GET", body)).json() as Promise<T>;
+}
+export async function sendRecording(source: string, recording: NormalizedRecording, progress: (fraction: number) => void) {
+  return uploadRecording((path, method, body, claim) => persist(() => call(path, method, body, undefined, claim)), source, recording, progress);
 }

@@ -40,7 +40,20 @@ export async function copyLink(env: Env, id: string, url: string): Promise<{ typ
   if (declared.startsWith("text/html") || !type) { await res.body.cancel(); if (declared.startsWith("text/html")) return null; throw new NonRetryableError("This link does not lead to an audio or video file."); }
   if (Number(res.headers.get("content-length")) > MAX_SIZE) { await res.body.cancel(); throw new NonRetryableError("Files can be at most 4 GB."); }
   // In parts, because many servers do not say how long a file is.
-  const upload = await env.FILES.createMultipartUpload(audioKey(id), { httpMetadata: { contentType: type } }), parts: R2UploadedPart[] = [], reader = res.body.getReader();
+  const upload = await env.FILES.createMultipartUpload(audioKey(id), { httpMetadata: { contentType: type } });
+  try {
+    const { size, parts } = await uploadStream(res.body, upload);
+    await upload.complete(parts);
+    return { type, size, name };
+  } catch (e) { await upload.abort().catch(() => undefined); throw e; }
+}
+
+export async function uploadStream(body: ReadableStream<Uint8Array>, upload: R2MultipartUpload, expected?: number, inspect?: (prefix: Uint8Array) => void) {
+  const parts: R2UploadedPart[] = [], reader = body.getReader();
+  const write = async (part: Uint8Array) => {
+    if (!parts.length) inspect?.(part);
+    parts.push(await upload.uploadPart(parts.length + 1, part));
+  };
   let size = 0, part = new Uint8Array(PART_SIZE), filled = 0;
   try {
     for (;;) {
@@ -48,14 +61,14 @@ export async function copyLink(env: Env, id: string, url: string): Promise<{ typ
       for (let from = 0; value && from < value.length;) {
         const n = Math.min(value.length - from, PART_SIZE - filled);
         part.set(value.subarray(from, from + n), filled); filled += n; from += n;
-        if (filled === PART_SIZE) { parts.push(await upload.uploadPart(parts.length + 1, part)); size += filled; part = new Uint8Array(PART_SIZE); filled = 0; }
-        if (size > MAX_SIZE) throw new NonRetryableError("Files can be at most 4 GB.");
+        if (size + filled > (expected ?? MAX_SIZE)) throw new NonRetryableError("The recording exceeds its size limit.");
+        if (filled === PART_SIZE) { await write(part); size += filled; part = new Uint8Array(PART_SIZE); filled = 0; }
       }
       if (done) break;
     }
-    if (filled) { parts.push(await upload.uploadPart(parts.length + 1, part.subarray(0, filled))); size += filled; }
+    if (filled) { await write(part.subarray(0, filled)); size += filled; }
     if (!size) throw new NonRetryableError("The file is empty.");
-    await upload.complete(parts);
-  } catch (e) { await reader.cancel().catch(() => undefined); await upload.abort().catch(() => undefined); throw e; }
-  return { type, size, name };
+    if (expected !== undefined && size !== expected) throw new Error("Incomplete recording.");
+    return { parts, size };
+  } catch (e) { await reader.cancel().catch(() => undefined); throw e; }
 }

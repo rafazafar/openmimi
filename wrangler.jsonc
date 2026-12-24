@@ -14,11 +14,12 @@
   "ai": { "binding": "AI", "remote": true },
   "workflows": [
     { "binding": "PROCESS", "name": "openmimi-process", "class_name": "ProcessMeeting" },
+    { "binding": "RECORDER_SYNC", "name": "openmimi-recorder-sync", "class_name": "SyncRecorders" },
     { "binding": "TRANSLATE", "name": "openmimi-translate", "class_name": "TranslateMeeting" }
   ],
   // Once a day, at night in Japan: runs the auto-deletion rules, if anyone made some, and trims the activity log.
   "triggers": { "crons": ["17 18 * * *"] },
-  "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }],
+  "ratelimits": [{ "name": "RECORDER_LIMIT", "namespace_id": "4202", "simple": { "limit": 600, "period": 60 } }, { "name": "LOGIN_LIMIT", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }],
   "vars": {
     "ELEVENLABS_BASE_URL": "https://api.elevenlabs.io"
   },

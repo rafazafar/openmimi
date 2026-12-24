@@ -1,6 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { WORKLET } from "../src/pcm";
+import { WORKLET } from "../src/pcm.ts";
 
 const page = (name: string) => new URL(name, import.meta.url).pathname;
 /** Chrome does not let an extension run code that it makes itself, so this goes in as a file. */

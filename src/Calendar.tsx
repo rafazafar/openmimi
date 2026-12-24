@@ -193,6 +193,9 @@ export function IntegrationsPage() {
       <header><h1>{title}</h1></header>
       {problem && <Troubles view={null} problem={problem} retry={retry} />}
       {(Object.keys(CALENDARS) as CalendarProvider[]).map(calendarRow)}
+      <Row name={T("Recorders", "レコーダー")} hint={T("Sync recordings or import files from a device.", "録音を同期したり、端末からファイルを取り込んだりできます。")}>
+        <Link className="button" to="/recorders">{T("View recorders", "レコーダーを見る")}</Link>
+      </Row>
       {["Slack", "Notion", "Google Drive", "Zapier"].map((name) => <Row key={name} name={name} off><Off className="button" label={T("Connect", "接続")}>{T("Connect", "接続")}</Off></Row>)}
     </div>
   );

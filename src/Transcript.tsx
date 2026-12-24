@@ -17,7 +17,7 @@ type LineActions = {
   onComment: (t: Target) => void; onMerge: (idx: number) => void; onBookmark: (at: number, kind: string) => void; onCopy: (text: string) => void;
 };
 /** A moment to scroll to. `n` goes up each time, so the same moment can be visited twice. */
-export type Jump = { t: number; n: number };
+export type Jump = { t: number; n: number; idx?: number };
 /** What is being searched for, and which hit is the current one. */
 export type Seeking = { pattern: RegExp; now: { idx: number; start: number } | null } | null;
 type Props = LineActions & {
@@ -42,7 +42,7 @@ export function Transcript({ m, speakers, current, jump, audio, seeking, transla
     list.current?.children[current]?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [current, audio]);
   useEffect(() => {
-    const i = jump.n ? segments.indexOf(lineAt(segments, jump.t)!) : -1;
+    const i = jump.idx !== undefined ? segments.findIndex((s) => s.idx === jump.idx) : jump.n ? segments.indexOf(lineAt(segments, jump.t)!) : -1;
     if (i >= 0) list.current?.children[i]?.scrollIntoView({ block: "center" });
   }, [jump]);
 
@@ -77,7 +77,7 @@ export function Transcript({ m, speakers, current, jump, audio, seeking, transla
   const highlights = useMemo(() => group(notes.highlights, (h) => h.idx), [notes]), marks = useMemo(() => group(notes.bookmarks, (b) => lineAt(segments, b.at)?.idx), [notes, segments]), comments = useMemo(() => group(notes.comments.filter((c) => c.at !== null), (c) => lineAt(segments, c.at!)?.idx), [notes, segments]);
   return <>
     <ol className="transcript" ref={list}>
-      {segments.map((s, i) => <Line key={s.idx} s={s} first={i === 0} name={speakerName(m.speakers, s.speaker, words())} tone={speakers.indexOf(s.speaker) % 6} now={i === current} names={m.speakers} speakers={speakers} highlights={highlights.get(s.idx) ?? NONE} marks={marks.get(s.idx) ?? NONE} comments={comments.get(s.idx)?.length ?? 0}
+      {segments.map((s, i) => <Line timed={m.timed !== false} plays={m.stored || !!m.link} key={s.idx} s={s} first={i === 0} name={speakerName(m.speakers, s.speaker, words())} tone={speakers.indexOf(s.speaker) % 6} now={i === current} names={m.speakers} speakers={speakers} highlights={highlights.get(s.idx) ?? NONE} marks={marks.get(s.idx) ?? NONE} comments={comments.get(s.idx)?.length ?? 0}
         pattern={seeking?.pattern ?? null} hit={seeking?.now?.idx === s.idx ? seeking.now.start : -1} onPress={pressed.current} translated={translation?.lines[s.idx] === s.text ? undefined : translation?.lines[s.idx]} only={translation?.only ?? false} {...rest} />)}
     </ol>
     {tool && createPortal(
@@ -103,8 +103,8 @@ function marked(text: string, highlights: Highlight[], pattern: RegExp | null, h
 
 const canPoint = matchMedia("(hover: hover)").matches;
 /** `lang` is only here so that a change of interface language redraws the line. */
-type LineProps = LineActions & { s: Segment; first: boolean; name: string; tone: number; now: boolean; names: Record<string, string>; speakers: string[]; locked: boolean; lang: string; highlights: Highlight[]; marks: Bookmark[]; comments: number; pattern: RegExp | null; hit: number; kinds: Kinds; /** The same line in another language, and whether it stands in for the original. */ translated: string | undefined; only: boolean; onPress: (h: Highlight, e: HTMLElement) => void };
-const Line = memo(function Line({ s, first, name, tone, now, names, speakers, locked, highlights, marks, comments, pattern, hit, kinds, translated, only, onPress, onSeek, onEdit, onRename, onComment, onMerge, onBookmark, onRemoveBookmark, onCopy }: LineProps) {
+type LineProps = LineActions & { timed: boolean; plays: boolean; s: Segment; first: boolean; name: string; tone: number; now: boolean; names: Record<string, string>; speakers: string[]; locked: boolean; lang: string; highlights: Highlight[]; marks: Bookmark[]; comments: number; pattern: RegExp | null; hit: number; kinds: Kinds; /** The same line in another language, and whether it stands in for the original. */ translated: string | undefined; only: boolean; onPress: (h: Highlight, e: HTMLElement) => void };
+const Line = memo(function Line({ timed, plays, s, first, name, tone, now, names, speakers, locked, highlights, marks, comments, pattern, hit, kinds, translated, only, onPress, onSeek, onEdit, onRename, onComment, onMerge, onBookmark, onRemoveBookmark, onCopy }: LineProps) {
   const [editing, setEditing] = useState<{ text: string; speaker: string } | null>(null), [renaming, setRenaming] = useState<string | null>(null), [near, setNear] = useState(!canPoint);
   const saveName = async () => { const n = renaming?.trim(); if (n && n !== name) await onRename(s.speaker, n); setRenaming(null); };
   const open = () => { if (!locked) setEditing({ text: s.text, speaker: s.speaker }); }, comment = () => onComment({ at: s.start, quote: s.text.slice(0, 300) });
@@ -116,7 +116,7 @@ const Line = memo(function Line({ s, first, name, tone, now, names, speakers, lo
           ? <input className="speaker" aria-label={T("Speaker name, used for all of their lines", "話者名（この話者のすべての発言に反映）")} autoFocus maxLength={80} value={renaming} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setRenaming(e.target.value)} onBlur={() => void saveName()}
               onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
           : <button type="button" className="speaker" disabled={locked} title={T("Rename this speaker everywhere", "この話者の名前をまとめて変更")} onClick={() => setRenaming(name)}>{name}</button>}
-        <button type="button" className="time" onClick={() => onSeek(s.start)} aria-label={T(`Play from ${clock(s.start)}`, `${clock(s.start)} から再生`)}>{clock(s.start)}</button>
+        {timed && <button type="button" disabled={!plays} className="time" onClick={() => onSeek(s.start)} aria-label={T(`Play from ${clock(s.start)}`, `${clock(s.start)} から再生`)}>{clock(s.start)}</button>}
         {marks.map((b) => {
           const k = kinds.of(b.kind), at = clock(b.at);
           const action = locked ? T(`Play from ${at}`, `${at} から再生`) : T(`Remove bookmark at ${at}`, `${at} のブックマークを削除`);
@@ -129,7 +129,7 @@ const Line = memo(function Line({ s, first, name, tone, now, names, speakers, lo
           <IconButton icon="comment" size={16} className="wide-only" label={T("Comment", "コメント")} onClick={comment} />
           {!locked && <IconButton icon="edit" size={16} className="wide-only" label={T(`Edit line at ${clock(s.start)}`, `${clock(s.start)} の行を編集`)} onClick={open} />}
           <Menu label={T("Line", "行")} items={[!locked && { label: T("Edit", "編集"), icon: "edit", run: open }, { label: T("Comment", "コメント"), icon: "comment", run: comment }, { label: T("Copy", "コピー"), icon: "copy", run: () => onCopy(s.text) },
-            !locked && !first && { label: T("Merge with line above", "上の行と結合"), icon: "merge", run: () => onMerge(s.idx) }, ...(locked ? [] : [null, { head: T("Bookmark", "ブックマーク") }, ...kindItems(kinds, (k) => onBookmark(s.start, k))])]}><IconButton icon="more" size={16} label={T("More for this line", "この行のメニュー")} /></Menu></span>}
+            !locked && !first && { label: T("Merge with line above", "上の行と結合"), icon: "merge", run: () => onMerge(s.idx) }, ...(locked || !timed || !plays ? [] : [null, { head: T("Bookmark", "ブックマーク") }, ...kindItems(kinds, (k) => onBookmark(s.start, k))])]}><IconButton icon="more" size={16} label={T("More for this line", "この行のメニュー")} /></Menu></span>}
       </div>
       {editing ? (
         <form onSubmit={async (e) => { e.preventDefault(); if (await onEdit(s.idx, editing)) setEditing(null); }}>

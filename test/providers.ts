@@ -1,9 +1,12 @@
+import { recorderProvider } from "./recorders/providers.ts";
 /** The model each AI server knows. `router.test` is someone's own server. */
 const MODELS: Record<string, string> = { "https://router.test/v1/responses": "house-model", "https://api.openai.com/v1/responses": "gpt-6.2-sol" };
 /** Stand-ins for ElevenLabs and the AI servers. The uploaded audio's first line chooses the behavior. */
 const say = (text: string, speaker: string, at: number) => [...text].map((ch, i) => ({ text: ch, start: at + i * 0.1, end: at + (i + 1) * 0.1, type: "word", speaker_id: speaker }));
 
 export async function providers(request: Request): Promise<Response> {
+  const recording = recorderProvider(request);
+  if (recording) return recording;
   const url = new URL(request.url);
   if (url.href === "https://api.elevenlabs.io/v1/speech-to-text") {
     if (request.headers.get("xi-api-key") !== "el-test") return Response.json({ detail: { message: "Invalid API key" } }, { status: 401 });

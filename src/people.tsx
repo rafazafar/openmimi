@@ -34,7 +34,7 @@ type Shared = { kind: "folders" | "meetings"; id: string; name: string; contentT
 export function ShareDialog(p: Shared) {
   const { session } = useApp(), [tab, setTab] = useState<"public" | "people">(p.kind === "meetings" && session.workspace?.publicLinks ? "public" : "people");
   const tabs = p.kind === "meetings" ? <Tabs value={tab} onChange={setTab} label={T("Share", "共有")} options={[["public", T("Share publicly", "公開で共有")], ["people", T("Share with members", "メンバーと共有")]]} /> : undefined;
-  return tab === "public" ? <PublicShare id={p.id} video={p.contentType?.startsWith("video/") ?? false} tabs={tabs!} at={p.at} /> : <PeopleShare {...p} tabs={tabs} />;
+  return tab === "public" ? <PublicShare textOnly={p.contentType === "text/plain"} id={p.id} video={p.contentType?.startsWith("video/") ?? false} tabs={tabs!} at={p.at} /> : <PeopleShare {...p} tabs={tabs} />;
 }
 function PeopleShare({ kind, id, name, tabs, at }: Shared & { tabs?: React.ReactNode }) {
   const { show, people, person, session, changed, say, folders } = useApp(), project = kind === "folders" && folders?.some((f) => f.id === id && f.root), [now, setNow] = useState<Sharing | null>(null), [problem, setProblem] = useState(""), [find, setFind] = useState(""), [busy, setBusy] = useState(false);

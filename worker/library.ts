@@ -164,7 +164,9 @@ export const claim = async (db: D1Database, id: string, before: number) => (awai
 export async function deleteForever(env: Env, id: string) {
   const { DB, FILES, PROCESS } = env, m = await DB.prepare("SELECT status, run_id, upload_id FROM meetings WHERE id = ?").bind(id).first<{ status: Status; run_id: string | null; upload_id: string }>();
   if (!m) return;
-  if (m.status === "uploading") await FILES.resumeMultipartUpload(audioKey(id), m.upload_id).abort().catch(() => undefined);
+  const attachment = await DB.prepare("SELECT upload_id FROM recorder_attachments WHERE meeting_id=?").bind(id).first<string>("upload_id");
+  if (attachment) await FILES.resumeMultipartUpload(audioKey(id), attachment).abort().catch(() => undefined);
+  if (m.status === "uploading" && m.upload_id) await FILES.resumeMultipartUpload(audioKey(id), m.upload_id).abort().catch(() => undefined);
   if (m.run_id && isWorking(m.status)) await PROCESS.get(m.run_id).then((i) => i.terminate()).catch(() => undefined);
   // Files go first: if this stops halfway the meeting is still listed and can be deleted again.
   for (let more = true; more;) { const { objects, truncated } = await FILES.list({ prefix: `${id}/` }); if (objects.length) await FILES.delete(objects.map((o) => o.key)); more = truncated; }

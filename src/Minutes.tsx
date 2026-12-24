@@ -98,13 +98,13 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
         <span className="grow" />
         {editing ? <button type="button" className="button primary small" onClick={() => setEditing(null)}>{T("Done", "完了")}</button> : <>
           {s && edits && ready && view === "summary" && <IconButton icon="edit" label={T("Edit minutes", "議事録を編集")} onClick={() => setEditing({ at: null })} />}
-          {hasText && <IconButton icon="copy" label={T("Copy transcript and minutes", "文字起こしと議事録をコピー")} onClick={copy} />}
+          {(hasText || s) && <IconButton icon="copy" label={T("Copy transcript and minutes", "文字起こしと議事録をコピー")} onClick={copy} />}
           {can && <Menu label={T("More for the minutes", "議事録のメニュー")} items={[
             { label: s ? T("Regenerate", "再生成") : T("Generate minutes", "議事録を生成"), icon: "redo", run: () => generate() },
             saved.length < writtenChoices().length && { label: T("Add summary language", "要約の言語を追加"), icon: "globe", hint: m.minutesLanguage ? WRITTEN[m.minutesLanguage as Written]?.[1] : T("Follow transcript", "文字起こしに合わせる"), run: () => show(<LanguageDialog saved={saved} onRun={(language) => generate({ language })} />) },
           ]}><IconButton icon="more" label={T("More for the minutes", "議事録のメニュー")} /></Menu>}</>}
       </div>
-      {view === "map" && s ? <MindMap summary={s} name={m.name} onSaved={() => api.exported(m.id, "map")} onPick={(idx) => { const x = lineOf(m.segments, idx); if (x) onSeek(x.start); }} />
+      {view === "map" && s ? <MindMap summary={s} name={m.name} onSaved={() => api.exported(m.id, "map")} onPick={(idx) => { const x = lineOf(m.segments, idx); if (x && m.timed !== false && (m.stored || m.link)) onSeek(x.start); }} />
         : <div className="minutes-body">
           {m.status === "summarizing" && <p className="hint" role="status"><span className="spin" aria-hidden="true" />{T("Generating minutes…", "議事録を生成しています…")}</p>}
           {s ? editing ? <Editor key={m.id} start={s} at={editing.at} rev={rev.current} onStore={store} onDone={() => setEditing(null)} />
@@ -117,8 +117,8 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
   );
 }
 
-export function Reader({ s, m, current, onSeek, onTick, onEdit }: { current?: number | undefined; s: Summary; m: Pick<Meeting, "segments">; onSeek: (t: number) => void; onTick?: (section: number, block: number) => void; onEdit?: (at: number | null) => void }) {
-  const at = (idx: number | null) => { const x = lineOf(m.segments, idx); return x && <button type="button" className="time" aria-current={current === x.idx ? "time" : undefined} onClick={() => onSeek(x.start)} aria-label={T(`Play from ${clock(x.start)}`, `${clock(x.start)} から再生`)}><Icon n="play" size={9}/>{clock(x.start)}</button>; };
+export function Reader({ s, m, current, onSeek, onTick, onEdit }: { current?: number | undefined; s: Summary; m: Pick<Meeting, "segments" | "timed"> & { stored?: boolean; link?: string | null; embed?: unknown }; onSeek: (t: number) => void; onTick?: (section: number, block: number) => void; onEdit?: (at: number | null) => void }) {
+  const at = (idx: number | null) => { const x = lineOf(m.segments, idx); return x && m.timed !== false && !!(m.stored || m.link || m.embed) && <button type="button" className="time" aria-current={current === x.idx ? "time" : undefined} onClick={() => onSeek(x.start)} aria-label={T(`Play from ${clock(x.start)}`, `${clock(x.start)} から再生`)}><Icon n="play" size={9}/>{clock(x.start)}</button>; };
   let n = 0;
   return (
     <div className="doc" title={onEdit && T("Double-click to edit", "ダブルクリックで編集")}>

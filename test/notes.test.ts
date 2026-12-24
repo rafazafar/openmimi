@@ -100,7 +100,7 @@ test("attachments can only be downloaded, except safe pictures", async () => {
   const [a] = (await get(id)).notes.attachments;
   expect(a).toMatchObject({ name: "計画 (最終).png", type: "image/png", size: 8 });
   const file = await bob(`/meetings/${id}/attachments/${a!.id}`);
-  expect([file.headers.get("content-type"), await file.text()]).toEqual(["application/octet-stream", "<script>"]);
+  expect([file.headers.get("content-type"), new TextDecoder().decode(await file.arrayBuffer())]).toEqual(["application/octet-stream", "<script>"]);
   expect(file.headers.get("content-disposition")).toBe("attachment; filename*=UTF-8''%E8%A8%88%E7%94%BB%20%28%E6%9C%80%E7%B5%82%29.png");
   expect((await bob(`/meetings/${id}/attachments/${a!.id}?show`)).headers.get("content-disposition")).toMatch(/^inline/);
   await env.DB.prepare("UPDATE attachments SET type = 'text/html' WHERE id = ?").bind(a!.id).run();
