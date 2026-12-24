@@ -1,4 +1,5 @@
 import { decode } from "../../shared/recorders/http";
+import { encryptionKeys } from "../encryption";
 import { RecorderError } from "./body";
 
 export const grace = 300000;
@@ -20,19 +21,11 @@ export function sameHash(a: string, b: string) {
     .timingSafeEqual(encoder.encode(a), encoder.encode(b));
 }
 
-export async function keyring(env: Pick<Env, "RECORDER_ENCRYPTION_KEY">) {
-  const keys = new Map<string, CryptoKey>();
+export async function keyring(env: Pick<Env, "ENCRYPTION_KEY">) {
   try {
-    for (const entry of (env.RECORDER_ENCRYPTION_KEY ?? "").split(",")) {
-      const [id, material, ...rest] = entry.trim().split(":");
-      if (!id || !/^[\w-]{1,32}$/.test(id) || keys.has(id) || rest.length || material?.length !== 44) throw new Error();
-      const raw = bytes(material);
-      if (raw.length !== 32) throw new Error();
-      keys.set(id, await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]));
-    }
-    return { keys, active: keys.keys().next().value! };
+    return await encryptionKeys(env);
   } catch {
-    throw new RecorderError(503, "encryption_unavailable", "Set RECORDER_ENCRYPTION_KEY on the Worker to use recorder secrets.");
+    throw new RecorderError(503, "encryption_unavailable", "Set ENCRYPTION_KEY on the Worker to use recorder secrets.");
   }
 }
 export type Ring = Awaited<ReturnType<typeof keyring>>;
@@ -46,14 +39,14 @@ function params(row: Binding, purpose: Purpose, keyId: string, iv: Uint8Array<Ar
 }
 export async function seal(ring: Ring, row: Binding, purpose: Purpose, text: string): Promise<Envelope> {
   const iv = crypto.getRandomValues(new Uint8Array(12)), keyId = ring.active;
-  const result = await crypto.subtle.encrypt(params(row, purpose, keyId, iv), ring.keys.get(keyId)!, encoder.encode(text));
+  const result = await crypto.subtle.encrypt(params(row, purpose, keyId, iv), await ring.derive(keyId, "recorder", purpose), encoder.encode(text));
   return { ciphertext: encode(new Uint8Array(result)), iv: encode(iv), keyId };
 }
 export const corrupt = () => new RecorderError(503, "decryption_failed", "Recorder secrets could not be opened. Check the Worker keyring.");
 export async function open(ring: Ring, row: Binding, purpose: Purpose, value: Envelope) {
   try {
-    const key = ring.keys.get(value.keyId), iv = bytes(value.iv);
-    if (!key || iv.length !== 12) throw corrupt();
+    const key = await ring.derive(value.keyId, "recorder", purpose), iv = bytes(value.iv);
+    if (iv.length !== 12) throw corrupt();
     const text = decode(new Uint8Array(await crypto.subtle.decrypt(params(row, purpose, value.keyId, iv), key, bytes(value.ciphertext))));
     if (purpose !== "credentials" && !/^[\w-]{43}$/.test(text)) throw corrupt();
     return text;

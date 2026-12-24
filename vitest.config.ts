@@ -17,7 +17,7 @@ export default defineConfig(async () => ({
         // A developer's .dev.vars may point elsewhere.
         APP_URL: "https://mimi.test",
         ELEVENLABS_BASE_URL: "https://api.elevenlabs.io", OPENAI_BASE_URL: "https://router.test/v1/", SUMMARY_MODEL: "house-model",
-        RECORDER_ENCRYPTION_KEY: "test:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        ENCRYPTION_KEY: "test:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         RECORDER_SOURCES: sources, RECORDER_CREDENTIALS: credentials,
         APP_PASSWORD: "correct horse", ELEVENLABS_API_KEY: "el-test", OPENAI_API_KEY: "oa-test", MIGRATIONS: await readD1Migrations("./migrations") },
     },

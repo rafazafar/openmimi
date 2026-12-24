@@ -78,7 +78,7 @@ test("Access isolates even administrators, scopes jobs and destinations, and nev
 });
 
 test("catalog merges masked read-only env and DB, survives malformed fallback and missing ring", async () => {
-  const config = { ...env, RECORDER_ENCRYPTION_KEY: "" };
+  const config = { ...env, ENCRYPTION_KEY: "" };
   const { connection } = await create(vault, config);
   const { id } = connection;
   const catalog = await list(config);
@@ -284,7 +284,7 @@ test("workflow pages converge with push and disconnect retains imports while fen
 
 test("legacy provider callbacks require a unique enabled profile, both shipped prefixes remain env-only", async () => {
   const legacy = origin + "/api/hooks/recorders/omi";
-  const config = (ids: string[]) => ({ ...env, RECORDER_ENCRYPTION_KEY: "",
+  const config = (ids: string[]) => ({ ...env, ENCRYPTION_KEY: "",
     RECORDER_SOURCES: JSON.stringify(ids.map((id) => ({ id, userId: "everyone", paths: ["omi-push"], uid: "same" }))),
     RECORDER_CREDENTIALS: JSON.stringify(Object.fromEntries(ids.map((id) => [id, { OMI_WEBHOOK_SECRET: "proof-" + id }]))) });
   for (const ids of [[], ["one", "two"]]) expect((await hook(legacy, "proof-one", "?uid=same", undefined, config(ids))).status).toBe(401);
@@ -310,14 +310,14 @@ test("hook proof grace uses exact time boundaries and the rate limiter runs befo
     }
   } finally { clock.mockRestore(); }
   const limit = vi.fn(async (_: { key: string }) => ({ success: false }));
-  const config = { ...env, RECORDER_ENCRYPTION_KEY: "", RECORDER_LIMIT: { limit } };
+  const config = { ...env, ENCRYPTION_KEY: "", RECORDER_LIMIT: { limit } };
   expect((await hook(webhookUrl!, rotation.webhookSecret, "?uid=same", undefined, config)).status).toBe(429);
   expect((await call(path + "/test", "POST", {}, {}, config)).status).toBe(429);
   const device = (await create(vault)).connection;
   const { bridgeToken } = await issue(device.id);
   expect((await call("/recorders/" + device.id + "/import", "POST", local, { "X-Recorder-Bridge-Token": bridgeToken }, config)).status).toBe(429);
   expect(limit.mock.calls.map(([arg]) => arg.key.split("/")[0])).toEqual(["hook", "test", "bridge"]);
-  const missing = { ...env, RECORDER_ENCRYPTION_KEY: "broken" };
+  const missing = { ...env, ENCRYPTION_KEY: "broken" };
   expect(await result(hook(webhookUrl!, rotation.webhookSecret, "?uid=same", undefined, missing), 503)).toMatchObject({ code: "encryption_unavailable" });
   expect(await result(call(path + "/test", "POST", {}, {}, missing), 503)).toMatchObject({ code: "encryption_unavailable" });
   expect((await list()).sources.find((s) => s.id === connection.id)?.lastError).toBe("encryption");
@@ -430,7 +430,7 @@ test("terminal sync denial preserves the last successful import and exposes only
 });
 
 test("a wrong key fails closed for hosted access without blocking secret removal or disconnect", async () => {
-  const wrong = { ...env, RECORDER_ENCRYPTION_KEY: "test:" + btoa("1".repeat(32)) };
+  const wrong = { ...env, ENCRYPTION_KEY: "test:" + btoa("1".repeat(32)) };
   const { connection, webhookUrl, webhookSecret } = await create({ ...omi, paths: [...omi.paths, "omi-gatt"] });
   const path = root + "/" + connection.id;
   const api = "/recorders/" + connection.id;

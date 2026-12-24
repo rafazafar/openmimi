@@ -29,7 +29,7 @@ export function feedback(e: unknown, fallback?: string) {
     case "missing_credential": case "reconnect": return T("Enter a new API key or token, then test again.", "API キーまたはトークンを再入力し、テストしてください。");
     case "unsupported": return T("Check the service address and read tools.", "サービスの URL と読み取りツールを確認してください。");
     case "unavailable": return T("Service unavailable. Try again later.", "現在サービスを利用できません。後でもう一度お試しください。");
-    case "encryption_unavailable": return T("Ask the operator to set RECORDER_ENCRYPTION_KEY.", "管理者に RECORDER_ENCRYPTION_KEY の設定を依頼してください。");
+    case "encryption_unavailable": return T("Ask the operator to set ENCRYPTION_KEY.", "管理者に ENCRYPTION_KEY の設定を依頼してください。");
     case "encryption": case "decryption_failed": return T("Ask the operator to check the encryption keys.", "管理者に暗号鍵の確認を依頼してください。");
     case "rate_limited": return T("Too many requests. Try again in a minute.", "リクエストが多すぎます。1 分後にもう一度お試しください。");
     case "invalid_connection": case "payload_too_large": return T("Check the fields and enter only the raw key, without spaces or a Bearer prefix.", "入力内容を確認し、空白や Bearer を除いたキーだけを入力してください。");

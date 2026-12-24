@@ -182,7 +182,7 @@ What OpenMimi keeps to reach a calendar is encrypted with the client secret. If 
 
 Open **Recorders**, choose a device, then connect one or more accounts or enable local imports. Choose an owned, editable folder or Unassigned. Test the connection, sync transcripts and minutes, or receive signed Pocket and authenticated Omi deliveries. Audio alone starts normal transcription and may incur charges. Imported meetings inherit project access. Disconnect keeps them. A new connection can import duplicates.
 
-Local devices, scoped bridge tokens and legacy server sources work without a recorder encryption key. For hosted credentials or webhook secrets, generate a separate key per environment with `openssl rand -base64 32`. Save the full `k1:<output>` ring securely and enter it interactively with `npx wrangler secret put RECORDER_ENCRYPTION_KEY`. Preserve existing keys during rotation. See the [recorder support matrix and setup guide](docs/voice-recorder-adapters.md) for Plaud, Omi, Pocket, reSpeaker Clip, Nothing Ear (note), OneMira C1 and experimental HiDock support.
+Local devices, scoped bridge tokens and legacy server sources work without `ENCRYPTION_KEY`. For hosted credentials or webhook secrets, generate a separate key per environment with `openssl rand -base64 32`. Save the full `k1:<output>` ring securely and enter it interactively with `npx wrangler secret put ENCRYPTION_KEY`. Preserve existing keys during rotation. See the [recorder support matrix and setup guide](docs/voice-recorder-adapters.md) for Plaud, Omi, Pocket, reSpeaker Clip, Nothing Ear (note), OneMira C1 and experimental HiDock support.
 
 ## Chrome extension
 
@@ -222,7 +222,7 @@ Without those keys, audio and transcript text are processed by Workers AI in you
 
 | Name | Set it in | Purpose |
 | --- | --- | --- |
-| `RECORDER_ENCRYPTION_KEY` | A Worker secret | AES-256-GCM ring for user recorder credentials and webhook secrets. First entry writes. See [key rotation](docs/voice-recorder-adapters.md#key-rotation). |
+| `ENCRYPTION_KEY` | A Worker secret | Application keyring. OpenMimi derives separate keys for recorder credentials and webhook secrets. The first entry encrypts new data. See [key rotation](docs/voice-recorder-adapters.md#key-rotation). |
 | `RECORDER_SOURCES`, `RECORDER_CREDENTIALS` | Secrets | Deprecated [server-managed recorder profiles and credentials](docs/voice-recorder-adapters.md#deprecated-server-configuration). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secrets | The app for connecting [Google Calendar](#calendars). |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Secrets | The app for connecting [Outlook](#calendars). |
@@ -244,7 +244,7 @@ npm test
 
 Workers AI has no local version, so `npm run dev` needs both API keys to transcribe and write minutes. To use Workers AI instead, run `npm run dev:cloudflare`. It signs in to your Cloudflare account and uses its allowance. If you have several accounts, set `CLOUDFLARE_ACCOUNT_ID` first.
 
-For hosted recorder setup, use an independent development `RECORDER_ENCRYPTION_KEY` in ignored `.dev.vars`. Keep production keys separate. For the optional Node 22+ [local bridge](docs/voice-recorder-adapters.md#local-bridge), run `npm --prefix bridge ci && npm --prefix bridge run build`.
+For hosted recorder setup, use an independent development `ENCRYPTION_KEY` in ignored `.dev.vars`. Keep production keys separate. For the optional Node 22+ [local bridge](docs/voice-recorder-adapters.md#local-bridge), run `npm --prefix bridge ci && npm --prefix bridge run build`.
 
 To test the extension, install Chrome for Testing with `npx playwright-core install chromium`, then run `npm run build:extension && npm run test:extension`.
 

@@ -7,11 +7,26 @@ import { cleanup } from "../../worker/recorders/sync";
 
 const key = (v: number) => btoa(String.fromCharCode(...new Uint8Array(32).fill(v)));
 const k1 = "k1:" + key(1), k2 = "k2:" + key(2);
-const ring = (RECORDER_ENCRYPTION_KEY?: string) => keyring({ RECORDER_ENCRYPTION_KEY });
+const ring = (ENCRYPTION_KEY?: string) => keyring({ ENCRYPTION_KEY });
 const row = { user_id: "u", provider: "omi", id: "id" };
 test("strict canonical 256-bit ring, including rejection of malformed inactive keys", async () => {
   for (const input of [undefined, "", ":", "bad key:" + key(1), k1 + ",", k1 + "," + k1, k1 + ":extra", "k1:AAAA", k1.slice(0, -1), k1.slice(0, -2) + "B="])
     await expect(ring(input)).rejects.toMatchObject({ status: 503, code: "encryption_unavailable" });
+});
+test("the same root isolates integrations, purposes and key IDs", async () => {
+  const keys = await ring(k1 + ",alias:" + key(1));
+  const params = { name: "AES-GCM", iv: crypto.getRandomValues(new Uint8Array(12)) };
+  const first = await keys.derive("k1", "recorder", "credentials");
+  expect(first.extractable).toBe(false);
+  const input = new TextEncoder().encode("test");
+  const ciphertext = await crypto.subtle.encrypt(params, first, input);
+  const same = await (await ring(k1)).derive("k1", "recorder", "credentials");
+  expect(new Uint8Array(await crypto.subtle.decrypt(params, same, ciphertext))).toEqual(input);
+  for (const other of [
+    await keys.derive("k1", "calendar", "credentials"),
+    await keys.derive("k1", "recorder", "webhook_secret"),
+    await keys.derive("alias", "recorder", "credentials"),
+  ]) await expect(crypto.subtle.decrypt(params, other, ciphertext)).rejects.toThrow();
 });
 test("GCM binds every field and key ID, authenticates IV and tag, and rotates without fallback", async () => {
   const first = await ring(k1), both = await ring(" " + k2 + ", " + k1 + " ,alias:" + key(1));
@@ -33,8 +48,8 @@ test("GCM binds every field and key ID, authenticates IV and tag, and rotates wi
 });
 test("maintenance rewraps all purposes, does not extend grace or restore superseded secrets", async () => {
   await env.DB.prepare("INSERT INTO users(id,name,created_at) VALUES ('everyone','Everyone',1)").run();
-  const old = { ...env, RECORDER_ENCRYPTION_KEY: k1 }, both = { ...env, RECORDER_ENCRYPTION_KEY: k2 + "," + k1 };
-  const final = { ...env, RECORDER_ENCRYPTION_KEY: k2 }, origin = "https://mimi.test";
+  const old = { ...env, ENCRYPTION_KEY: k1 }, both = { ...env, ENCRYPTION_KEY: k2 + "," + k1 };
+  const final = { ...env, ENCRYPTION_KEY: k2 }, origin = "https://mimi.test";
   const user = await principal(env, await resolveSource(env, "omi", "everyone", "metadata"));
   const created = await save(old, user, origin, { label: "Omi", provider: "omi", options: { uid: "id" },
     paths: ["omi-rest", "omi-push"], credentials: { OMI_API_KEY: "sentinel-credential" } });
@@ -48,13 +63,13 @@ test("maintenance rewraps all purposes, does not extend grace or restore superse
   expect(await readSecret(final, before, "previous_webhook_secret")).toBe(created.webhookSecret);
   expect(await readSecret(final, before, "webhook_secret")).toBe(rotated.webhookSecret);
   expect(await readSecret(final, before, "credentials")).toContain("sentinel-credential");
-  const [latest] = await Promise.all([rotate(both, before, origin), maintenance({ ...env, RECORDER_ENCRYPTION_KEY: k1 + "," + k2 })]);
+  const [latest] = await Promise.all([rotate(both, before, origin), maintenance({ ...env, ENCRYPTION_KEY: k1 + "," + k2 })]);
   const after = await get();
   expect(await readSecret(both, after, "webhook_secret")).toBe(latest.webhookSecret);
   expect(await readSecret(both, after, "previous_webhook_secret")).toBe(rotated.webhookSecret);
   await maintenance(final, latest.previousValidUntil);
   expect((await get()).rotated_at).toBe(latest.rotatedAt);
-  await maintenance({ ...env, RECORDER_ENCRYPTION_KEY: "" }, latest.previousValidUntil + 1);
+  await maintenance({ ...env, ENCRYPTION_KEY: "" }, latest.previousValidUntil + 1);
   expect((await get()).rotated_at).toBeNull();
   // The concurrent rotation may have left this fixture on either key.
   await env.DB.prepare("DELETE FROM recorder_connections WHERE id=?").bind(id).run();
@@ -73,7 +88,7 @@ test("key maintenance bounds failed pages, resumes at later rows and wraps to ea
       .bind(id, secret.iv, i < 75 ? "corrupt" : secret.ciphertext);
   }));
   await env.DB.batch(rows);
-  const config = { ...env, RECORDER_ENCRYPTION_KEY: k2 + "," + k1 };
+  const config = { ...env, ENCRYPTION_KEY: k2 + "," + k1 };
   expect(await maintenance(config)).toEqual({ rewrapped: 0, skipped: 0, failed: 50 });
   expect(await count()).toBe(before);
   expect(await maintenance(config)).toEqual({ rewrapped: 2, skipped: 0, failed: 25 });

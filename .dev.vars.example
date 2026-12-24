@@ -33,7 +33,7 @@ APP_URL=
 
 # Optional for local devices. Hosted credentials and webhooks need a separate ring per environment.
 # First key writes, e.g. k2:<base64 of 32 random bytes>,k1:<previous base64>
-# RECORDER_ENCRYPTION_KEY=
+# ENCRYPTION_KEY=
 # Deprecated read-only server sources (JSON). See docs/voice-recorder-adapters.md.
 # RECORDER_SOURCES=[]
 # RECORDER_CREDENTIALS={}
