@@ -1,3 +1,4 @@
+import { beginUpload } from "../../shared/contracts/upload";
 import { meetingEdit, minutesEdit, segmentEdit, speakerEdit } from "../../shared/contracts/meetings";
 import { input } from "../contracts";
 import * as repo from "./repository";
@@ -57,12 +58,10 @@ meetings.use("/meetings/:id/*", async (c, next) => {
   return undefined;
 });
 
-meetings.post("/meetings", async (c) => {
-  const b = await json(c),
-    filename = text(b.filename, "File name", 300),
+meetings.post(beginUpload.path, async (c) => {
+  const b = await input(c, beginUpload.input),
+    filename = b.filename,
     contentType = mediaType(b.contentType, filename);
-  if (!isLanguage(b.language)) throw bad("Unknown language.");
-  if (typeof b.size !== "number" || !Number.isInteger(b.size) || b.size <= 0) throw bad("The file is empty.");
   if (b.size > MAX_SIZE) throw bad("Files can be at most 4 GB.", 413);
   const id = crypto.randomUUID(),
     upload = await c.env.FILES.createMultipartUpload(audioKey(id), { httpMetadata: { contentType } });
