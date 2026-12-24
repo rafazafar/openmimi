@@ -12,7 +12,7 @@ import { exportItems, mediaItem, save, shareItem, useActions } from "./Library";
 import { Divider } from "./Divider";
 import type { Media } from "./embed";
 import { FindPanel } from "./Find";
-import { MinutesPane } from "./Minutes";
+import { MinutesPane } from "./minutes";
 import { languageChoices } from "./New";
 import { AttachmentsDialog, BookmarksPanel, CommentsPanel, type Target, useKinds } from "./Notes";
 import { needsAccounts } from "./people";

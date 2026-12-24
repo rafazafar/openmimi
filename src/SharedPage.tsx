@@ -6,7 +6,7 @@ import type { SharedRecord } from "../shared/types";
 import type { Media } from "./embed";
 import { useWide } from "./Meeting";
 import { MindMap } from "./MindMap";
-import { Reader } from "./Minutes";
+import { Reader } from "./minutes";
 import { Player } from "./Player";
 import { length, said, T, usePrefs, when, words } from "./prefs";
 import { Logo } from "./Shell";

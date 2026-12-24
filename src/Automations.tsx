@@ -5,7 +5,7 @@ import { BUILT_IN } from "../shared/templates";
 import { type Folder, folderPath, type Language } from "../shared/types";
 import { api } from "./api";
 import { Confirm } from "./Confirm";
-import { writtenChoices } from "./Minutes";
+import { writtenChoices } from "./minutes";
 import { inOrder, languageChoices } from "./New";
 import { message, N, spokenName, T, TT, when } from "./prefs";
 import { Toggle } from "./SettingsControls";

@@ -7,7 +7,7 @@ import { Analytics } from "./Analytics";
 import { api } from "./api";
 import { Automations } from "./Automations";
 import { Members } from "./Members";
-import { writtenChoices } from "./Minutes";
+import { writtenChoices } from "./minutes";
 import { BookmarkSettings } from "./Notes";
 import { languageChoices } from "./New";
 import { Avatar, needsAccounts, squarePicture } from "./people";
