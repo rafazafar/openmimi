@@ -34,14 +34,17 @@ async function* split(audio: Exclude<NormalizedAudio, { kind: "url" }>, partSize
 }
 
 /** Keep the attempt stable when retrying. Never send a remote URL or an entire file as JSON. */
-export async function uploadRecording(send: BridgeRequest, source: string, input: NormalizedRecording, progress?: (fraction: number) => void, attempt = crypto.randomUUID()) {
+export async function uploadRecording(send: BridgeRequest, source: string, input: NormalizedRecording,
+  { progress, attempt = crypto.randomUUID(), expectedFolderId }: {
+    progress?: (fraction: number) => void; attempt?: string; expectedFolderId?: string | null;
+  } = {}) {
   check(/^[\w-]+$/.test(source));
   const { audio } = input;
   check(audio?.kind !== "url", "Resolve audio locally first.");
   check(audio?.kind !== "blob" || audio.blob.size === audio.size, "Incorrect local audio size.");
   const recording = normalizeRecording({ ...input, audio: audio && { filename: audio.filename, contentType: audio.contentType, size: audio.size } });
   const path = "/recorders/" + source;
-  const begin = async () => await (await send(path + "/import", "POST", { recording, attempt })).json() as IngestResult & { partSize?: number; claim?: string };
+  const begin = async () => await (await send(path + "/import", "POST", { recording, attempt, expectedFolderId })).json() as IngestResult & { partSize?: number; claim?: string };
   const reservation = await begin();
   if (!reservation.claim || !audio) return reservation;
   const { claim, partSize, id } = reservation;

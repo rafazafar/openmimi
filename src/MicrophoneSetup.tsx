@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import mimi from "./mimi.webp";
 import { T } from "./prefs";
+import { mobile } from "./recorder";
 import { useApp } from "./store";
 import { Icon } from "./ui";
 
@@ -21,7 +22,6 @@ function deadline() {
 /** Only the signed-in workspace mounts this. Public links have their own layout. */
 export function MicrophoneSetup() {
   const { session } = useApp(), wide = useSyncExternalStore(subscribe, () => desktop.matches);
-  const mobile = /Android|iPhone|iPad|Mobile/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   if (!session.signedIn || !wide || mobile || !navigator.mediaDevices?.getUserMedia) return null;
   return <Reminder />;
 }

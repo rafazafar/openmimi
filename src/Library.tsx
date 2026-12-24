@@ -263,10 +263,12 @@ export function Home() {
         <Rescued />
         <h1><span aria-hidden="true">👋</span>{greeting()}</h1>
         <p className="sub">{T("Record or upload a meeting to get a transcript and minutes.", "会議を録音またはアップロードすると、文字起こしと議事録を作成します。")}</p>
-        <div className="ways-grid">{ways.map(({ icon: w, tone }) => "label" in w && (w.run
-          ? <button key={w.label} type="button" className={`way ${tone}`} onClick={w.run}><Icon n={w.icon!} size={20} /><span>{w.label}</span></button>
-          : <Off key={w.label} className="way" label={w.label} why={w.why}><Icon n={w.icon!} size={20} /><span>{w.label}</span></Off>))}</div>
-        <RecorderPromo />
+        <div className="ways-grid">
+          {ways.map((w) => w.run
+            ? <button key={w.label} type="button" className={`way ${w.tone}`} onClick={w.run}><Icon n={w.icon} size={20} /><span>{w.label}</span></button>
+            : <Off key={w.label} className="way" label={w.label} why={w.why}><Icon n={w.icon} size={20} /><span>{w.label}</span></Off>)}
+          <RecorderPromo placement="shortcut" />
+        </div>
         {projects.length > 0 && <>
           <h2>{T("Starred projects", "スター付きプロジェクト")}</h2>
           {starred.length ? <div className="quick">{starred.map((f) => <Link key={f.id} to={`/folders/${f.id}`} title={f.name}><PlaceIcon project /><span>{f.name}</span>{f.everyone === 0 && <Private />}</Link>)}</div>
@@ -285,6 +287,7 @@ export function Home() {
           <dl><div><dt>{T("Transcribed", "文字起こし")}</dt><dd>{usage ? length(usage.seconds) : "--"}</dd></div><div><dt>{T("Records", "記録")}</dt><dd>{usage?.meetings ?? "--"}</dd></div><div><dt>{T("Storage used", "使用容量")}</dt><dd>{usage ? size(usage.bytes) : "--"}</dd></div></dl>
         </section>
         <TodaysEvents />
+        <RecorderPromo placement="sidebar" />
       </aside>
     </div>
   );
@@ -318,7 +321,7 @@ function Lists({ where }: { where: Where | "all" | "projects" }) {
     { label: T("Projects", "プロジェクト"), icon: "project", on: where === "projects", run: () => go(PROJECTS) }, { label: allProjects(), icon: "list", on: where === "all", run: () => go(ALL) }, { label: noProject(), icon: "inbox", on: typeof where === "object" && "folder" in where, run: () => go(UNASSIGNED) }, null,
     ...(Object.entries(views()) as [View, ReturnType<typeof views>[View]][]).filter(([, x]) => !x.personal || session.accounts).map(([k, x]) => ({ label: x.name, icon: x.icon, on: k === view, run: () => go(`/records/${k}`) }))]}><IconButton className="phone-only" icon="down" size={14} label={T("Choose a list", "一覧を選択")} /></Menu>;
 }
-const NewRecording = ({ folder }: { folder: string | null }) => { const ways = useWays(folder); return <Menu label={T("New Recording", "新しい記録")} items={ways.map((w) => w.icon)}><button type="button" className="button primary"><Icon n="plus" size={14} />{T("New Recording", "新しい記録")}</button></Menu>; };
+const NewRecording = ({ folder }: { folder: string | null }) => { const ways = useWays(folder); return <Menu label={T("New Recording", "新しい記録")} items={ways}><button type="button" className="button primary"><Icon n="plus" size={14} />{T("New Recording", "新しい記録")}</button></Menu>; };
 
 /** Everything to choose from: all records, those without a project, and the projects with the latest update first. */
 export function ProjectsPage() {

@@ -1,3 +1,4 @@
+import type { Connection, Create, Edit, Issued, Rotation, Saved, Summary as RecorderSource } from "../shared/recorders/connections";
 import { uploadRecording } from "../shared/recorders/bridge";
 import type { NormalizedRecording } from "../shared/recorders/types";
 import type { Analytics, Period } from "../shared/analytics";
@@ -14,27 +15,27 @@ import type { Translation, VocabularyWord } from "../shared/words";
 import { type Folder, type Language, type Level, type LinkChange, type Meeting, type MeetingListItem, type Member, PART_SIZE, type Person, type PublicLink, type Role, type Session, type Sharing, type UploadedPart, type Usage, type UserSettings, type View, type WorkspaceSettings } from "../shared/types";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
 }
 /** Where the server is. Empty for the web app, which the server itself delivers. The browser extension sets it. */
 let server = "";
 export const setServer = (origin: string) => { server = origin; };
 const unreachable = () => new ApiError("Could not reach the server. Check your connection.", 0);
-async function call(path: string, method = "GET", body?: unknown, signal?: AbortSignal, claim?: string): Promise<Response> {
+async function call(path: string, method = "GET", body?: unknown, signal?: AbortSignal, headers?: Record<string, string>): Promise<Response> {
   const raw = body instanceof Blob;
   const res = await fetch(`${server}/api${path}`, {
-    method, ...(path.startsWith("/recorders/") ? { redirect: "error" } : {}), credentials: server ? "include" : "same-origin", body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    method, ...(path === "/recorders" || path.startsWith("/recorders/") ? { redirect: "error" } : {}), credentials: server ? "include" : "same-origin", body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     // Also tells Cloudflare Access to answer an expired sign-in with 401 instead of a redirect fetch cannot follow.
-    headers: { ...(claim ? { "X-Recorder-Claim": claim } : {}), "x-requested-with": "XMLHttpRequest", ...(body === undefined || raw ? {} : { "content-type": "application/json" }) },
+    headers: { ...headers, "x-requested-with": "XMLHttpRequest", ...(body === undefined || raw ? {} : { "content-type": "application/json" }) },
     signal: signal ?? (method === "GET" ? AbortSignal.timeout(10_000) : undefined),
     // The page moves on before a delete is confirmed, so let it finish even if the tab is closed.
     keepalive: method === "DELETE",
   }).catch(() => { throw unreachable(); });
   if (res.ok) return res;
   if (res.status === 401 && path !== "/login" && path !== "/session") window.dispatchEvent(new Event("signed-out"));
-  const reply = (await res.json().catch(() => null)) as { error?: string } | null;
+  const reply = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
   if (res.status === 401 && !reply?.error) throw new ApiError("Your sign-in has expired.", 401);
-  throw new ApiError(reply?.error ?? `The server replied with an error (${res.status}).`, res.status);
+  throw new ApiError(reply?.error ?? `The server replied with an error (${res.status}).`, res.status, reply?.code);
 }
 /** Reading is safe to repeat, so a stalled connection gets a second try before anyone sees an error. */
 async function read<T>(path: string, wait?: number): Promise<T> {
@@ -202,6 +203,21 @@ export async function upload(file: Blob, filename: string, language: Language, f
 export async function recorderRequest<T>(path: string, body?: object) {
   return (await call("/recorders" + path, body ? "POST" : "GET", body)).json() as Promise<T>;
 }
-export async function sendRecording(source: string, recording: NormalizedRecording, progress: (fraction: number) => void) {
-  return uploadRecording((path, method, body, claim) => persist(() => call(path, method, body, undefined, claim)), source, recording, progress);
+export async function sendRecording(source: RecorderSource, recording: NormalizedRecording, progress: (fraction: number) => void) {
+  return uploadRecording((path, method, body, claim) => persist(() =>
+    call(path, method, body, undefined, claim ? { "X-Recorder-Claim": claim } : undefined)),
+    source.id, recording, { progress, expectedFolderId: source.folderId ?? null });
 }
+
+const connections = "/recorders/connections";
+async function manage<T>(suffix: string, method: string, body?: object, revision?: number): Promise<T> {
+  const response = await call(connections + suffix, method, body, undefined, revision === undefined ? undefined : { "If-Match": `"${revision}"` });
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>;
+}
+export const createConnection = (data: Create) => manage<Saved>("", "POST", data);
+export const editConnection = (id: string, data: Edit) => manage<Saved>("/" + id, "PATCH", data);
+export const testConnection = (id: string) => manage<{ ok: true; checked: "vendor" | "configuration"; connection: Connection }>("/" + id + "/test", "POST", {});
+export const rotateWebhook = (s: Connection) => manage<Rotation>("/" + s.id + "/rotate-webhook", "POST", {}, s.revision);
+export const issueBridge = (s: Connection) => manage<Issued>("/" + s.id + "/bridge-token", "POST", { replace: s.hasBridgeToken }, s.revision);
+export const revokeBridge = (s: Connection) => manage<void>("/" + s.id + "/bridge-token", "DELETE", undefined, s.revision);
+export const disconnect = (s: Connection) => manage<void>("/" + s.id, "DELETE", undefined, s.revision);

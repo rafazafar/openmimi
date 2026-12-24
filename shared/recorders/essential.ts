@@ -8,10 +8,11 @@ export type EssentialTools = {
   list: string; detail: string; transcript?: string; summary?: string; tasks?: string;
   idArg?: string; cursorArg?: string; itemsField?: string; idField?: string; transcriptField?: string; summaryField?: string;
 };
+export const essentialTools = (tools: EssentialTools) => [tools.list, tools.detail, tools.transcript, tools.summary, tools.tasks].filter((v): v is string => !!v);
 export function essential(port: McpTransport, tools: EssentialTools): RecorderAdapter {
   check(tools.list && tools.detail && Object.values(tools).every((v) => typeof v === "string" && /^[\w.-]{1,100}$/.test(v)
     && !["__proto__", "constructor", "prototype"].includes(v)), "Invalid Essential mapping.");
-  const client = mcp(port, [tools.list, tools.detail, tools.transcript, tools.summary, tools.tasks].filter((v): v is string => !!v));
+  const client = mcp(port, essentialTools(tools), { requireReadOnly: true });
   const id = tools.idField ?? "id";
   return {
     descriptor: descriptor("essential-mcp"), close: client.close,

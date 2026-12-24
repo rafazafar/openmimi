@@ -51,7 +51,7 @@ async function sse(body: ReadableStream<Uint8Array> | null, id: unknown) {
   } finally { await reader.cancel().catch(() => undefined); }
 }
 
-export function mcp(port: McpTransport, allowed: string[]) {
+export function mcp(port: McpTransport, allowed: string[], { requireReadOnly = false } = {}) {
   let nextId = 0, ready: Promise<void> | undefined;
   const tools = new Map<string, Fields>();
   async function rpc(method: string, params: Fields, signal?: AbortSignal) {
@@ -70,7 +70,7 @@ export function mcp(port: McpTransport, allowed: string[]) {
         const name = field(entry.name);
         if (!allowed.includes(name)) continue;
         const hints = object(entry.annotations ?? {});
-        check(hints.destructiveHint !== true && hints.readOnlyHint !== false && !tools.has(name), "Unsafe or ambiguous MCP tool.");
+        check(hints.destructiveHint !== true && (requireReadOnly ? hints.readOnlyHint === true : hints.readOnlyHint !== false) && !tools.has(name), "Unsafe or ambiguous MCP tool.");
         tools.set(name, object(entry.inputSchema ?? {}));
       }
       if (!page.nextCursor) return;

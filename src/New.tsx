@@ -4,11 +4,11 @@ import { clock } from "../shared/transcript";
 import { type Folder, folderPath, type Language, LANGUAGES, MAX_SIZE } from "../shared/types";
 import { api } from "./api";
 import { message, size, spokenName, T, usePrefs } from "./prefs";
-import { canCombine, canShareSound, type Recorder } from "./recorder";
+import { canCombine, canShareSound, mobile, type Recorder } from "./recorder";
 import { RecorderPromo } from "./recorders/Recorders";
 import { type Place, useApp } from "./store";
 import { Confirm, noProject } from "./Library";
-import { Dialog, go, Icon, type MenuItem, Select } from "./ui";
+import { Dialog, go, Icon, type IconName, Select } from "./ui";
 
 export const languageChoices = () => (Object.keys(LANGUAGES) as Language[]).map((l) => [l, spokenName(l)] as const);
 /** Folders in tree order, each with how deep it sits. */
@@ -135,16 +135,29 @@ export function UploadDialog({ file: first = null, folder = null }: { file?: Fil
   );
 }
 
-/** The ways to start, in the order Notta lists them. */
-export function useWays(folder: string | null = null): { icon: Exclude<MenuItem, null | false>; tone: string }[] {
+type Way = { label: string; icon: IconName; tone: string; run?: () => void; why?: string };
+
+/** Home and the New Recording menu share the same actions. */
+export function useWays(folder: string | null = null) {
   const { show, busy } = useApp(), run = (dialog: React.ReactNode) => (busy ? undefined : () => show(dialog)), why = busy ? T("Finish the recording or upload first", "録音またはアップロードの完了後に使えます") : undefined;
-  return [
-    { tone: "blue", icon: { label: T("Instant record", "すぐに録音"), icon: "mic", why, run: run(<RecordDialog folder={folder} />) } },
-    { tone: "green", icon: { label: T("Upload & transcribe", "アップロードして文字起こし"), icon: "fileUp", why, run: run(<UploadDialog folder={folder} />) } },
-    { tone: "red", icon: { label: T("Record online meeting", "オンライン会議を録音"), icon: "bot", why: canShareSound ? why : T("This browser cannot record a tab", "このブラウザではタブの音声を録音できません"), run: canShareSound ? run(<RecordDialog folder={folder} sound="both" />) : undefined } },
-    { tone: "red", icon: { label: T("Transcribe from URL", "URLから文字起こし"), icon: "play2", run: () => show(<LinkDialog folder={folder} />) } },
-    { tone: "orange", icon: { label: T("Record screen", "画面を録画"), icon: "screen", why: canShareSound ? why : T("This browser cannot record the screen", "このブラウザでは画面を録画できません"), run: canShareSound ? run(<ScreenDialog folder={folder} />) : undefined } },
+  // Keep the browser support hints on desktop, and keep temporary busy states on all devices.
+  const showSharing = canShareSound || !mobile;
+  const ways: Way[] = [
+    { tone: "blue", icon: "mic", label: T("Instant record", "すぐに録音"), why, run: run(<RecordDialog folder={folder} />) },
+    { tone: "green", icon: "fileUp", label: mobile ? T("Upload file", "アップロード") : T("Upload & transcribe", "アップロードして文字起こし"), why, run: run(<UploadDialog folder={folder} />) },
   ];
+  if (showSharing) ways.push({
+    tone: "red", icon: "bot", label: T("Record online meeting", "オンライン会議を録音"),
+    why: canShareSound ? why : T("This browser cannot record a tab", "このブラウザではタブの音声を録音できません"),
+    run: canShareSound ? run(<RecordDialog folder={folder} sound="both" />) : undefined,
+  });
+  ways.push({ tone: "red", icon: "play2", label: mobile ? T("Transcribe URL", "URLを指定") : T("Transcribe from URL", "URLから文字起こし"), run: () => show(<LinkDialog folder={folder} />) });
+  if (showSharing) ways.push({
+    tone: "orange", icon: "screen", label: T("Record screen", "画面を録画"),
+    why: canShareSound ? why : T("This browser cannot record the screen", "このブラウザでは画面を録画できません"),
+    run: canShareSound ? run(<ScreenDialog folder={folder} />) : undefined,
+  });
+  return ways;
 }
 
 export function RecordingPage({ recorder }: { recorder: Recorder }) {

@@ -1,9 +1,16 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { User } from "./auth";
+import { type User, whoIs } from "./auth";
 
-export type App = { Bindings: Env; Variables: { user: User } };
+export type App = { Bindings: Env; Variables: { user: User; recorderSource?: import("./recorders/config").Source } };
 export const bad = (message: string, status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 502 | 503 = 400) => new HTTPException(status, { message });
+
+export const signedIn: MiddlewareHandler<App> = async (c, next) => {
+  const user = await whoIs(c);
+  if (!user) throw bad("Sign in first.", 401);
+  c.set("user", user);
+  await next();
+};
 
 /** For routes that change something for the whole workspace. */
 export const adminOnly: MiddlewareHandler<App> = async (c, next) => { if (!c.var.user.admin) throw bad("Only an admin can change this.", 403); await next(); };

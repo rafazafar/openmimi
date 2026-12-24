@@ -1,28 +1,22 @@
 import { type Context, Hono } from "hono";
-import { descriptor } from "../../shared/recorders/catalog";
 import { page, pathId } from "../../shared/recorders/http";
-import { check, field, list, normalizeRecording, object } from "../../shared/recorders/normalize";
+import { check, field, list, object } from "../../shared/recorders/normalize";
 import type { Fields } from "../../shared/recorders/ports";
 import type { IngestResult, Query, Selection } from "../../shared/recorders/types";
-import { PART_SIZE } from "../../shared/types";
-import { folderLevel, reach } from "../access";
 import { type App, bad } from "../http";
-import { attach } from "./attach";
 import { body, recorderError } from "./body";
-import { cloud, type Source, source, status } from "./config";
-import { finish, openClaim, reserve } from "./import";
+import { cloud, type Source } from "./config";
+import { resolveSource } from "./connections";
 import { arm } from "./live";
-import { accessible } from "./store";
+import { management } from "./management";
+import { accessible, current } from "./store";
 import { enqueue } from "./sync";
 
 export const recorders = new Hono<App>().basePath("/recorders");
 recorders.onError(recorderError);
-const mine = (c: Context<App>) => source(c.env, c.req.param("source")!, c.var.user.id);
-const proof = (c: Context<App>) => {
-  const value = c.req.header("X-Recorder-Claim");
-  if (!value) throw bad("Missing recorder claim.", 401);
-  return value;
-};
+recorders.route("/", management);
+const mine = (c: Context<App>, need: "metadata" | "cloud" = "metadata") =>
+  resolveSource(c.env, c.req.param("source")!, c.var.user.id, need, new URL(c.req.url).origin);
 function readQuery(s: Source, b: Fields): Query & { limit: number } {
   const defaults = { omi: "conversations", pocket: "recordings", plaud: "files", essential: "notes", onemira: "sessions", clip: "files", hidock: "files" };
   const kind = field(b.kind ?? defaults[s.provider]);
@@ -43,30 +37,8 @@ function preferences(s: Source, input: unknown): Selection {
   return { audio: b.audio === true, transcript: b.transcript !== false, summary: b.summary !== false,
     summaryId: b.summaryId == null ? undefined : field(b.summaryId) };
 }
-function manifest(s: Source, b: Fields) {
-  const paths = s.paths.map(descriptor).filter((p) => p.runtime === "local" || (p.runtime === "both" && s.local));
-  if (!paths.length) throw bad("Local imports disabled.", 403);
-  const raw = object(b.recording ?? b);
-  check(["owner", "ownerId", "userId", "meetingId", "sourceId", "url", "sourceUrl", "folderId"].every((k) => !(k in raw) && !(k in b)), "Unexpected import field.");
-  check(raw.provider === undefined || raw.provider === s.provider);
-  if (raw.audio && !paths.some((p) => p.capabilities.audio)) throw bad("Local audio disabled.", 403);
-  check(!raw.audio || raw.createdAt != null, "An audio manifest needs a stable creation time.");
-  const m = normalizeRecording({ ...raw, provider: s.provider });
-  // Only accept collections the configured local adapter produces.
-  const kind = s.provider === "onemira" ? "sessions" : s.provider === "omi" ? "live" : "files";
-  check(m.kind === kind, "Unexpected recording kind.");
-  check(!m.segments.length || paths.some((p) => p.capabilities.transcript), "Local transcripts disabled.");
-  check(!m.summary || paths.some((p) => p.capabilities.summary), "Local minutes disabled.");
-  return m;
-}
-
-recorders.get("/", async (c) => {
-  const result = status(c.env, c.var.user);
-  const checkpoints = await c.env.DB.prepare("SELECT source_id AS source,updated_at AS updatedAt,cursor IS NOT NULL AS more FROM recorder_checkpoints WHERE user_id=?").bind(c.var.user.id).all();
-  return c.json({ ...result, checkpoints: checkpoints.results });
-});
 recorders.post("/:source/list", async (c) => {
-  const s = mine(c), b = await body(c.req.raw), query = readQuery(s, b), adapter = cloud(s);
+  const s = await mine(c, "cloud"), b = await body(c.req.raw), query = readQuery(s, b), adapter = cloud(s);
   try {
     const page = await adapter.list!({ ...query, cursor: b.cursor == null ? undefined : field(b.cursor, 2048) }, c.req.raw.signal);
     if (page.items.length > query.limit) throw bad("Recorder returned too many records.", 502);
@@ -74,9 +46,9 @@ recorders.post("/:source/list", async (c) => {
   } finally { await adapter.close?.(); }
 });
 for (const operation of ["pull", "sync"] as const) recorders.post("/:source/" + operation, async (c) => {
-  const s = mine(c), b = await body(c.req.raw), query = readQuery(s, b), selection = preferences(s, b.selection);
+  const s = await mine(c, "cloud"), b = await body(c.req.raw), query = readQuery(s, b), selection = preferences(s, b.selection);
   await cloud(s).close?.();
-  if (s.folderId && folderLevel(await reach(c.env.DB, c.var.user), s.folderId) !== 2) throw bad("Cannot import into this folder.", 403);
+  await current(c.env, c.var.user, s);
   const ref = operation === "pull" ? { kind: query.kind!, externalId: field(b.externalId) } : undefined;
   if (ref && s.provider !== "essential") pathId(ref.externalId);
   const job = await enqueue(c.env, s, { operation, query, selection, ref, restart: b.restart === true });
@@ -89,29 +61,15 @@ recorders.get("/jobs/:id", async (c) => {
   for (const item of result?.items ?? []) if (item.id && !await accessible(c.env.DB, c.var.user, item.id)) delete item.id;
   return c.json({ state: row.state, result });
 });
-recorders.post("/:source/import", async (c) => {
-  const s = mine(c), b = await body(c.req.raw), m = manifest(s, b);
-  const result = await (b.attach === true ? attach : reserve)(c.env, c.var.user, s, m, b.attempt == null ? crypto.randomUUID() : field(b.attempt));
-  return c.json(result, result.status === "created" || result.claim ? 201 : result.status === "pending" ? 202 : 200);
-});
-recorders.put("/:source/uploads/:id/parts/:n", async (c) => {
-  const { id, n } = c.req.param(), part = Number(n), length = Number(c.req.header("content-length"));
-  const { upload, size } = await openClaim(c.env, c.var.user, mine(c), id, proof(c));
-  if (!Number.isInteger(part) || part < 1 || !c.req.raw.body || length <= 0 || length !== Math.min(PART_SIZE, size - (part - 1) * PART_SIZE)) throw bad("Invalid upload part.");
-  return c.json(await upload.uploadPart(part, c.req.raw.body));
-});
-recorders.post("/:source/uploads/:id/finish", async (c) => {
-  const s = mine(c), b = await body(c.req.raw), m = manifest(s, b);
-  const result = await finish(c.env, c.var.user, s, c.req.param("id"), proof(c), m, b.parts, new URL(c.req.url).origin);
-  return c.json(result, result.status === "enriched" || m.summary || m.segments.length ? 200 : 202);
-});
 recorders.post("/:source/live/start", async (c) => {
-  const s = mine(c);
+  const s = await mine(c);
+  await current(c.env, c.var.user, s);
   if (!s.paths.includes("omi-push")) throw bad("Live capture disabled.", 403);
   return c.json({ capture: await arm(c.env, s, (await body(c.req.raw)).sessionId) }, 201);
 });
 recorders.post("/:source/live/:capture/finish", async (c) => {
-  const s = mine(c);
+  const s = await mine(c);
+  await current(c.env, c.var.user, s);
   if (!s.paths.includes("omi-push")) throw bad("Live capture disabled.", 403);
   if (c.req.raw.body) await body(c.req.raw);
   const capture = field(c.req.param("capture"), 64);

@@ -1,6 +1,46 @@
 # Voice recorder adapters
 
-Use **Recorders** to sync a configured account or import selected files. Start with one recording whose participants consent to the import and its destination. Review workspace visibility and transcription costs before enabling unattended deliveries.
+Use **Recorders** to connect your own accounts or devices, sync notes and import selected files. Start with one recording whose participants consent to the import and its destination. Review workspace visibility and transcription costs before enabling unattended deliveries.
+
+## Connect a recorder
+
+Open **Recorders** and select **Connect** or **Add another**. Give each account or device a name. Choose **Unassigned** or a folder you own and can edit. A shared edit grant alone is insufficient. Imported meetings inherit workspace and project visibility. A deleted, transferred or inaccessible destination stops future imports until you edit it. Audio without imported text starts ordinary transcription and may incur charges.
+
+With **Cloudflare Access**, each verified email or service identity has a separate connection list. Even admins cannot manage someone else's connections. With **APP_PASSWORD**, everyone signs in as `everyone` and can use, edit, rotate or delete every shared connection. Setting either Access variable disables password authentication. Both Access settings are needed to verify sign-in. Changing modes hides connections from the other mode and stops their background access without reassigning them.
+
+Choose the methods you use for **one vendor account per connection**. Combine pull and push on that same connection to deduplicate imports. **Use on this device** and the local shortcuts save a connection to your account with no cloud credential and an Unassigned destination. Use **Edit** to customize it. File selection, device permissions and local session keys stay on your device. Use HTTPS or localhost for the browser controls.
+
+* **Pocket** — Create a key in Settings → Developer → API keys. For audio, allow up to 16 distinct, exact lowercase public DNS hostnames supplied by your provider. Leave the list empty for text only. For push, copy the vendor user ID and optional organization ID from the webhook setup. The unofficial PKT01 path requires explicit consent, supported firmware and an authorized device key file at import time.
+* **Omi** — Create an API key in developer settings, use your integration UID for push or enable Bluetooth for direct capture.
+* **Plaud** — Enable Cloud Sync and enter the OAuth access token issued for Plaud MCP. If you can't export it, sign into the local MCP tool and enable local bridge imports. Use the CLI for audio.
+* **Nothing Ear (note)** — Get the HTTPS endpoint and token from Essential MCP setup. Enter your account's actual read tool names and any custom field mappings.
+* **OneMira C1** — Choose OKF files, use the local MCP bridge or enter the HTTPS URL and token from your hosted server settings.
+* **Seeed reSpeaker Clip** — Connect by USB and choose a recording on the mounted drive.
+* **HiDock** — Check the model and firmware, close companion apps and explicitly opt into both unofficial and experimental access. See [hardware boundaries](#hardware-boundaries).
+
+Use only trusted public HTTPS service URLs. Keep credentials out of addresses, names and mapping fields. Custom ports, IPs, local names, your app origin, queries and fragments are rejected for hosted MCP. Changing the endpoint or any Essential mapping requires entering a new token and resets the saved sync position. Renewing a credential alone keeps the sync position. Enter the raw credential without a Bearer prefix. Leave the password field blank to keep a saved credential. To clear it, remove the hosted method or enable a supported local alternative. Disconnect to remove the last method. See the [vendor references](research/voice-recorder-adapters.md).
+
+**Test connection** checks the destination and configuration. Pocket requests page 1 of public recordings with limit 1. Omi lists conversations with offset 0 and limit 1. Hosted MCP initializes a session, lists tools, checks for the required read tools and closes the session. It makes no tool calls. Test discards results, downloads no audio and leaves meetings and sync positions alone. Local and push-only tests verify configuration without contacting the vendor, opening hardware or proving delivery. A saved connection starts untested. Last sync advances on successful pull, sync, event or live import jobs only.
+
+On a reconnect warning, renew the credential with the provider, edit and test again. There is no automatic OAuth renewal. For unsupported responses check tool mappings and firmware. Retry temporary failures later. Reload after a conflicting edit or lost response before making more changes. Webhook secrets and bridge tokens appear **once**. Copy them to a password manager immediately. Rotate a lost proof.
+
+### Management API
+
+Use a signed-in session and the mutation headers below. JSON objects are limited to 64 KiB. [Shared types](../shared/recorders/connections.ts) define the fields. The catalog returns `managedBy: "user"` or `"env"`, with presence flags for saved user secrets. An `envError` warning means the server profiles could not be parsed.
+
+| Route under `/api/recorders` | Action |
+| --- | --- |
+| `POST /connections` | Send `label`, `provider`, `paths` and optional `options` and `credentials`. Returns 201 with the connection and any new webhook URL and proof. |
+| `PATCH /connections/:id` | Send changes and the displayed `revision`. Provider is immutable. Omit credentials to preserve, use null to clear. Replace paths, host lists and tool mappings as units. Explicitly clear options that no longer apply. |
+| `POST /connections/:id/test` | Send `{}`. Returns `checked` as `vendor` or `configuration`. |
+| `POST /connections/:id/rotate-webhook` | Send `{}` to replace a webhook secret. |
+| `POST /connections/:id/bridge-token` | Send `{"replace":false}` for first issuance or `{"replace":true}` after confirming replacement. On 409, refresh the catalog before trying again. |
+| `DELETE /connections/:id/bridge-token` | Revoke immediately. No body. |
+| `DELETE /connections/:id` | Disconnect. No body. |
+
+For webhook rotation, bridge token issuance, replacement or revocation, and disconnect, send the displayed connection revision as a quoted `If-Match` header, for example `If-Match: "3"`. A missing or stale revision returns 409. Refresh the catalog and confirm the action again.
+
+**Disconnect** stops deliveries and bridge access, cancels pending recorder jobs, discards captures and removes saved credentials and sync positions. Imported meetings, files, committed identities and tombstones remain. Work already committed or sent for transcription can finish. Remove obsolete vendor callbacks and Access policies. Reconnecting or switching from server configuration creates a new ID and can import duplicates. Keep edits on the same connection for the same vendor account. Never run both configurations for that account.
 
 ## Support matrix
 
@@ -23,9 +63,139 @@ Each path has its own ID in [the catalog](../shared/recorders/catalog.ts). Offic
 | OneMira C1 `onemira-mcp` | Local or hosted MCP, transcript and minutes | Official | Implemented |
 | HiDock `hidock-jensen` | Jensen USB list and download, MP3 inside HDA | Unofficial, experimental | Implemented WebUSB and protocol, dual opt-in |
 
-## Configuration
+## MCP profiles
 
-Apply `npx wrangler d1 migrations apply DB --remote` before deploying the Worker with the `RECORDER_SYNC` Workflow and `RECORDER_LIMIT` binding in `wrangler.jsonc`. Sources default to off. Set `APP_URL` to the public HTTPS app origin for background transcription, especially recordings over 99 MiB. Follow the [Access setup](../README.md#who-can-sign-in) for large ElevenLabs requests.
+* Plaud uses `https://mcp.plaud.ai/mcp` and the read tools `list_files`, `get_file`, `get_transcript` and `get_note`. For audio use the CLI or the separate `plaudDeveloperAudio` helper with an authorized Developer API bearer. The helper resolves the presigned URL for a file ID and allows refresh after 24 hours. Embedded access requires Plaud B2B onboarding, exclusive app binding, a partner client ID and secret and a per-user token. The native iOS and Android SDKs are outside this distribution.
+* For Nothing Essential enter the Essential MCP token. Set `endpoint` to the provider's HTTPS MCP URL and set `tools` from the subscribed account's advertised read tools. For example, `{"list":"list_notes","detail":"read_note","idArg":"note_id","itemsField":"notes"}` is illustrative. Check the actual names and schema first. Optional fields include `transcript`, `summary`, `tasks`, `idField`, `cursorArg`, `transcriptField` and `summaryField`. The client expects a list object with optional `nextCursor`, matching detail ID and plain text or structured segments. It has no audio path.
+* For hosted OneMira supply a trusted HTTPS `endpoint` and your server token. Local servers can run through the bridge. The client reads structured `mira_sessions`, `mira_session_read` and `mira_segments` responses. It falls back to `mira_sessions` with action `show` when the dedicated reader is absent. Active sessions are skipped. The local bridge also reads the standalone server’s Markdown fallback. Use the file picker if a server exposes a different format.
+* Use only trusted read-only servers. The client initializes the session, discovers tools and checks requested arguments. Missing tools and tools marked destructive or writable fail closed. Essential also requires every mapped tool to advertise `annotations.readOnlyHint: true`. Mapping a name cannot establish that a server is safe.
+
+## Pull and sync
+
+All routes below use the signed-in OpenMimi session. Include `X-Requested-With: openmimi` on mutations and `Content-Type: application/json` on JSON requests. Replace `:source` with the configured ID.
+
+| Method and route | Operation |
+| --- | --- |
+| `GET /api/recorders` | Catalog, current user's sources, availability, reasons and checkpoint status |
+| `POST /api/recorders/:source/list` | Preview references. Pass the returned `next` as `cursor` for the following page. |
+| `POST /api/recorders/:source/pull` | Import one `externalId` |
+| `POST /api/recorders/:source/sync` | Import one page and advance the saved cursor on success |
+| `GET /api/recorders/jobs/:id` | Read the owner's job state and results |
+
+Start with `{}` for a preview. Page size `limit` defaults to 10 and is capped at 20. Omi accepts `kind` values `conversations` (default), `memories` and `daily-summaries`. Where supported, filter with `start` and `end` dates in YYYY-MM-DD format and Pocket `tags` as an array of IDs. To pull a Pocket recording with audio, send the following body.
+
+```json
+{"externalId":"RECORDING_ID","selection":{"audio":true,"transcript":true,"summary":true}}
+```
+
+Transcript and minutes default on. Audio defaults off. Use `selection.summaryId` for a particular Pocket summary. Pull and sync return HTTP 202 with a `job` ID. Poll until `done` or `failed`. A completed import can still have transcription in progress. Repeat the same sync while `result.next` exists. Changing the query or selection starts a separate checkpoint. Use `restart: true` to rescan from the beginning. Retry the same selection after a failure. Revisit skipped, still-processing records later.
+
+## Webhooks
+
+Enable push and copy the URL and one-time secret separately. The base URL is `https://<app>/api/hooks/recorders/:provider/:webhookId`. The ID routes a delivery. It grants no access by itself. Set `APP_URL` to the public HTTPS app origin. If this setting is missing or invalid, the catalog hides callback URLs and other connections stay available. When unset, creation and **Rotate secret** can still display the callback using a validated HTTPS request origin. Localhost is for development. Allow Access Bypass only for exact callback paths in use under `/api/hooks/recorders/`. Keep the rest of the API protected. If a sender cannot set the Omi token and UID or use your Pocket signing secret, use an authenticated relay or leave push off.
+
+**Rotate secret** keeps the URL stable and accepts the immediate predecessor for five minutes. A second rotation displaces that predecessor immediately. Changing UID or Pocket organization issues a new URL and proof with no grace. Disabling push invalidates both immediately. Omi UID changes and disabling push discard open captures.
+
+| Path under `/api/hooks/recorders` | Input |
+| --- | --- |
+| `/pocket/:webhookId` | HeyPocket JSON with a matching user and configured organization |
+| `/omi/:webhookId/memory?uid=UID` | Memory Creation conversation JSON. The base URL with `?uid=UID` also accepts memory events. |
+| `/omi/:webhookId/day?uid=UID` | Day Summary JSON. Exactly one matching UID is required for all Omi events. |
+| `/omi/:webhookId/transcript?uid=UID&session_id=SESSION` | Real-Time Transcript segments with relative start and end seconds |
+| `/omi/:webhookId/audio?uid=UID&sample_rate=16000` | Audio Bytes, mono signed PCM16 little-endian, `application/octet-stream` |
+
+Pocket requires `X-HeyPocket-Timestamp` as 13-digit Unix milliseconds within five minutes and `X-HeyPocket-Signature` as 64 hex characters. Web Crypto verifies HMAC-SHA256 over the timestamp, a literal dot and the exact raw body bytes before JSON parsing. Proxies must preserve whitespace and encoding.
+
+Omi requires the shared secret in `X-OpenMimi-Webhook-Token`. If an integration cannot set this header, use a trusted authenticated relay or leave push disabled. Never put the token in a URL. For live input, first call signed-in `POST /api/recorders/:source/live/start` with `{"sessionId":"SESSION"}`. Save the returned `capture`. There is one active capture per source. Changing the destination folder or UID, or disabling push, discards unfinished captures. Include `session_id` on audio when available. Without it audio goes to the currently open capture, so drain old deliveries before starting another. Use a stable `X-Delivery-Id` for retries. Identical PCM bytes can represent real repeated silence. Finish with signed-in `POST /api/recorders/:source/live/:capture/finish` and `{}`. The job assembles a standalone recording. A later vendor conversation has a separate identity.
+
+Send JSON as `application/json` up to 4 MiB. Live transcript deliveries together must fit within 4 MiB per capture. Audio chunks must be even-sized and at most 1 MiB. An accepted job or chunk returns 202, a duplicate or ignored event returns 204. Invalid proof returns 401. A closed or mismatched capture returns 409. Back off on 429. Provider deletion events never delete meetings.
+
+## Local bridge
+
+From the repository root after installing the app, use Node 22+ and run `npm --prefix bridge ci` and `npm --prefix bridge run build`. Expand **Connection ID & bridge** and choose **Generate bridge token**. Set `OPENMIMI_URL` to the trusted HTTPS origin and inject `OPENMIMI_BRIDGE_TOKEN` privately. Set `CONNECTION_ID` to the copied connection ID. Keep tokens out of command arguments, logs, shell history and vendor tools. Remove legacy cookie and user variables. The client pins the origin and connection, rejects redirects and skips the session request. `--list` only contacts local tools.
+
+```sh
+node bridge/dist/main.js "$CONNECTION_ID" plaud --list
+node bridge/dist/main.js "$CONNECTION_ID" plaud FILE_ID
+node bridge/dist/main.js "$CONNECTION_ID" plaud-audio FILE_ID
+node bridge/dist/main.js "$CONNECTION_ID" onemira SESSION_ID
+node bridge/dist/main.js "$CONNECTION_ID" okf /path/session.md /path/session.wav
+node bridge/dist/main.js "$CONNECTION_ID" clip /path/recording.opus
+```
+
+This token permits imports, possible transcription charges and eligible audio attachments for the selected connection. Rotation, revocation, folder changes and changes to permitted local methods invalidate it immediately. Revoke unused tokens.
+
+Behind Access, use a narrow Service Auth policy for the three upload routes below. Set both `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` in token mode. The client sends these only to the pinned app origin. Access can block traffic before the Worker. Service credentials alone never select a connection owner. Limit service scope because the app also recognizes service identities by common name. A bypass restricted to these exact upload paths still requires the Worker token and may prevent browser Access assertions there. Never bypass all of `/api/recorders` or `/api`.
+
+Install and sign in to the relevant vendor executable separately (`plaud`, `plaud-mcp` or `mira mcp serve`). For Plaud audio set `PLAUD_AUDIO_HOST` to the exact expected download hostname. The CLI downloads into a private temporary directory and removes it after upload. Select combined material on first import when possible. Repeating an import with audio alone does not automatically attach it to existing notes.
+
+For Clip and OneMira, the browser file picker also works in a secure context. Choose only the files you intend to upload. A OneMira Markdown file needs YAML frontmatter with a stable `session_id` or `id` (filename fallback), optional `title` and `started_at`, and sections such as `## Transcript` and `## Summary`. A matching WAV is optional and must have the same basename. Metadata cannot direct the reader to open arbitrary files. Raw packets have no pre-skip metadata, so the Ogg writer sets pre-skip to zero. Clip files contain repeated little-endian two-byte lengths and Opus packets. The file helper limits input to 128 MiB and assembled Ogg output to 256 MiB and 500,000 pages.
+
+### Bridge API
+
+Send `X-Requested-With: openmimi-bridge` and `X-Recorder-Bridge-Token` on every upload request. The token cannot access lists, jobs, sync, live controls, management, sessions or general APIs. The portable [uploader](../shared/recorders/bridge.ts) handles multipart handshakes. A minimal text request to `POST /api/recorders/:source/import` for OneMira OKF is
+
+```json
+{"recording":{"kind":"sessions","externalId":"session-7","title":"Planning","createdAt":1736470800000,"language":"en","segments":[{"speaker":"a","text":"Review the draft."}],"speakers":{"a":"Ana"}}}
+```
+
+Use Unix milliseconds for creation and seconds for spans. Omit both times on an untimed line. Use the [normalized contract](../shared/recorders/types.ts) for minutes and translations. Metadata is limited to 4 MiB, individual D1 values to 1 MiB and transcripts to 20,000 lines. The server resolves the owner, source and destination.
+
+For signed-in imports to user-managed connections, include an outer `expectedFolderId` with the folder ID shown when capture or file selection began, or `null` for Unassigned. A mismatch returns 409 before reservation. The browser keeps the recording in memory on this page so you can review the refreshed destination and retry or discard it. Leaving the page loses this copy. Token uploads can omit the field because changing folders revokes the token.
+
+1. For audio add `recording.audio` with `filename`, `contentType` and byte `size` up to 4 GiB. Supply a stable `createdAt` and an outer `attempt` UUID. Send only a manifest. To explicitly attach audio to an existing text import without public links, add outer `attach: true`.
+2. With a returned `claim`, PUT numbered parts starting at 1 to `/api/recorders/:source/uploads/:id/parts/:n`. Send `X-Recorder-Claim` and an exact length. Each part is 8 MiB except the last.
+3. POST `{recording, parts}` with the same claim to `/api/recorders/:source/uploads/:id/finish`. Use the original manifest and ordered part responses. Retry a lost response by reserving with the same attempt and manifest. A competing attempt receives `pending` without a claim.
+
+### Hardware boundaries
+
+The [portable ports](../shared/recorders/ports.ts) separate protocol code from OS access. Use a trusted local host, an explicit device selection and a bounded, abortable notification queue. Close sessions, disconnect and eject storage safely. Hardware parsing stays local until you submit a recording. The Worker cannot access nearby devices.
+
+Open **Recorders** in a secure context with Web Bluetooth for Omi or Pocket and WebUSB for HiDock.
+
+**Connect** opens a device picker. For Omi it starts capture, then **Stop and import** uploads a WAV. The browser uses WebCodecs for Opus and downsamples 48 kHz output to 16 kHz. For Pocket choose the date and a local text file containing only the session key. For Pocket and HiDock select a listed file to import it. Cancel to disconnect. These in-memory helpers cap input audio at 256 MiB. AP access requires a host implementation of `WifiApTransport` with raw TCP support. The browser uses BLE only.
+
+* Omi uses the `19b10000` service, strips three header bytes per notification and reads the codec before capture. ID 0 is PCM16, 1 assumes signed PCM8, 20 and 21 require a per-stream Opus decoder producing 160 or 320 samples at 16 kHz.
+* Pocket requires `unofficial: true`, firmware 1.7.x or 1.8.x and an authorized local 16-character alphanumeric key for `APP&SK&`. Only the V9 Wi-Fi module is supported for AP transport. Join the device network explicitly and restore the prior network after closing. The parser requires aligned mono 16 kHz Layer III frames.
+* Clip exposes BLE service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`. Keep JSON AT responses separate from binary notifications. Recording controls require explicit BLE opt-in.
+* HiDock requires **both** `experimental: true` and `unofficial: true` on the source and protocol profile. Supply a known model and firmware. The gate accepts H1E 6.2.5 or 6.3.0 and P1 1.2.26 or 1.4.x with recognized USB identifiers. Use a single owner and close companion apps first. The Jensen client only lists and downloads. Extraction accepts frame-aligned MP3 in `.hda` and rejects unknown wrappers or trailers. No automatic probes, erase commands or transcoder are included.
+
+## Storage, privacy and recovery
+
+Imported words or minutes produce a ready meeting. Text-only records have `text/plain`, zero bytes and no R2 audio object. Audio with imported text skips speech and minutes generation. Audio alone uses the ordinary processing Workflow, including configured external providers, notification settings and possible charges. Re-transcribing later replaces imported text, minutes, translations and saved minutes versions. Backfills keep the source date and begin retention at import time.
+
+D1 deduplicates by principal, provider, source, kind and hashed external ID. A newer dated Pocket snapshot can fill missing material on a pristine meeting without public links. Edited records are preserved. Restore a trashed meeting to regain access. Permanent deletion retains a tombstone to prevent reimport. Restarting a sync preserves that protection. To intentionally forget a tombstone, disable the source, back up D1, verify the exact user, provider, source, kind and hashed external ID, and remove only that matching `state = 'tombstone'` row from `recorder_items` before enabling the source again.
+
+Webhook snapshots and live chunks use private R2 staging. Successful jobs clear their staged data. The daily sweep handles abandoned uploads and staging older than 24 hours and removes job records older than seven days. Review failed jobs and R2 storage after enabling a source. A failed receipt can be retried. Successful receipts suppress replays during job retention.
+
+Run `npm run typecheck`, `npm test`, `npm run build` and the equivalent commands in `bridge/`. Check [third-party notices](third-party-notices.md) before shipping additional hardware or codec bindings.
+
+## Operator rollout and recovery
+
+**Before merging to an auto-deployed branch or updating a running Worker**, verify the Worker, account, D1 database and environment. Record a D1 Time Travel recovery point or protected backup. Rehearse on populated staging. Retain the two existing recorder secrets.
+
+1. For hosted credentials and webhooks, generate a separate 32-byte key per environment with `openssl rand -base64 32`. Keep the full `k1:<output>` ring in a password manager separate from D1. Check `npx wrangler secret list` first. Preserve any existing ring. Supply the complete value interactively using `npx wrangler secret put ENCRYPTION_KEY` and verify the binding name. Use a different development key in ignored `.dev.vars`. Never expose it to Vite. A local-only installation can omit it. Missing or malformed rings return 503 on secret use. Listing, local ingestion, token management, full credential removal, disconnect and deprecated env sources work without it.
+2. Run `npx wrangler d1 migrations apply DB --local`. Check `npx wrangler d1 migrations list DB --remote` on each reviewed target, then run `npx wrangler d1 migrations apply DB --remote` **before new code receives traffic**. Verify migrations through 0021, `recorder_connections`, its indexes, the `recorder_maintenance` cursor, old row counts and `PRAGMA foreign_key_check`. Stop on failure. The initial migration step of `npm run deploy` tolerates errors for bootstrap. The previous Worker can run with both migrations applied.
+3. Verify `DB`, `FILES`, `RECORDER_LIMIT`, `RECORDER_SYNC`, `PROCESS`, daily cleanup and public HTTPS `APP_URL`. On a fresh button deployment let provisioning create resources, then check migrations and set the secret before enabling hosted connections. Follow the separate [large recording policy](../README.md#who-can-sign-in) for ElevenLabs. Smoke-test a legacy source, a local file, hosted Test and sync, rejected and accepted deliveries, token upload and revocation and cross-user denial using consenting test accounts.
+
+### Key rotation
+
+The Worker uses `ENCRYPTION_KEY` as the application keyring. It uses HKDF-SHA-256 to derive separate keys for each integration, purpose and key ID. Recorder credentials, current webhook secrets and previous webhook secrets each have a different key. Calendar refresh tokens still use the calendar provider’s client secret.
+
+Each credential object and webhook secret uses AES-256-GCM with a fresh 12-byte IV and authentication data binding owner, connection, provider, purpose and key ID. A D1 copy alone cannot reveal these values. A compromised Worker can read active secrets. Bridge tokens use a SHA-256 hash only.
+
+The ring contains comma-separated `id:base64` entries. IDs are case-sensitive, unique and limited to 1–32 letters, digits, underscores or hyphens. Use standard padded base64. Distribute `k1:<old>,k2:<new>` to every consumer before switching writes to `k2:<new>,k1:<old>`. The first entry writes. Reads require the exact stored ID and key. After retention cleanup, the daily sweep clears expired previous secrets and attempts up to two pages of 25 connections, re-encrypting at most 25 rows. It saves its place in D1 and wraps at the end so unreadable rows cannot block later connections. Check all integrations that use this keyring before removing an old key. For recorders, check the counts below, including idle connections.
+
+```sql
+SELECT credentials_key_id, webhook_secret_key_id, previous_webhook_secret_key_id, count(*)
+FROM recorder_connections GROUP BY 1, 2, 3;
+```
+
+Keep recovery keys for the backup and rollback period. On decryption errors restore the protected ring first. If lost permanently, replace affected credentials and recreate push bindings. Never log or export decrypted values. To roll back, pause deliveries and bridges, drain or stop D1-backed jobs and restore the prior Worker and frontend. Keep 0020 and 0021, the entire keyring, legacy configuration and meeting files. The old resolver sees only env IDs. Restore compatible code and keys before resuming new callbacks.
+
+## Deprecated server configuration
+
+Existing `RECORDER_SOURCES` and `RECORDER_CREDENTIALS` remain read-only in the UI. They keep their IDs, callbacks, sync history and import identity. There is no automatic migration. A malformed fallback triggers a warning while user connections remain visible.
 
 Use `npx wrangler secret put RECORDER_SOURCES` and paste a JSON array. For development use the same JSON on one line per variable in the ignored `.dev.vars` file. This example assumes shared-password sign-in.
 
@@ -56,54 +226,23 @@ Use `npx wrangler secret put RECORDER_CREDENTIALS` with a JSON object keyed by s
 
 Credentials stay on the Worker or in the selected local tool. Rotate webhook secrets by setting the new current value, `PREVIOUS_WEBHOOK_SECRET` and `ROTATED_AT` (Unix milliseconds as a string) on that source. The old key is accepted for five minutes. Remove it afterwards. Renew expired bearer tokens with the provider and replace the entry on a `reconnect` result. There is no automatic OAuth renewal.
 
-### MCP profiles
-
-* Plaud uses `https://mcp.plaud.ai/mcp` and the read tools `list_files`, `get_file`, `get_transcript` and `get_note`. For audio use the CLI or the separate `plaudDeveloperAudio` helper with an authorized Developer API bearer. The helper resolves the presigned URL for a file ID and allows refresh after 24 hours. Embedded access requires Plaud B2B onboarding, exclusive app binding, a partner client ID and secret and a per-user token. The native iOS and Android SDKs are outside this distribution.
-* For Nothing Essential supply `ESSENTIAL_MCP_TOKEN` in the credentials entry. Set `endpoint` to the provider's HTTPS MCP URL and set `tools` from the subscribed account's advertised read tools. For example, `{"list":"list_notes","detail":"read_note","idArg":"note_id","itemsField":"notes"}` is illustrative. Check the actual names and schema first. Optional fields include `transcript`, `summary`, `tasks`, `idField`, `cursorArg`, `transcriptField` and `summaryField`. The client expects a list object with optional `nextCursor`, matching detail ID and plain text or structured segments. It has no audio path.
-* For hosted OneMira supply a trusted HTTPS `endpoint` and `ONEMIRA_MCP_TOKEN`. Local servers can run through the bridge. The client reads structured `mira_sessions`, `mira_session_read` and `mira_segments` responses. It falls back to `mira_sessions` with action `show` when the dedicated reader is absent. Active sessions are skipped. The local bridge also reads the standalone server’s Markdown fallback. Use the file picker if a server exposes a different format.
-* Use only trusted read-only servers. The client initializes the session, discovers tools and checks requested arguments. Missing tools and tools marked destructive or writable fail closed. Mapping a name cannot establish that a server is safe.
-
-## Pull and sync
-
-All routes below use the signed-in OpenMimi session. Include `X-Requested-With: openmimi` on mutations and `Content-Type: application/json` on JSON requests. Replace `:source` with the configured ID.
-
-| Method and route | Operation |
-| --- | --- |
-| `GET /api/recorders` | Catalog, current user's sources, availability, reasons and checkpoint status |
-| `POST /api/recorders/:source/list` | Preview references. Pass the returned `next` as `cursor` for the following page. |
-| `POST /api/recorders/:source/pull` | Import one `externalId` |
-| `POST /api/recorders/:source/sync` | Import one page and advance the saved cursor on success |
-| `GET /api/recorders/jobs/:id` | Read the owner's job state and results |
-
-Start with `{}` for a preview. Page size `limit` defaults to 10 and is capped at 20. Omi accepts `kind` values `conversations` (default), `memories` and `daily-summaries`. Where supported, filter with `start` and `end` dates in YYYY-MM-DD format and Pocket `tags` as an array of IDs. To pull a Pocket recording with audio, send the following body.
+Configure an additional source as needed. The examples use shared-password mode.
 
 ```json
-{"externalId":"RECORDING_ID","selection":{"audio":true,"transcript":true,"summary":true}}
+[
+  {"id":"live","userId":"everyone","paths":["omi-gatt"]},
+  {"id":"pkt","userId":"everyone","paths":["pocket-libre"],"firmware":"1.8.9","unofficial":true},
+  {"id":"dock","userId":"everyone","paths":["hidock-jensen"],"model":"H1E","firmware":"6.3.0","unofficial":true,"experimental":true}
+]
 ```
 
-Transcript and minutes default on. Audio defaults off. Use `selection.summaryId` for a particular Pocket summary. Pull and sync return HTTP 202 with a `job` ID. Poll until `done` or `failed`. A completed import can still have transcription in progress. Repeat the same sync while `result.next` exists. Changing the query or selection starts a separate checkpoint. Use `restart: true` to rescan from the beginning. Retry the same selection after a failure. Revisit skipped, still-processing records later.
+### Legacy callbacks
 
-## Webhooks
+Both `/api/hooks/recorders` and `/api/recorders/hooks` still serve `/pocket/:source` and `/omi/:source/{memory,day,transcript,audio}` with the proofs described above. Only legacy day events may omit UID. The canonical prefix also accepts `/pocket` or `/omi` (memory) when exactly one enabled server push source matches that provider. No search across credentials is performed.
 
-Use HTTPS POST to the exact paths below. For Access, create a Bypass application restricted to each configured path, for example `mimi.example.com/api/hooks/recorders/pocket/pocket`. Keep the general API behind Access. These handlers run before browser middleware and require provider proof even with a valid browser session. The alternate prefix `/api/recorders/hooks` reaches the same handlers. Enable only the callbacks you use.
+### Legacy cookie client
 
-| Path under `/api/hooks/recorders` | Input |
-| --- | --- |
-| `/pocket/:source` | HeyPocket JSON with a matching user and configured organization |
-| `/omi/:source/memory?uid=UID` | Memory Creation conversation JSON |
-| `/omi/:source/day` | Day Summary JSON. A supplied `uid` must match. |
-| `/omi/:source/transcript?uid=UID&session_id=SESSION` | Real-Time Transcript segments with relative start and end seconds |
-| `/omi/:source/audio?uid=UID&sample_rate=16000` | Audio Bytes, mono signed PCM16 little-endian, `application/octet-stream` |
-
-Pocket requires `X-HeyPocket-Timestamp` as 13-digit Unix milliseconds within five minutes and `X-HeyPocket-Signature` as 64 hex characters. Web Crypto verifies HMAC-SHA256 over the timestamp, a literal dot and the exact raw body bytes before JSON parsing. Proxies must preserve whitespace and encoding.
-
-Omi requires the shared secret in `X-OpenMimi-Webhook-Token`. If an integration cannot set this header, use a trusted authenticated relay or leave push disabled. Never put the token in a URL. For live input, first call signed-in `POST /api/recorders/:source/live/start` with `{"sessionId":"SESSION"}`. Save the returned `capture`. There is one active capture per source. Include `session_id` on audio when available. Without it audio goes to the currently open capture, so drain old deliveries before starting another. Use a stable `X-Delivery-Id` for retries. Identical PCM bytes can represent real repeated silence. Finish with signed-in `POST /api/recorders/:source/live/:capture/finish` and `{}`. The job assembles a standalone recording. A later vendor conversation has a separate identity.
-
-Send JSON as `application/json` up to 4 MiB. Live transcript deliveries together must fit within 4 MiB per capture. Audio chunks must be even-sized and at most 1 MiB. An accepted job or chunk returns 202, a duplicate or ignored event returns 204. Invalid proof returns 401. A closed or mismatched capture returns 409. Back off on 429. Provider deletion events never delete meetings.
-
-## Local bridge
-
-From the repository root after installing the app, use Node 22+ and run `npm --prefix bridge ci` and `npm --prefix bridge run build`. Set `OPENMIMI_URL` to the trusted HTTPS origin, `OPENMIMI_USER` to the signed-in principal ID and `OPENMIMI_COOKIE` to that site's session cookie header value in a private environment. Treat the cookie as full account access, avoid shell history and unset it after use. The bridge checks the principal before reading files. Renew the session if it expires.
+Set `OPENMIMI_URL` to the trusted HTTPS origin, `OPENMIMI_USER` to the signed-in principal ID and `OPENMIMI_COOKIE` to that site's session cookie header value in a private environment. Treat the cookie as full account access, avoid shell history and unset it after use. The bridge checks the principal and reads the catalog to capture the destination before reading files. Renew the session if it expires.
 
 ```sh
 cd bridge
@@ -115,52 +254,3 @@ node dist/main.js desk plaud-audio FILE_ID
 node dist/main.js vault onemira --list
 node dist/main.js vault onemira SESSION_ID
 ```
-
-Install and sign in to the relevant vendor executable separately (`plaud`, `plaud-mcp` or `mira mcp serve`). For Plaud audio set `PLAUD_AUDIO_HOST` to the exact expected download hostname. The CLI downloads into a private temporary directory and removes it after upload. Select combined material on first import when possible. Repeating an import with audio alone does not automatically attach it to existing notes.
-
-For Clip and OneMira, the browser file picker also works in a secure context. Choose only the files you intend to upload. A OneMira Markdown file needs YAML frontmatter with a stable `session_id` or `id` (filename fallback), optional `title` and `started_at`, and sections such as `## Transcript` and `## Summary`. A matching WAV is optional and must have the same basename. Metadata cannot direct the reader to open arbitrary files. Raw packets have no pre-skip metadata, so the Ogg writer sets pre-skip to zero. Clip files contain repeated little-endian two-byte lengths and Opus packets. The file helper limits input to 128 MiB and assembled Ogg output to 256 MiB and 500,000 pages.
-
-### Bridge API
-
-The portable [uploader](../shared/recorders/bridge.ts) handles multipart handshakes. A minimal text request to `POST /api/recorders/:source/import` for the vault above is
-
-```json
-{"recording":{"kind":"sessions","externalId":"session-7","title":"Planning","createdAt":1736470800000,"language":"en","segments":[{"speaker":"a","text":"Review the draft."}],"speakers":{"a":"Ana"}}}
-```
-
-Use Unix milliseconds for creation and seconds for spans. Omit both times on an untimed line. Use the [normalized contract](../shared/recorders/types.ts) for minutes and translations. Metadata is limited to 4 MiB, individual D1 values to 1 MiB and transcripts to 20,000 lines. The server resolves the owner, source and destination.
-
-1. For audio add `recording.audio` with `filename`, `contentType` and byte `size` up to 4 GiB. Supply a stable `createdAt` and an outer `attempt` UUID. Send only a manifest. To explicitly attach audio to an existing text import without public links, add outer `attach: true`.
-2. With a returned `claim`, PUT numbered parts starting at 1 to `/api/recorders/:source/uploads/:id/parts/:n`. Send `X-Recorder-Claim` and an exact length. Each part is 8 MiB except the last.
-3. POST `{recording, parts}` with the same claim to `/api/recorders/:source/uploads/:id/finish`. Use the original manifest and ordered part responses. Retry a lost response by reserving with the same attempt and manifest. A competing attempt receives `pending` without a claim.
-
-### Hardware boundaries
-
-The [portable ports](../shared/recorders/ports.ts) separate protocol code from OS access. Use a trusted local host, an explicit device selection and a bounded, abortable notification queue. Close sessions, disconnect and eject storage safely. Hardware parsing stays local until you submit a recording. The Worker cannot access nearby devices.
-
-Open **Recorders** in a secure context with Web Bluetooth for Omi or Pocket and WebUSB for HiDock. Configure an additional source as needed. The examples use shared-password mode.
-
-```json
-[
-  {"id":"live","userId":"everyone","paths":["omi-gatt"]},
-  {"id":"pkt","userId":"everyone","paths":["pocket-libre"],"firmware":"1.8.9","unofficial":true},
-  {"id":"dock","userId":"everyone","paths":["hidock-jensen"],"model":"H1E","firmware":"6.3.0","unofficial":true,"experimental":true}
-]
-```
-
-**Connect** opens a device picker. For Omi it starts capture, then **Stop and import** uploads a WAV. The browser uses WebCodecs for Opus and downsamples 48 kHz output to 16 kHz. For Pocket choose the date and a local text file containing only the session key. For Pocket and HiDock select a listed file to import it. Cancel to disconnect. These in-memory helpers cap input audio at 256 MiB. AP access requires a host implementation of `WifiApTransport` with raw TCP support. The browser uses BLE only.
-
-* Omi uses the `19b10000` service, strips three header bytes per notification and reads the codec before capture. ID 0 is PCM16, 1 assumes signed PCM8, 20 and 21 require a per-stream Opus decoder producing 160 or 320 samples at 16 kHz.
-* Pocket requires `unofficial: true`, firmware 1.7.x or 1.8.x and an authorized local 16-character alphanumeric key for `APP&SK&`. Only the V9 Wi-Fi module is supported for AP transport. Join the device network explicitly and restore the prior network after closing. The parser requires aligned mono 16 kHz Layer III frames.
-* Clip exposes BLE service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`. Keep JSON AT responses separate from binary notifications. Recording controls require explicit BLE opt-in.
-* HiDock requires **both** `experimental: true` and `unofficial: true` on the source and protocol profile. Supply a known model and firmware. The gate accepts H1E 6.2.5 or 6.3.0 and P1 1.2.26 or 1.4.x with recognized USB identifiers. Use a single owner and close companion apps first. The Jensen client only lists and downloads. Extraction accepts frame-aligned MP3 in `.hda` and rejects unknown wrappers or trailers. No automatic probes, erase commands or transcoder are included.
-
-## Storage, privacy and recovery
-
-Imported words or minutes produce a ready meeting. Text-only records have `text/plain`, zero bytes and no R2 audio object. Audio with imported text skips speech and minutes generation. Audio alone uses the ordinary processing Workflow, including configured external providers, notification settings and possible charges. Re-transcribing later replaces imported text, minutes, translations and saved minutes versions. Backfills keep the source date and begin retention at import time.
-
-D1 deduplicates by principal, provider, source, kind and hashed external ID. A newer dated Pocket snapshot can fill missing material on a pristine meeting without public links. Edited records are preserved. Restore a trashed meeting to regain access. Permanent deletion retains a tombstone to prevent reimport. Restarting a sync preserves that protection. To intentionally forget a tombstone, disable the source, back up D1, verify the exact user, provider, source, kind and hashed external ID, and remove only that matching `state = 'tombstone'` row from `recorder_items` before enabling the source again.
-
-Webhook snapshots and live chunks use private R2 staging. Successful jobs clear their staged data. The daily sweep handles abandoned uploads and staging older than 24 hours and removes job records older than seven days. Review failed jobs and R2 storage after enabling a source. To roll back, disable the source, stop its deliveries and pending jobs, remove its Access bypass and retain the additive tables and meeting files.
-
-Run `npm run typecheck`, `npm test`, `npm run build` and the equivalent commands in `bridge/`. Check [third-party notices](third-party-notices.md) before shipping additional hardware or codec bindings.

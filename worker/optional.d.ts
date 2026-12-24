@@ -1,5 +1,6 @@
 // Settings a server may leave out. Wrangler can't generate these, because .dev.vars.example keeps them commented out.
 interface __BaseEnv_Env {
+  ENCRYPTION_KEY?: string;
   RECORDER_SOURCES?: string;
   RECORDER_CREDENTIALS?: string;
   ELEVENLABS_API_KEY?: string;

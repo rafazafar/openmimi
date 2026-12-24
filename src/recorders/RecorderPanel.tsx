@@ -1,11 +1,13 @@
-import { lazy, Suspense, useState } from "react";
-import type { IngestResult, RecorderDescriptor } from "../../shared/recorders/types";
-import { recorderRequest, sendRecording } from "../api";
+import { lazy, Suspense, useRef, useState } from "react";
+import type { IngestResult, NormalizedRecording, RecorderDescriptor } from "../../shared/recorders/types";
+import { folderPath } from "../../shared/types";
+import { ApiError, recorderRequest, sendRecording } from "../api";
 import { T } from "../prefs";
 import { Row } from "../Settings";
 import { useApp } from "../store";
 import { Link } from "../ui";
 import type { Source } from "./families";
+import { feedback } from "./Proof";
 
 const DeviceImport = lazy(async () => ({ default: (await import("./DeviceImport")).DeviceImport }));
 type Report = { state: string; result?: { items?: IngestResult[]; code?: string; next?: string } };
@@ -14,23 +16,34 @@ export function RecorderPanel({ source, adapters }: { source: Source; adapters: 
   const { attempt, folders, session } = useApp(), [busy, setBusy] = useState(false), [audio, setAudio] = useState(false), [progress, setProgress] = useState("");
   const [items, setItems] = useState<IngestResult[]>([]), [more, setMore] = useState(false);
   const [empty, setEmpty] = useState(false);
+  const [pending, setPending] = useState<NormalizedRecording>();
   const device = source.paths.find((p) => ["omi-gatt", "pocket-libre", "hidock-jensen"].includes(p));
   const okf = source.paths.includes("onemira-okf"), clip = source.paths.includes("clip-usb");
-  const destination = source.folderId ? folders?.find((f) => f.id === source.folderId)?.name ?? T("Configured folder", "設定済みのフォルダ") : T("Unassigned", "未分類");
+  const flags = source.managedBy === "user" ? source.options : adapters.find((d) => d.id === device);
+  const picker = useRef<Source | null>(null);
+  const destination = source.folderId ? folderPath(folders ?? [], source.folderId).map((f) => f.name).join(" / ") || source.folderId : T("Unassigned", "未分類");
   const run = async (work: () => Promise<IngestResult[]>) => {
     setBusy(true);
     setItems([]);
     setEmpty(false);
-    await attempt(async () => { const next = await work(); setItems(next); setEmpty(!next.length); });
+    await attempt(async () => {
+      try {
+        const next = await work();
+        setItems(next);
+        setEmpty(!next.length);
+      } catch (error) {
+        if (error instanceof ApiError && error.code) throw new Error(feedback(error));
+        throw error;
+      }
+    });
     setBusy(false);
-    setProgress("");
   };
   const sync = async () => {
-    const { job } = await recorderRequest<{ job: string }>("/" + source.id + "/sync", { selection: { audio } });
+    const { job } = await recorderRequest<{ job: string }>("/" + source.id + "/sync", { selection: { audio: source.audio && audio } });
     for (let i = 0; i < 120; i++) {
       await new Promise((done) => setTimeout(done, 1500));
       const report = await recorderRequest<Report>("/jobs/" + job);
-      if (report.state === "failed") throw new Error(report.result?.code === "reconnect" ? T("Reconnect this source.", "再接続してください。") : T("Import failed. Check recorder settings.", "取り込みに失敗しました。設定を確認してください。"));
+      if (report.state === "failed") throw new Error(feedback(report.result?.code, T("Import failed. Check recorder settings.", "取り込みに失敗しました。設定を確認してください。")));
       if (report.state === "done") {
         setMore(!!report.result?.next);
         return report.result?.items ?? [];
@@ -38,7 +51,20 @@ export function RecorderPanel({ source, adapters }: { source: Source; adapters: 
     }
     throw new Error(T("Import continues in the background.", "バックグラウンドで取り込み中です。"));
   };
-  const importFiles = async (files: File[]) => {
+  // The handler retains the source displayed when capture or conversion began.
+  // Only the explicit retry button uses a newly rendered destination.
+  const upload = async (record: NormalizedRecording, started = source) => {
+    try {
+      const item = await sendRecording(started, record, (fraction) => setProgress(Math.round(fraction * 100) + "%"));
+      setPending(undefined);
+      return item;
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === "configuration_changed")) throw e;
+      setPending(record);
+      throw new Error(T("Recorder settings changed. Review the destination before retrying.", "録音設定が変更されました。保存先を確認してから再試行してください。"));
+    } finally { setProgress(""); }
+  };
+  const importFiles = async (files: File[], started: Source) => {
     const { clipFile, selectedFiles } = await import("../../shared/recorders/files");
     const file = files[0]!;
     const record = clip ? await clipFile(file, file.name, file.lastModified) : await (async () => {
@@ -47,27 +73,33 @@ export function RecorderPanel({ source, adapters }: { source: Source; adapters: 
       if (page.items.length !== 1) throw new Error(T("Choose one Markdown file.", "Markdown ファイルを1つ選んでください。"));
       return adapter.read!(page.items[0]!, { audio: true });
     })();
-    return record ? [await sendRecording(source.id, record, (fraction) => setProgress(Math.round(fraction * 100) + "%"))] : [];
+    return record ? [await upload(record, started)] : [];
   };
-  return <><Row name={source.id} off={!adapters.length} hint={<>
+  return <><Row name={source.label} off={!adapters.length} hint={<>
     {adapters.map((d) => d.name).join(" · ") || T("Check server credentials", "サーバーの認証情報を確認してください")} · {destination}<br />
     {session.workspace?.newRecords === "private" && session.accounts ? T("Private by default. Project members inherit access.", "既定は非公開です。プロジェクトのアクセス権を継承します。") : T("Workspace members may have access.", "ワークスペースのメンバーが閲覧できる場合があります。")}
     {empty && T(" No recordings found.", " 該当する記録がありません。")}
     {(clip || okf || source.audio || device) && T(" Audio alone starts transcription and may incur charges.", " 音声のみの場合は文字起こしを開始し、料金が発生する場合があります。")}
     {items.map((item, i) => <span key={i}> · {item.id ? <Link to={"/m/" + item.id}>{item.status === "existing" ? T("Already imported", "取り込み済み") : T("Open meeting", "記録を開く")}</Link> : T("Skipped", "スキップ")}</span>)}
   </>}>
-    {busy ? <span role="status">{T("Importing…", "取り込み中…")} {progress}</span> : <span className="picture">
+    {busy ? <span role="status">{T("Importing…", "取り込み中…")} {progress}</span> : pending ? <span className="picture">
+      <span role="status">{T("Recording kept on this page. Check the destination before importing.", "このページで録音を保持しています。取り込む前に保存先を確認してください。")}</span>
+      <button className="button" onClick={() => void run(async () => [await upload(pending)])}>{T(`Retry import to ${destination}`, `${destination} への取り込みを再試行`)}</button>
+      <button className="button plain" onClick={() => setPending(undefined)}>{T("Discard recording", "録音を破棄")}</button>
+    </span> : <span className="picture">
       {source.cloud && <>{source.audio && <label className="inline-check"><input type="checkbox" checked={audio} onChange={(e) => { setAudio(e.target.checked); setMore(false); }} />{T("Include audio", "音声を含める")}</label>}
         <button type="button" className="button" onClick={() => void run(sync)}>{more ? T("Next page", "次のページ") : T("Sync recordings", "録音を同期")}</button></>}
-      {(clip || okf) && window.isSecureContext && <label className="button">{T("Import files", "ファイルを取り込む")}<input hidden type="file" multiple={okf} accept={okf ? ".md,.wav" : undefined} onChange={(e) => {
+      {(clip || okf) && window.isSecureContext && <label className="button recorder-picker">{T("Import files", "ファイルを取り込む")}<input className="sr" type="file" multiple={okf} accept={okf ? ".md,.wav" : undefined} onClick={() => { picker.current = source; }} onChange={(e) => {
         const files = Array.from(e.currentTarget.files ?? []);
         e.currentTarget.value = "";
-        if (files.length) void run(() => importFiles(files));
+        const started = picker.current ?? source;
+        picker.current = null;
+        if (files.length) void run(() => importFiles(files, started));
       }} /></label>}
     </span>}
   </Row>
-    {device && window.isSecureContext && <Suspense fallback={null}>
-      <DeviceImport source={source.id} path={device} model={source.model} firmware={source.firmware} done={(item) => setItems([item])} />
+    {!pending && device && window.isSecureContext && <Suspense fallback={null}>
+      <DeviceImport unofficial={!!flags?.unofficial} experimental={!!flags?.experimental} upload={upload} path={device} model={source.model} firmware={source.firmware} done={(item) => setItems([item])} />
     </Suspense>}
   </>;
 }

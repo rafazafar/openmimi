@@ -4,11 +4,12 @@ import { PROVIDERS } from "../../shared/recorders/types";
 import { families, showPromo, type Source } from "../../src/recorders/families";
 
 const empty = { sources: [], adapters: [] };
-const pocket: Source = { id: "desk", provider: "pocket", paths: ["pocket-rest", "pocket-push"], audio: false, cloud: true };
+const pocket: Source = { managedBy: "env", status: "managed", label: "desk", lastError: null, lastSyncAt: null, id: "desk", provider: "pocket", paths: ["pocket-rest", "pocket-push"], audio: false, cloud: true };
 
 test("only a successful check with no sources shows an undismissed promo", () => {
   expect(showPromo(false)).toBe(false);
   expect(showPromo(false, null)).toBe(false);
+  expect(showPromo(false, { ...empty, envError: true })).toBe(false);
   expect(showPromo(false, empty)).toBe(true);
   expect(showPromo(true, empty)).toBe(false);
   expect(showPromo(false, { sources: [{ ...pocket, paths: [] }], adapters: catalog })).toBe(false);
@@ -31,6 +32,8 @@ test("configured families come first and retain each source once, including thos
   const sources = [pocket, { ...pocket, id: "pending", paths: [], cloud: false }];
   const tiles = families({ sources, adapters: [descriptor("pocket-rest")] });
   expect(tiles[0]?.provider).toBe("pocket");
+  expect(tiles[0]?.connected).toBe(true);
+  expect(families({ sources: [sources[1]!], adapters: [] })[0]).toMatchObject({ provider: "pocket", connected: false });
   expect(tiles.flatMap((f) => f.sources)).toEqual(sources);
   expect(tiles[0]?.paths.map((d) => d.standing)).toEqual(["official", "official", "unofficial"]);
   expect(tiles[0]?.capabilities).toEqual(["audio", "transcript", "summary", "webhooks"]);

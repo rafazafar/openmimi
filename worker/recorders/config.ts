@@ -1,4 +1,4 @@
-import { catalog, descriptor } from "../../shared/recorders/catalog";
+import { descriptor } from "../../shared/recorders/catalog";
 import { essential, type EssentialTools } from "../../shared/recorders/essential";
 import { https } from "../../shared/recorders/http";
 import { mcpHttp } from "../../shared/recorders/mcp";
@@ -12,6 +12,8 @@ import { usesAccess, type User } from "../auth";
 import { bad } from "../http";
 
 export type Source = {
+  ingestRevision?: number; bridgeHash?: string;
+  webhook?: { id: string; revision: number; previousAt?: number };
   id: string; provider: Provider; userId: string; paths: string[]; uid?: string; organization?: string; folderId?: string;
   model?: string; firmware?: string; local: boolean; audioHosts: string[]; endpoint?: string; tools?: EssentialTools; secrets: Record<string, string>;
 };
@@ -66,43 +68,22 @@ export function sources(env: Env): Source[] {
     return result;
   } catch { throw bad("Invalid recorder configuration.", 503); }
 }
-function describe(s: Source) {
-  const { id, provider, paths, folderId, model, firmware, secrets, endpoint } = s;
-  const audio = paths.includes("pocket-rest") && s.audioHosts.length > 0;
-  const cloud = paths.some((p) => p.endsWith("-rest") || p === "essential-mcp"
-    || (p === "onemira-mcp" && endpoint && secrets.ONEMIRA_MCP_TOKEN)
-    || (p === "plaud-mcp" && secrets.PLAUD_MCP_ACCESS_TOKEN));
-  return { id, provider, paths, folderId, model, firmware, audio, cloud };
-}
-export function status(env: Env, user: User) {
-  const mine = sources(env).filter((s) => s.userId === user.id);
-  return {
-    sources: mine.map(describe),
-    adapters: catalog.map((d) => {
-      const available = mine.some((s) => s.paths.includes(d.id));
-      if (available) {
-        const audio = d.id === "pocket-rest" ? mine.some((s) => s.paths.includes(d.id) && s.audioHosts.length > 0) : d.capabilities.audio;
-        return { ...d, state: "available", capabilities: { ...d.capabilities, audio }, reason: undefined };
-      }
-      if (d.state === "stub") return d;
-      return { ...d, state: "disabled", reason: d.reason ?? "No configured source or missing credentials." };
-    }),
-  };
-}
-export function source(env: Env, id: string, userId?: string) {
+export function envSource(env: Env, id: string, userId?: string) {
   const s = sources(env).find((p) => p.id === id && (userId === undefined || p.userId === userId));
   if (!s) throw bad("Recorder source unavailable.", 404);
   return s;
 }
 export function cloud(s: Source) {
-  if (s.paths.includes("pocket-rest")) return pocket(s.secrets.POCKET_API_KEY!);
-  if (s.paths.includes("omi-rest")) return omi(s.secrets.OMI_API_KEY!);
-  if (s.paths.includes("plaud-mcp") && s.secrets.PLAUD_MCP_ACCESS_TOKEN) return plaud(mcpHttp(PLAUD_MCP, s.secrets.PLAUD_MCP_ACCESS_TOKEN!));
-  if (s.paths.includes("essential-mcp")) return essential(mcpHttp(s.endpoint!, s.secrets.ESSENTIAL_MCP_TOKEN!), s.tools!);
+  if (s.paths.includes("pocket-rest") && s.secrets.POCKET_API_KEY) return pocket(s.secrets.POCKET_API_KEY);
+  if (s.paths.includes("omi-rest") && s.secrets.OMI_API_KEY) return omi(s.secrets.OMI_API_KEY);
+  if (s.paths.includes("plaud-mcp") && s.secrets.PLAUD_MCP_ACCESS_TOKEN) return plaud(mcpHttp(PLAUD_MCP, s.secrets.PLAUD_MCP_ACCESS_TOKEN));
+  if (s.paths.includes("essential-mcp") && s.endpoint && s.secrets.ESSENTIAL_MCP_TOKEN && s.tools)
+    return essential(mcpHttp(s.endpoint, s.secrets.ESSENTIAL_MCP_TOKEN), s.tools);
   if (s.paths.includes("onemira-mcp") && s.endpoint && s.secrets.ONEMIRA_MCP_TOKEN) return oneMira(mcpHttp(s.endpoint, s.secrets.ONEMIRA_MCP_TOKEN));
   throw bad("Cloud reads unavailable.", 503);
 }
 export async function principal(env: Env, s: Source): Promise<User> {
+  if (usesAccess(env) === (s.userId === "everyone")) throw bad("Unknown recorder owner.", 403);
   const u = await env.DB.prepare("SELECT id, name, email, picture, settings FROM users WHERE id = ?").bind(s.userId)
     .first<Pick<User, "id" | "name" | "email" | "picture"> & { settings: string }>();
   if (!u) throw bad("Unknown recorder owner.", 403);

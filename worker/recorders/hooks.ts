@@ -5,41 +5,61 @@ import { omiRecording } from "../../shared/recorders/omi";
 import { pocketEvent, verifyPocket } from "../../shared/recorders/pocket";
 import { passwordMatches } from "../auth";
 import { bad } from "../http";
-import { parse, recorderError } from "./body";
-import { principal, source } from "./config";
-import { digest } from "./store";
+import { invalidHook as denied, limited, parse, recorderError } from "./body";
+import { principal, sources, type Source } from "./config";
+import { webhookSource } from "./connections";
+import { inGrace } from "./crypto";
 import { append, liveLines } from "./live";
+import { current, digest } from "./store";
 import { enqueue } from "./sync";
 
 type Hooks = { Bindings: Env };
 export const hooks = new Hono<Hooks>();
 hooks.onError(recorderError);
-const denied = () => bad("Invalid webhook proof.", 401);
+
 const identity = (v: unknown) => typeof v === "string" ? v : v && typeof v === "object" ? object(v).id : undefined;
 type Event = "pocket" | "memory" | "day" | "audio" | "transcript";
 
 async function accept(c: Context<Hooks>, event: Event) {
-  const id = c.req.param("source")!, provider = event === "pocket" ? "pocket" : "omi";
-  const { success } = await c.env.RECORDER_LIMIT.limit({ key: id + "/" + (c.req.header("cf-connecting-ip") ?? "local") });
-  if (!success) throw bad("Too many deliveries.", 429);
-  const s = source(c.env, id);
-  if (!s.paths.includes(provider + "-push")) throw denied();
-  const old = s.secrets.PREVIOUS_WEBHOOK_SECRET, age = Date.now() - Number(s.secrets.ROTATED_AT);
-  const previous = old && age >= 0 && age <= 300000 ? old : undefined;
+  const id = c.req.param("source"), provider = event === "pocket" ? "pocket" : "omi";
+  const { success } = await c.env.RECORDER_LIMIT.limit({ key: "hook/" + (id ?? provider) + "/" + (c.req.header("cf-connecting-ip") ?? "local") });
+  if (!success) throw limited();
+  const canonical = c.req.path.startsWith("/api/hooks/recorders/");
+  const candidates = canonical && id && id.length > 64 ? [await webhookSource(c.env, provider, id)] :
+    sources(c.env).filter((s) => (!id || s.id === id) && s.paths.includes(provider + "-push"));
+  let s = candidates[0];
+  if (candidates.length !== 1 || !s) throw denied();
+  const verified = async (source: Source, check: (candidate: string) => Promise<boolean>) => {
+    const secret = source.secrets[provider === "omi" ? "OMI_WEBHOOK_SECRET" : "POCKET_WEBHOOK_SECRET"]!;
+    const old = source.secrets.PREVIOUS_WEBHOOK_SECRET, rotatedAt = Number(source.secrets.ROTATED_AT);
+    const [valid, previous] = await Promise.all([check(secret), old && check(old)]);
+    if (valid) return true;
+    if (!previous || !inGrace(Date.now() - rotatedAt)) return false;
+    if (source.webhook) source.webhook.previousAt = rotatedAt;
+    return true;
+  };
+  const token = c.req.header("X-OpenMimi-Webhook-Token");
+  const omiProof = (candidate: string) => passwordMatches(token!, candidate);
   const type = c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase();
   if (provider === "omi") {
-    const token = c.req.header("X-OpenMimi-Webhook-Token");
-    if (!token || !(await passwordMatches(token, s.secrets.OMI_WEBHOOK_SECRET!) || (previous && await passwordMatches(token, previous)))) throw denied();
+    if (!token || !await verified(s, omiProof)) throw denied();
     const uids = c.req.queries("uid") ?? [];
-    if ((event !== "day" || uids.length) && (uids.length !== 1 || uids[0] !== s.uid)) throw denied();
+    if ((s.ingestRevision || event !== "day" || uids.length) && (uids.length !== 1 || uids[0] !== s.uid)) throw denied();
   }
   if (provider === "pocket" && (!c.req.header("X-HeyPocket-Timestamp") || !c.req.header("X-HeyPocket-Signature"))) throw denied();
   const raw = await bounded(c.req.raw.body, event === "audio" ? 1048576 : undefined);
+  // Never carry the pre-body proof snapshot across a slow delivery. A new
+  // destination must not inherit a delivery sent to the old configuration.
+  if (s.webhook) {
+    const fresh = await webhookSource(c.env, provider, s.webhook.id);
+    if (fresh.id !== s.id || fresh.ingestRevision !== s.ingestRevision) throw denied();
+    s = fresh;
+  }
   if (provider === "pocket") {
     const verify = (secret: string) => verifyPocket(secret, c.req.header("X-HeyPocket-Timestamp") ?? "", c.req.header("X-HeyPocket-Signature") ?? "", raw);
-    if (!await verify(s.secrets.POCKET_WEBHOOK_SECRET!) && !(previous && await verify(previous))) throw denied();
-  }
-  await principal(c.env, s);
+    if (!await verified(s, verify)) throw denied();
+  } else if (!await verified(s, omiProof)) throw denied();
+  await current(c.env, await principal(c.env, s), s);
   if (type !== (event === "audio" ? "application/octet-stream" : "application/json")) throw bad("Invalid webhook content type.");
   if (event === "audio" || event === "transcript") {
     if ((c.req.queries("session_id")?.length ?? 0) > 1) throw bad("Ambiguous session.");
@@ -56,6 +76,9 @@ async function accept(c: Context<Hooks>, event: Event) {
   const job = await enqueue(c.env, s, { operation: "event" }, record, receipt);
   return c.body(null, job ? 202 : 204);
 }
+hooks.post("/hooks/recorders/pocket", (c) => accept(c, "pocket"));
+hooks.post("/hooks/recorders/omi", (c) => accept(c, "memory"));
+hooks.post("/hooks/recorders/omi/:source", (c) => accept(c, "memory"));
 for (const prefix of ["/hooks/recorders", "/recorders/hooks"]) {
   hooks.post(prefix + "/pocket/:source", (c) => accept(c, "pocket"));
   for (const event of ["memory", "transcript", "audio", "day"] as const) hooks.post(prefix + "/omi/:source/" + event, (c) => accept(c, event));

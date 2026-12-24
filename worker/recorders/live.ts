@@ -2,22 +2,24 @@ import { check, field, JSON_LIMIT, object, transcript } from "../../shared/recor
 import { wavHeader } from "../../shared/recorders/protocols/wav";
 import { MAX_SIZE } from "../../shared/types";
 import { bad } from "../http";
+import { guard } from "./store";
 import type { Source } from "./config";
 
 type Capture = { id: string; session_id: string; bytes: number; chunks: number; created_at: number };
 export const staging = (id: string) => "recorder-staging/" + id;
 export async function arm(env: Env, s: Source, session: unknown) {
-  const id = crypto.randomUUID();
+  const id = crypto.randomUUID(), g = guard(s);
   const sessionId = field(session), now = Date.now();
   const [, r] = await env.DB.batch([
-    env.DB.prepare("UPDATE recorder_sessions SET state='expired' WHERE source_id=? AND state='open' AND created_at<=?").bind(s.id, now - 86400000),
-    env.DB.prepare("INSERT INTO recorder_sessions (id,user_id,source_id,session_id,created_at,state) VALUES (?,?,?,?,?,'open') ON CONFLICT DO NOTHING")
-      .bind(id, s.userId, s.id, sessionId, now),
+    env.DB.prepare("UPDATE recorder_sessions SET state='expired' WHERE source_id=? AND user_id=? AND state='open' AND created_at<=?").bind(s.id, s.userId, now - 86400000),
+    env.DB.prepare(`INSERT INTO recorder_sessions (id,user_id,source_id,session_id,created_at,state) SELECT ?,?,?,?,?,'open' WHERE ${g.sql} ON CONFLICT DO NOTHING`)
+      .bind(id, s.userId, s.id, sessionId, now, ...g.args),
   ]);
   if (!r!.meta.changes) throw bad("Already capturing.", 409);
   return id;
 }
 export async function append(env: Env, s: Source, kind: "audio" | "transcript", session: string | undefined, data: Uint8Array<ArrayBuffer>, delivery?: string) {
+  const g = guard(s);
   const active = await env.DB.prepare("SELECT * FROM recorder_sessions WHERE source_id=? AND user_id=? AND state='open' AND created_at>?").bind(s.id, s.userId, Date.now() - 86400000).first<Capture>();
   if (!active || ((kind === "transcript" || session !== undefined) && active.session_id !== session)) throw bad("No matching capture.", 409);
   const key = staging(active.id + "/" + crypto.randomUUID()), size = kind === "audio" ? data.length : 0;
@@ -27,7 +29,7 @@ export async function append(env: Env, s: Source, kind: "audio" | "transcript", 
   await env.FILES.put(key, data);
   const [saved] = await env.DB.batch([
     env.DB.prepare(`INSERT INTO recorder_chunks SELECT id,chunks,?,?,?,? FROM recorder_sessions
-      WHERE id=? AND state='open' AND bytes+?<=? AND transcript_bytes+?<=? AND chunks<20000 ON CONFLICT DO NOTHING`).bind(key, kind, data.length, receipt, active.id, size, MAX_SIZE - 44, textSize, JSON_LIMIT),
+      WHERE id=? AND state='open' AND bytes+?<=? AND transcript_bytes+?<=? AND chunks<20000 AND ${g.sql} ON CONFLICT DO NOTHING`).bind(key, kind, data.length, receipt, active.id, size, MAX_SIZE - 44, textSize, JSON_LIMIT, ...g.args),
     env.DB.prepare(`UPDATE recorder_sessions SET chunks=chunks+1, bytes=bytes+?, transcript_bytes=transcript_bytes+? WHERE id=? AND EXISTS
       (SELECT 1 FROM recorder_chunks WHERE capture=? AND seq=recorder_sessions.chunks AND object_key=?)`).bind(size, textSize, active.id, active.id, key),
   ]);

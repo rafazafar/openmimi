@@ -4,7 +4,7 @@ import { normalizeRecording } from "../../shared/recorders/normalize";
 import { exportMeeting } from "../../shared/transcript";
 import type { Meeting } from "../../shared/types";
 import app from "../../worker/index";
-import { principal, source, sources } from "../../worker/recorders/config";
+import { principal, envSource, sources } from "../../worker/recorders/config";
 import { ingest, ingestCloud } from "../../worker/recorders/media";
 import { reserve } from "../../worker/recorders/import";
 import { cleanup } from "../../worker/recorders/sync";
@@ -77,7 +77,7 @@ test("guarded D1 batches split multibyte text and translations without losing gl
 });
 test("verified newer snapshots only fill a missing field and never replace user edits", async () => {
   const { config, who } = await profile("snapshots", { paths: ["pocket-rest"] });
-  const s = source(config, "snapshots"), user = await principal(config, s);
+  const s = envSource(config, "snapshots"), user = await principal(config, s);
   const write = (externalId: string, day: number, data: object) => reserve(config, user, s, normalizeRecording({
     ...local, externalId, provider: "pocket", revision: "2025-01-0" + day + "T00:00:00Z", ...data,
   }), crypto.randomUUID(), true);
@@ -106,7 +106,7 @@ test("webhook rotation accepts the old key only inside the five-minute overlap",
 
 test("a rejected media host or corrupt download cannot strand a cloud reservation", async () => {
   const { config } = await profile("pocket", { paths: ["pocket-rest"], audioHosts: ["cdn.test"] });
-  const s = source(config, "pocket"), user = await principal(config, s);
+  const s = envSource(config, "pocket"), user = await principal(config, s);
   const m = normalizeRecording({ ...local, provider: "pocket", kind: "recordings", audio: { filename: "a.mp3", contentType: "audio/mpeg", size: 4 } });
   await expect(ingestCloud(config, s, user, "wrong-host", { ...m, audio: {
     kind: "url", url: "https://cdn.test.other.test/signed", expiresAt: Date.now() + 30000, refresh: async () => { throw new Error(); },

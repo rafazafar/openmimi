@@ -31,6 +31,9 @@ APP_URL=
 # The tenant ID, if the Microsoft app is for your organization only.
 # MICROSOFT_TENANT=
 
-# Optional recorder sources and per-source secrets (JSON). See docs/voice-recorder-adapters.md.
+# Optional for local devices. Hosted credentials and webhooks need a separate ring per environment.
+# First key writes, e.g. k2:<base64 of 32 random bytes>,k1:<previous base64>
+# ENCRYPTION_KEY=
+# Deprecated read-only server sources (JSON). See docs/voice-recorder-adapters.md.
 # RECORDER_SOURCES=[]
 # RECORDER_CREDENTIALS={}

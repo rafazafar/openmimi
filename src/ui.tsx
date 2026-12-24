@@ -82,7 +82,7 @@ export function Menu({ items, label, align = "end", children }: { items: MenuIte
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => { const t = e.target as Node; if (!panel.current?.contains(t) && !anchor.current?.contains(t)) setOpen(false); };
-    const moved = (e: Event) => { if (!panel.current?.contains(e.target as Node)) setOpen(false); };
+    const moved = (e: Event) => { if (!(e.target instanceof Node) || !panel.current?.contains(e.target)) setOpen(false); };
     document.addEventListener("pointerdown", away); addEventListener("scroll", moved, true); addEventListener("resize", moved);
     return () => { document.removeEventListener("pointerdown", away); removeEventListener("scroll", moved, true); removeEventListener("resize", moved); };
   }, [open]);
@@ -108,14 +108,14 @@ export function Menu({ items, label, align = "end", children }: { items: MenuIte
 }
 
 /* ---------- dialogs ---------- */
-export function Dialog({ title, head, wide, side, at, children, actions, onClose, onSubmit }: { title: string; /** Opens under this element, where there is room, instead of in the middle. */ at?: Element | null; /** Shown instead of the plain title. */ head?: ReactNode; wide?: boolean; /** A tall panel at the right edge, for longer forms. */ side?: boolean; children: ReactNode; actions?: ReactNode; onClose: () => void; onSubmit?: () => void }) {
+export function Dialog({ title, head, wide, side, at, children, actions, onClose, onSubmit, dismissible = true }: { title: string; dismissible?: boolean; /** Opens under this element, where there is room, instead of in the middle. */ at?: Element | null; /** Shown instead of the plain title. */ head?: ReactNode; wide?: boolean; /** A tall panel at the right edge, for longer forms. */ side?: boolean; children: ReactNode; actions?: ReactNode; onClose: () => void; onSubmit?: () => void }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
   // Closing before React takes the dialog away lets the browser return the focus to where it was.
   useLayoutEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); if (at && innerWidth > 820) { const b = at.getBoundingClientRect(); d.classList.add("under"); d.style.top = `${b.bottom + 8}px`; d.style.right = `${Math.max(16, innerWidth - b.right)}px`; d.style.maxHeight = `${innerHeight - b.bottom - 24}px`; } d.querySelector<HTMLElement>("input:not([type=radio], [type=file], [type=checkbox])")?.focus(); return () => d.close(); }, []);
   return (
-    <dialog ref={ref} className={side ? "side" : wide ? "wide" : ""} aria-labelledby={head ? undefined : id} aria-label={head ? title : undefined} onCancel={(e) => { if (e.target !== e.currentTarget) return; /* a file picker was cancelled */ e.preventDefault(); onClose(); }} onPointerDown={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className={side ? "side" : wide ? "wide" : ""} aria-labelledby={head ? undefined : id} aria-label={head ? title : undefined} onCancel={(e) => { if (e.target !== e.currentTarget) return; /* a file picker was cancelled */ e.preventDefault(); if (dismissible) onClose(); }} onPointerDown={(e) => { if (dismissible && e.target === ref.current) onClose(); }}>
       <form onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }}>
-        <header>{head ?? <h2 id={id}>{title}</h2>}<IconButton icon="x" label={T("Close", "閉じる")} onClick={onClose} /></header>
+        <header>{head ?? <h2 id={id}>{title}</h2>}<IconButton icon="x" label={T("Close", "閉じる")} disabled={!dismissible} onClick={onClose} /></header>
         {side ? <div className="side-body">{children}</div> : children}
         {actions && <footer>{actions}</footer>}
       </form>
