@@ -15,7 +15,7 @@ import { transcribe, type Transcription } from "./providers";
 import { applyRules } from "./rules";
 import { reason, RETRY } from "./steps";
 import { readMinutes, writeMinutes } from "./savedMinutes";
-import { dropTranslated } from "./words";
+import { finishRun, saveTranscript } from "./meetings/lifecycle";
 
 export type ProcessParams = { minutes?: { language?: string | null; template?: string | null }; meetingId: string; from: "audio" | "transcript"; /** Missing on runs from before projects. */ by?: string; /** The site's own address, such as https://mimi.example.com. */ origin?: string };
 
@@ -25,7 +25,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
     const { meetingId: id, from, by = "", origin } = event.payload, run = event.instanceId, { DB, FILES } = this.env;
     const finish = async (name: string, status: "ready" | "failed", error: string | null) => {
       await step.do(name, async () => {
-        await DB.prepare("UPDATE meetings SET status = ?, error = ? WHERE id = ? AND run_id = ?").bind(status, error, id, run).run();
+        await finishRun(DB,id,run,status,error);
       });
       if (from === "audio") await step.do("email the owner", RETRY, () => mailReady(this.env, id, run)).catch((e) => console.error("An email was not sent", id, e));
     };
@@ -54,17 +54,9 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
           if (!raw) throw new NonRetryableError("The transcript is no longer in storage.");
           const t = (await raw.json()) as Transcription, segments = toSegments(t.words);
           if (!segments.length) throw new NonRetryableError("No speech was found in this recording.");
-          const mine = "EXISTS (SELECT 1 FROM meetings WHERE id = ?1 AND run_id = ?2)";
-          await DB.batch([
-            DB.prepare(`UPDATE recorder_items SET imported_transcript = 0, timed = 1 WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
-            DB.prepare(`DELETE FROM segments WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
-            DB.prepare(`DELETE FROM speakers WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
-            DB.prepare(`INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(segments)),
-            DB.prepare(`INSERT INTO speakers SELECT ?1, key, value FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(t.speaker_names ?? {})),
-            dropTranslated(DB, id, null),
-            DB.prepare("UPDATE meetings SET status = 'summarizing', summary = NULL, summary_versions = '{}', summary_rev = summary_rev + 1, summary_edited = 0, insights = NULL, duration = ?3 WHERE id = ?1 AND run_id = ?2").bind(id, run, t.audio_duration_secs ?? segments.at(-1)!.end),
-          ]);
-          await settleHighlights(DB, id, true);
+          await saveTranscript(DB, id, run, segments, t.speaker_names ?? {}, t.audio_duration_secs ?? segments.at(-1)!.end);
+          // A retry can resume after the transcript transaction committed.
+          await settleHighlights(DB, id, true, run);
         });
       } catch (e) {
         // Transcribing again must not hide a transcript that already worked.

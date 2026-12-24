@@ -10,7 +10,7 @@ import { forgetOld, log, logTrashed } from "./events";
 import { type App, bad, changedOne, json, text } from "./http";
 import { claim, deleteForever, needFolder } from "./library";
 import { pickTemplate } from "./minutes";
-import { startRun } from "./steps";
+import { startRun } from "./meetings/lifecycle";
 import { getTranslations } from "./meetings/translations";
 import { startTranslation } from "./words";
 
@@ -111,7 +111,7 @@ export async function applyFolderRules(env: Env, id: string) {
   const template = first(hits, "template") ?? m.template, language = first(hits, "minutesLanguage") ?? m.minutesLanguage;
   if (m.written && template === m.template && language === m.minutesLanguage) return;
   if (Object.hasOwn(JSON.parse(m.versions), language ?? "")) return;
-  await startRun(env, hits.find((f) => f.minutes)!.owner ?? "", id, "transcript", "'ready'", { minutes: { template, language } });
+  await startRun(env, hits.find((f) => f.minutes)!.owner ?? "", id, "summarize", { minutes: { template, language } });
 }
 
 /* ---------- old records ---------- */

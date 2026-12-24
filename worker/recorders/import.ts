@@ -4,8 +4,8 @@ import { PART_SIZE } from "../../shared/types";
 import type { User } from "../auth";
 import { audioKey } from "../db";
 import { bad } from "../http";
-import { batches, completeUpload, importStatements, insertMeeting } from "../ingest";
-import { startRun } from "../steps";
+import { batches, completeUpload, insertMeeting } from "../ingest";
+import { importStatements, startRun } from "../meetings/lifecycle";
 import { finishAttachment } from "./attach";
 import type { Source } from "./config";
 import { accessible, current, digest, guard, meetingGuard, fingerprint, identity, type Reservation } from "./store";
@@ -121,7 +121,7 @@ export async function finish(env: Env, user: User, s: Source, id: string, claim:
     ]);
     if (!changes.at(-1)?.meta.changes) throw bad("Upload changed or already finalized.", 409);
   } else {
-    await startRun(env, user.id, id, "audio", "'uploading'", { origin, recorder: { claim, guard: g, commit: committed(DB, id, claim) } });
+    await startRun(env, user.id, id, "upload", { origin, recorder: { claim, guard: g, commit: committed(DB, id, claim) } });
   }
   return { id, status: "created" };
 }
