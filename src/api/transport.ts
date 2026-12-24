@@ -1,3 +1,4 @@
+import { checkedPath, type Method, type ApiPath } from "../../shared/contracts/routes";
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -13,13 +14,14 @@ export const setServer = (origin: string) => {
   server = origin;
 };
 export const unreachable = () => new ApiError("Could not reach the server. Check your connection.", 0);
-export async function call(
-  path: string,
-  method = "GET",
+export async function call<M extends Method = "GET">(
+  path: ApiPath<NoInfer<M>>,
+  method: M = "GET" as M,
   body?: unknown,
   signal?: AbortSignal,
   headers?: Record<string, string>,
 ): Promise<Response> {
+  checkedPath(method, path);
   const raw = body instanceof Blob;
   const res = await fetch(`${server}/api${path}`, {
     method,
@@ -50,7 +52,7 @@ export async function call(
   );
 }
 /** Reading is safe to repeat, so a stalled connection gets a second try before anyone sees an error. */
-export async function read<T>(path: string, wait?: number): Promise<T> {
+export async function read<T>(path: ApiPath<"GET">, wait?: number): Promise<T> {
   const once = async () => {
     const res = await call(path, "GET", undefined, wait ? AbortSignal.timeout(wait) : undefined);
     return (await res.json().catch(() => {
