@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { clock } from "../shared/transcript";
 import { folderPath, type MeetingListItem } from "../shared/types";
-import { api } from "./api";
+import { libraryApi } from "./api/library";
 import { useInstall } from "./install";
 import { Avatar } from "./people";
 import { MicrophoneSetup } from "./MicrophoneSetup";
@@ -138,7 +138,7 @@ export function QuickFind() {
   const query = q.trim();
   useEffect(() => {
     let stale = false;
-    const t = setTimeout(() => { api.search(query).then((r) => { if (!stale) { setFound({ q: query, list: r }); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); }, query ? 200 : 0);
+    const t = setTimeout(() => { libraryApi.search(query).then((r) => { if (!stale) { setFound({ q: query, list: r }); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); }, query ? 200 : 0);
     return () => { stale = true; clearTimeout(t); };
   }, [query]);
   const places = query ? (folders ?? []).filter((f) => f.name.toLowerCase().includes(query.toLowerCase())) : [], meetings = (found?.list ?? []).filter((m) => !gone.has(m.id)).slice(0, query ? 100 : 8);

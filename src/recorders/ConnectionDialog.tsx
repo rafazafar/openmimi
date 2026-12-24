@@ -3,7 +3,7 @@ import { catalog } from "../../shared/recorders/catalog";
 import { toolFields, type Connection, type Options } from "../../shared/recorders/connections";
 import type { Provider, NormalizedRecording } from "../../shared/recorders/types";
 import { folderPath } from "../../shared/types";
-import { createConnection, editConnection, sendRecording } from "../api";
+import { createConnection, editConnection, sendRecording } from "../api/recorders";
 import { inOrder } from "../New";
 import { T } from "../prefs";
 import { Row } from "../SettingsControls";

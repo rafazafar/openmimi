@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readLink } from "../shared/links";
 import { clock } from "../shared/transcript";
 import { type Folder, folderPath, type Language, LANGUAGES, MAX_SIZE } from "../shared/types";
-import { api } from "./api";
+import { meetingsApi } from "./api/meetings";
 import { noProject, message, size, spokenName, T, usePrefs } from "./prefs";
 import { canCombine, canShareSound, mobile, type Recorder } from "./recorder";
 import { RecorderPromo } from "./recorders/RecorderPromo";
@@ -107,7 +107,7 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
   const { show, changed, session } = useApp(), { spoken } = usePrefs(), videos = speechCapabilities[session.speech].videoLinks, [place, setPlace] = useState<Place>({ language: spoken, folder }), [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), link = readLink(url);
   const what = link && { youtube: T("YouTube video", "YouTube の動画"), tiktok: T("TikTok video", "TikTok の動画"), file: T(`File or page on ${new URL(link.url).hostname}`, `${new URL(link.url).hostname} のファイルまたはページ`) }[link.kind];
   return (
-    <Dialog title={T("Transcribe from URL", "URLから文字起こし")} wide onClose={() => { if (!busy) show(null); }} onSubmit={async () => { if (!link || busy) return; setBusy(true); setProblem(""); try { const id = await api.fromLink(url, place.language, place.folder); show(null); changed(); go(`/m/${id}`); } catch (e) { setProblem(message(e)); setBusy(false); } }}
+    <Dialog title={T("Transcribe from URL", "URLから文字起こし")} wide onClose={() => { if (!busy) show(null); }} onSubmit={async () => { if (!link || busy) return; setBusy(true); setProblem(""); try { const id = await meetingsApi.fromLink(url, place.language, place.folder); show(null); changed(); go(`/m/${id}`); } catch (e) { setProblem(message(e)); setBusy(false); } }}
       actions={<><button type="button" className="button" disabled={busy} onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!link || busy}>{busy && <span className="spin" aria-hidden="true" />}{T("Start transcription", "文字起こしを開始")}</button></>}>
       <label className="field"><span>{T("Link to a video or audio file", "動画または音声のリンク")}</span><textarea className="url-box" autoFocus rows={3} maxLength={2000} value={url} placeholder={videos ? T("Paste a URL here (YouTube, TikTok, Dropbox, Google Drive or a file)", "URLを貼り付けてください（YouTube、TikTok、Dropbox、Google ドライブ、ファイル）") : T("Paste a URL here (Dropbox, Google Drive or a file)", "URLを貼り付けてください（Dropbox、Google ドライブ、ファイル）")} onChange={(e) => { setUrl(e.target.value.replace(/\n/g, "")); setProblem(""); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); } }} /></label>
       <p className={url.trim() && !link ? "problem small-text" : "hint"}>{url.trim() ? what ?? T("This is not a complete link.", "正しいリンクではありません。") : T("Anyone must be able to open the link without signing in.", "サインインなしで誰でも開けるリンクが必要です。")}</p>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Meeting } from "../shared/types";
-import { api } from "./api";
+import { meetingsApi } from "./api/meetings";
 import { message, T } from "./prefs";
 import { useApp } from "./store";
 import type { Seeking } from "./Transcript";
@@ -20,7 +20,7 @@ export function FindPanel({ m, edits, onSeeking, onReload, onClose }: { m: Meeti
   const step = (n: number) => { if (hits.length) setAt((i + n + hits.length) % hits.length); };
   const store = async (lines: Change[], done: (n: number) => void) => {
     setBusy(true);
-    try { done(await api.changeLines(m.id, lines)); } catch (e) { say(message(e), true); }
+    try { done(await meetingsApi.changeLines(m.id, lines)); } catch (e) { say(message(e), true); }
     await onReload(); setBusy(false);
   };
   const one = () => { if (hit) void store([{ idx: hit.idx, was: hit.line.text, text: hit.line.text.slice(0, hit.start) + by + hit.line.text.slice(hit.start + hit.length) }], (n) => { if (!n) say(T("That line was changed in the meantime.", "その行は別の場所で変更されました。"), true); }); };

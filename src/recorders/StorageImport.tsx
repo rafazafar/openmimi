@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { folderPath } from "../../shared/types";
-import { createConnection, editConnection, sendRecording } from "../api";
+import { createConnection, editConnection, sendRecording } from "../api/recorders";
 import { inOrder, languageChoices } from "../New";
 import { T, usePrefs } from "../prefs";
 import { useApp } from "../store";

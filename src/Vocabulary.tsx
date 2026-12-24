@@ -1,7 +1,7 @@
 import { speechCapabilities } from "../shared/speech";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isWord, MANY_WORDS, MAX_WORD, MAX_WORDS, parseWords, type VocabularyWord } from "../shared/words";
-import { api } from "./api";
+import { translationApi } from "./api/translation";
 import { Confirm } from "./Confirm";
 import { saveTable } from "./Library";
 import { message, N, T, when } from "./prefs";
@@ -11,16 +11,16 @@ import { Checkbox, Dialog, Empty, Icon, IconButton, Menu } from "./ui";
 /** Names and terms the speech recognition listens for. */
 export function Vocabulary() {
   const { version, show, attempt, say, session } = useApp(), [list, setList] = useState<VocabularyWord[] | null>(null), [problem, setProblem] = useState(""), [find, setFind] = useState(""), [picked, setPicked] = useState<ReadonlySet<string>>(new Set()), file = useRef<HTMLInputElement>(null);
-  useEffect(() => { let stale = false; api.words().then((w) => { if (!stale) { setList(w); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
+  useEffect(() => { let stale = false; translationApi.words().then((w) => { if (!stale) { setList(w); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
   const q = find.trim().toLowerCase(), shown = list?.filter((w) => w.word.toLowerCase().includes(q)) ?? [], chosen = shown.filter((w) => picked.has(w.id));
   const add = async (words: string[]) => {
     const good = words.filter(isWord), skipped = words.length - good.length;
     if (!good.length) return say(T("No usable words were found.", "使用できる単語が見つかりませんでした。"), true);
-    await attempt(async () => { const n = await api.addWords(good); say(`${T(`Added ${n} ${n === 1 ? "word" : "words"}.`, `${n}語を追加しました。`)}${skipped ? ` ${T(`Skipped ${skipped} that cannot be used.`, `使用できない${skipped}語を除外しました。`)}` : ""}`); });
+    await attempt(async () => { const n = await translationApi.addWords(good); say(`${T(`Added ${n} ${n === 1 ? "word" : "words"}.`, `${n}語を追加しました。`)}${skipped ? ` ${T(`Skipped ${skipped} that cannot be used.`, `使用できない${skipped}語を除外しました。`)}` : ""}`); });
   };
   const upload = async (f: File) => show(<AddDialog value={parseWords(await f.text()).join("\n")} onAdd={(w) => void add(w)} />);
   const download = () => { saveTable("vocabulary", list!.map((w) => [w.word]), true); };
-  const remove = (words: VocabularyWord[]) => show(<Confirm title={words.length === 1 ? T(`Delete “${words[0]!.word}”?`, `「${words[0]!.word}」を削除しますか？`) : T(`Delete ${words.length} words?`, `${words.length}語を削除しますか？`)} action={T("Delete", "削除")} onYes={() => void attempt(() => Promise.all(words.map((w) => api.removeWord(w.id))), T("Deleted.", "削除しました。")).then(() => setPicked(new Set()))}>{T("Transcripts you already have stay as they are.", "作成済みの文字起こしはそのまま残ります。")}</Confirm>);
+  const remove = (words: VocabularyWord[]) => show(<Confirm title={words.length === 1 ? T(`Delete “${words[0]!.word}”?`, `「${words[0]!.word}」を削除しますか？`) : T(`Delete ${words.length} words?`, `${words.length}語を削除しますか？`)} action={T("Delete", "削除")} onYes={() => void attempt(() => Promise.all(words.map((w) => translationApi.removeWord(w.id))), T("Deleted.", "削除しました。")).then(() => setPicked(new Set()))}>{T("Transcripts you already have stay as they are.", "作成済みの文字起こしはそのまま残ります。")}</Confirm>);
   const pick = (ids: string[], on: boolean) => setPicked((p) => { const n = new Set(p); for (const id of ids) if (on) n.add(id); else n.delete(id); return n; });
   return (
     <div className="vocabulary">
@@ -36,7 +36,7 @@ export function Vocabulary() {
       {list && (shown.length ? <table>
         <thead><tr><th className="tick"><Checkbox on={chosen.length === shown.length} some={chosen.length > 0 && chosen.length < shown.length} label={T("Select all", "すべて選択")} onChange={(on) => pick(shown.map((w) => w.id), on)} /></th><th>{T("Word", "単語")} <small>{list.length}/{MAX_WORDS}</small></th><th className="date">{T("Added", "追加日時")}</th><th className="act" /></tr></thead>
         <tbody>{shown.map((w) => <tr key={w.id} className={picked.has(w.id) ? "on" : ""}><td className="tick"><Checkbox on={picked.has(w.id)} label={w.word} onChange={(on) => pick([w.id], on)} /></td><td>{w.word}</td><td className="date">{when(w.createdAt)}</td>
-          <td className="act"><IconButton icon="edit" size={16} label={T(`Edit ${w.word}`, `「${w.word}」を編集`)} onClick={() => show(<EditDialog w={w} onSave={(word) => void attempt(() => api.changeWord(w.id, word), T("Saved.", "保存しました。"))} />)} /><IconButton icon="trash" size={16} label={T(`Delete ${w.word}`, `「${w.word}」を削除`)} onClick={() => remove([w])} /></td></tr>)}</tbody>
+          <td className="act"><IconButton icon="edit" size={16} label={T(`Edit ${w.word}`, `「${w.word}」を編集`)} onClick={() => show(<EditDialog w={w} onSave={(word) => void attempt(() => translationApi.changeWord(w.id, word), T("Saved.", "保存しました。"))} />)} /><IconButton icon="trash" size={16} label={T(`Delete ${w.word}`, `「${w.word}」を削除`)} onClick={() => remove([w])} /></td></tr>)}</tbody>
       </table> : <Empty art={q ? "search" : "list"} title={q ? T("No results found", "一致する単語がありません") : T("No words yet", "単語はまだありません")}>{!q && T("Start with the names that are often misspelled.", "間違えられやすい名前から登録してみてください。")}</Empty>)}
     </div>
   );

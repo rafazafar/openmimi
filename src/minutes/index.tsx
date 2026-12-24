@@ -7,7 +7,9 @@ import { BUILT_IN } from "../../shared/templates";
 import { lineOf } from "../../shared/notes";
 import { clock, exportMeeting } from "../../shared/transcript";
 import type { Meeting } from "../../shared/types";
-import { api, ApiError } from "../api";
+import { minutesApi } from "../api/minutes";
+import { reportsApi } from "../api/reports";
+import { ApiError } from "../api/transport";
 import { Confirm } from "../Confirm";
 import { MindMap } from "../MindMap";
 import { message, T, TT, words } from "../prefs";
@@ -59,7 +61,7 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
   const store = (summary: Summary, base: RefObject<number>): Promise<boolean | "outdated"> => {
     newest.current.set(language, summary);
     const job = queue.current.then(async () => {
-      const r = await api.saveMinutes(m.id, summary, base.current, m.minutesLanguage);
+      const r = await minutesApi.saveMinutes(m.id, summary, base.current, m.minutesLanguage);
       base.current = r.rev;
       rev.current = Math.max(rev.current, r.rev);
       onSaved({ language, summary, rev: r.rev });
@@ -95,7 +97,7 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
     const go = async () => {
       await queue.current;
       const ok = await run(
-        api.summarize(m.id, { language: m.minutesLanguage, template: m.template, ...how }),
+        minutesApi.summarize(m.id, { language: m.minutesLanguage, template: m.template, ...how }),
       );
       if (ok) choose(target);
     };
@@ -131,7 +133,7 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
   const copy = () =>
     void navigator.clipboard.writeText(exportMeeting(m, "md", words())).then(
       () => {
-        api.exported(m.id, "copy");
+        reportsApi.exported(m.id, "copy");
         say(T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。"));
       },
       () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true),
@@ -282,7 +284,7 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
         <MindMap
           summary={s}
           name={m.name}
-          onSaved={() => api.exported(m.id, "map")}
+          onSaved={() => reportsApi.exported(m.id, "map")}
           onPick={(idx) => {
             const x = lineOf(m.segments, idx);
             if (x && m.timed !== false && (m.stored || m.link)) onSeek(x.start);

@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type AskEvent, type ChatItem, type ChatMessage, MAX_QUESTION, seconds, type Source } from "../shared/ask";
 import type { Meeting } from "../shared/types";
-import { api } from "./api";
+import { askApi } from "./api/ask";
 import { Confirm } from "./Confirm";
 import { message, said, T, when } from "./prefs";
 import { useApp } from "./store";
@@ -50,7 +50,7 @@ type Live = { state: "thinking" | "writing"; note?: string; text: string };
 export function Conversation({ id, about, project = null, onStarted }: { id: string | null; about: About; /** Where a new chat starts out looking. */ project?: string | null; onStarted: (id: string) => void }) {
   const { say, session, folders } = useApp(), [scope, setScope] = useState(project), [messages, setMessages] = useState<ChatMessage[] | null>(id ? null : []), [live, setLive] = useState<Live | null>(null), [problem, setProblem] = useState<{ text: string; question?: string } | null>(null), [draft, setDraft] = useState("");
   const shown = useRef(id), stop = useRef<AbortController | null>(null), end = useRef<HTMLDivElement>(null), stuck = useRef(true);
-  const load = useCallback((x: string) => { setProblem(null); api.chat(x).then((c) => { if (shown.current === x) { setMessages(c.messages); setScope(c.folderId); } }, (e) => { if (shown.current === x) setProblem({ text: message(e) }); }); }, []);
+  const load = useCallback((x: string) => { setProblem(null); askApi.chat(x).then((c) => { if (shown.current === x) { setMessages(c.messages); setScope(c.folderId); } }, (e) => { if (shown.current === x) setProblem({ text: message(e) }); }); }, []);
   useEffect(() => {
     // A chat that just got its id is already on screen.
     if (id === shown.current && messages) return;
@@ -67,7 +67,7 @@ export function Conversation({ id, about, project = null, onStarted }: { id: str
     setDraft(""); setProblem(null); setMessages((m) => [...m!, { role: "user", content: question.trim(), sources: [] }]); setLive({ state: "thinking", note: about ? undefined : T("Searching your records…", "記録を検索しています…"), text: "" });
     let text = "", sources: Source[] = [], failed: string | null = null;
     try {
-      await api.ask({ question: question.trim(), chat: shown.current ?? undefined, meeting: about?.meeting.id, folder: shown.current ? undefined : scope ?? undefined, today: new Date().toLocaleDateString("sv") }, (e: AskEvent) => {
+      await askApi.ask({ question: question.trim(), chat: shown.current ?? undefined, meeting: about?.meeting.id, folder: shown.current ? undefined : scope ?? undefined, today: new Date().toLocaleDateString("sv") }, (e: AskEvent) => {
         if (mine.signal.aborted) return;
         if (e.type === "chat" && shown.current !== e.id) { shown.current = e.id; onStarted(e.id); }
         if (e.type === "reading") setLive({ state: "thinking", note: T(`Reading ${e.records} ${e.records === 1 ? "record" : "records"}…`, `${e.records}件の記録を確認しています…`), text });
@@ -121,9 +121,9 @@ export function Conversation({ id, about, project = null, onStarted }: { id: str
 /** Earlier chats, newest first. */
 export function History({ meeting, now, onOpen, onGone, version }: { meeting: string | null; now: string | null; onOpen: (id: string) => void; onGone: (id: string) => void; version: number }) {
   const { attempt, show, folders } = useApp(), [list, setList] = useState<ChatItem[] | null>(null), [problem, setProblem] = useState("");
-  const load = useCallback(() => api.chats(meeting).then((l) => { setList(l); setProblem(""); }, (e) => setProblem(message(e))), [meeting]);
+  const load = useCallback(() => askApi.chats(meeting).then((l) => { setList(l); setProblem(""); }, (e) => setProblem(message(e))), [meeting]);
   useEffect(() => { void load(); }, [load, version]);
-  const remove = (c: ChatItem) => show(<Confirm title={T("Delete this chat?", "このチャットを削除しますか？")} action={T("Delete", "削除")} onYes={() => void attempt(() => api.removeChat(c.id)).then((ok) => { if (ok) { onGone(c.id); void load(); } })}>{c.title}</Confirm>);
+  const remove = (c: ChatItem) => show(<Confirm title={T("Delete this chat?", "このチャットを削除しますか？")} action={T("Delete", "削除")} onYes={() => void attempt(() => askApi.removeChat(c.id)).then((ok) => { if (ok) { onGone(c.id); void load(); } })}>{c.title}</Confirm>);
   return (
     <div className="history">
       {problem && <p role="alert" className="problem">{problem}</p>}

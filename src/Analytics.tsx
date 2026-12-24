@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import type { AiKind, Analytics as Data, Period } from "../shared/analytics";
-import { api } from "./api";
+import { reportsApi } from "./api/reports";
 import { saveTable } from "./Library";
 import { Avatar, needsAccounts } from "./people";
 import { CURRENCIES, type Currency, length, message, setPref, T, usePrefs, when } from "./prefs";
@@ -68,7 +68,7 @@ function RateDialog() {
 const KINDS = (): Record<AiKind, string> => ({ minutes: T("Minutes", "議事録"), ask: T("Ask AI", "AIに質問"), translate: T("Translation", "翻訳"), insights: T("Insights", "分析") });
 export function Analytics() {
   const { version, session, show, person } = useApp(), { lang, rate, currency } = usePrefs(), [period, setPeriod] = useState<Period>(30), [who, setWho] = useState<"all" | "me">("all"), [got, setGot] = useState<{ period: Period; data: Data } | null>(null), [problem, setProblem] = useState(""), [table, setTable] = useState(false);
-  useEffect(() => { let stale = false; api.analytics(period, who === "me").then((data) => { if (!stale) { setGot({ period, data }); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version, period, who]);
+  useEffect(() => { let stale = false; reportsApi.analytics(period, who === "me").then((data) => { if (!stale) { setGot({ period, data }); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version, period, who]);
   const data = useMemo(() => (got ? columns(got.data, got.period, lang) : []), [got, lang]), sum = (k: "records" | "seconds") => data.reduce((n, c) => n + c[k], 0), records = sum("records"), seconds = sum("seconds"), names = KINDS(), count = (n: number) => n.toLocaleString(lang === "ja" ? "ja-JP" : "en-US");
   const ai = (Object.keys(names) as AiKind[]).map((k) => ({ kind: k, requests: 0, tokens: 0, ...got?.data.ai.find((x) => x.kind === k) })), most = Math.max(1, ...ai.map((x) => x.tokens));
   const tile = (name: string, value: string) => <div><dt>{name}</dt><dd>{got ? value : "--"}</dd></div>;

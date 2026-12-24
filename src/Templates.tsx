@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { BUILT_IN, type CustomTemplate, type GroupId, GROUPS, MAX_SECTIONS, type TemplateSection } from "../shared/templates";
-import { api } from "./api";
+import { minutesApi } from "./api/minutes";
+import { accountApi } from "./api/account";
 import { Confirm } from "./Confirm";
 import { needsAccounts } from "./people";
 import { message, T, TT } from "./prefs";
@@ -10,8 +11,8 @@ import { Dialog, Empty, Icon, IconButton, type IconName, Select, Star } from "./
 /** Custom templates and favourites, asked again whenever something changed. */
 export function useTemplates() {
   const { version, session, attempt, refresh } = useApp(), [custom, setCustom] = useState<CustomTemplate[]>([]), [problem, setProblem] = useState(""), favorites = session.me?.settings.favorites ?? [];
-  useEffect(() => { let stale = false; api.templates().then((t) => { if (!stale) { setCustom(t); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
-  const favor = (id: string, on: boolean) => void attempt(async () => { await api.changeMe({ favorites: on ? [...favorites, id] : favorites.filter((x) => x !== id) }); await refresh(); });
+  useEffect(() => { let stale = false; minutesApi.templates().then((t) => { if (!stale) { setCustom(t); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
+  const favor = (id: string, on: boolean) => void attempt(async () => { await accountApi.changeMe({ favorites: on ? [...favorites, id] : favorites.filter((x) => x !== id) }); await refresh(); });
   return { custom, favorites, favor, problem };
 }
 
@@ -25,9 +26,9 @@ export function TemplateLibrary() {
   const mine = (t: CustomTemplate) => t.ownerId === (session.accounts ? session.me!.id : null), all: Shown[] = [...custom.map((t) => ({ id: t.id, name: t.name, sections: t.sections, custom: t })), ...BUILT_IN.map(builtIn)], q = find.trim().toLowerCase();
   const on = (s: Shelf): Shown[] => (s === "favorites" ? all.filter((t) => favorites.includes(t.id)) : s === "private" ? all.filter((t) => t.custom && !t.custom.shared) : s === "workspace" ? all.filter((t) => t.custom?.shared) : BUILT_IN.filter((b) => b.group === s).map(builtIn));
   const shown = q ? all.filter((t) => `${t.name} ${t.sections.map((s) => s.heading).join(" ")}`.toLowerCase().includes(q)) : on(shelf);
-  const edit = (from?: Shown, id?: string) => show(<TemplateEditor from={from} mayHide={session.accounts} onSave={(t) => attempt(() => (id ? api.changeTemplate(id, t) : api.makeTemplate(t)), T("Template saved.", "テンプレートを保存しました。")).then((ok) => { if (ok && !id) setShelf(t.shared ? "workspace" : "private"); })} />);
+  const edit = (from?: Shown, id?: string) => show(<TemplateEditor from={from} mayHide={session.accounts} onSave={(t) => attempt(() => (id ? minutesApi.changeTemplate(id, t) : minutesApi.makeTemplate(t)), T("Template saved.", "テンプレートを保存しました。")).then((ok) => { if (ok && !id) setShelf(t.shared ? "workspace" : "private"); })} />);
   const open = (t: Shown) => show(<TemplateView t={t} mine={Boolean(t.custom && mine(t.custom))} onCopy={() => edit({ ...t, id: "", name: T(`${t.name} (copy)`, `${t.name}のコピー`), custom: undefined })} onEdit={() => edit(t, t.id)}
-    onDelete={() => show(<Confirm title={T(`Delete “${t.name}”?`, `「${t.name}」を削除しますか？`)} action={T("Delete", "削除")} onYes={() => void attempt(() => api.removeTemplate(t.id), T("Template deleted.", "テンプレートを削除しました。"))}>{T("Minutes already generated with it stay as they are.", "このテンプレートで生成済みの議事録はそのまま残ります。")}</Confirm>)} />);
+    onDelete={() => show(<Confirm title={T(`Delete “${t.name}”?`, `「${t.name}」を削除しますか？`)} action={T("Delete", "削除")} onYes={() => void attempt(() => minutesApi.removeTemplate(t.id), T("Template deleted.", "テンプレートを削除しました。"))}>{T("Minutes already generated with it stay as they are.", "このテンプレートで生成済みの議事録はそのまま残ります。")}</Confirm>)} />);
   const names: Record<"favorites" | "private" | "workspace", [string, IconName, string]> = {
     favorites: [T("Favorites", "お気に入り"), "star", T("Favorites come first when you choose a template.", "お気に入りは、テンプレートを選ぶときに先頭に表示されます。")],
     private: [T("Private", "自分用"), "lock", T("Only you can see and use these.", "自分だけが表示・使用できます。")], workspace: [T("Workspace", "ワークスペース"), "people", T("Everyone in the workspace can use these.", "ワークスペースの全員が使用できます。")],

@@ -4,7 +4,7 @@ import { clock } from "../shared/transcript";
 import type { Meeting, Segment } from "../shared/types";
 import type { Bookmark } from "../shared/notes";
 import type { Translation } from "../shared/words";
-import { api } from "./api";
+import { translationApi } from "./api/translation";
 import type { Media } from "./embed";
 import { T } from "./prefs";
 import { Icon } from "./ui";
@@ -41,7 +41,7 @@ export function VideoControls({ bookmark, kinds, marks, skip, children, media, s
     if (!cc || (translation?.language === saved.language && translation.at === saved.at)) return;
     let stale = false;
     setFailed(false);
-    void api.translation(id, saved.language).then(t => { if (!stale) setTranslation(t); }, () => {
+    void translationApi.translation(id, saved.language).then(t => { if (!stale) setTranslation(t); }, () => {
       if (!stale) { setFailed(true); setLanguage(""); }
     });
     return () => { stale = true; };

@@ -2,7 +2,8 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { type Attachment, type Bookmark, type BookmarkKind, BUILT_IN_KINDS, type Color, COLORS, type Comment, type Highlight, lineAt, lineOf, MAX_ATTACHMENT, MAX_KINDS } from "../shared/notes";
 import { clock, speakerName } from "../shared/transcript";
 import type { Meeting } from "../shared/types";
-import { api } from "./api";
+import { notesApi } from "./api/notes";
+import { meetingsApi } from "./api/meetings";
 import { Confirm } from "./Confirm";
 import { Avatar } from "./people";
 import { message, size, T, TT, when, words } from "./prefs";
@@ -18,7 +19,7 @@ const builtIn = (): BookmarkKind[] => BUILT_IN_KINDS.map((k) => ({ ...k, name: T
 /** Every kind of bookmark this workspace has. */
 export function useKinds() {
   const { version, session } = useApp(), [custom, setCustom] = useState<BookmarkKind[]>([]), [problem, setProblem] = useState("");
-  useEffect(() => { if (!session.signedIn) return; let stale = false; api.kinds().then((k) => { if (!stale) { setCustom(k); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version, session.signedIn]);
+  useEffect(() => { if (!session.signedIn) return; let stale = false; notesApi.kinds().then((k) => { if (!stale) { setCustom(k); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version, session.signedIn]);
   const all = [...builtIn(), ...custom];
   return { all, custom, problem, of: (id: string) => all.find((k) => k.id === id) ?? all[0]! };
 }
@@ -49,11 +50,11 @@ const Nothing = ({ title, children }: { title: string; children?: ReactNode }) =
 function BookmarkItem({ b, m, kinds, edits, fresh, onSeek, run }: { b: Bookmark; m: Meeting; kinds: Kinds; edits: boolean; fresh: boolean; onSeek: (t: number) => void; run: Run }) {
   const k = kinds.of(b.kind), line = lineAt(m.segments, b.at), [note, setNote] = useState<string | null>(null), box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (fresh) { box.current?.focus(); box.current?.scrollIntoView({ block: "nearest" }); } }, [fresh]);
-  const store = async () => { if (note !== null && note.trim() !== b.note) await run(api.changeBookmark(m.id, b.id, { note: note.trim() })); setNote(null); };
+  const store = async () => { if (note !== null && note.trim() !== b.note) await run(notesApi.changeBookmark(m.id, b.id, { note: note.trim() })); setNote(null); };
   return (
     <li className="note">
       <p className="note-head"><Flag color={k.color} /><b>{k.name}</b><Time at={b.at} onSeek={onSeek} /><span className="grow" />
-        {edits && <Menu label={T("Bookmark", "ブックマーク")} items={[...kindItems(kinds, (kind) => void run(api.changeBookmark(m.id, b.id, { kind })), b.kind), null, { label: T("Delete", "削除"), icon: "trash", danger: true, run: () => void run(api.removeBookmark(m.id, b.id)) }]}><IconButton icon="more" size={14} label={T("More", "その他")} /></Menu>}</p>
+        {edits && <Menu label={T("Bookmark", "ブックマーク")} items={[...kindItems(kinds, (kind) => void run(notesApi.changeBookmark(m.id, b.id, { kind })), b.kind), null, { label: T("Delete", "削除"), icon: "trash", danger: true, run: () => void run(notesApi.removeBookmark(m.id, b.id)) }]}><IconButton icon="more" size={14} label={T("More", "その他")} /></Menu>}</p>
       {line && <button type="button" className="excerpt" onClick={() => onSeek(b.at)}>{line.text}</button>}
       {edits ? <textarea ref={box} rows={1} maxLength={1000} aria-label={T("Note", "メモ")} placeholder={T("Add a note", "メモを追加")} value={note ?? b.note} onChange={(e) => setNote(e.target.value)} onBlur={() => void store()} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); } if (e.key === "Escape") { e.stopPropagation(); setNote(null); } }} /> : b.note && <p>{b.note}</p>}
     </li>
@@ -64,7 +65,7 @@ function HighlightItem({ h, m, edits, onSeek, run }: { h: Highlight; m: Meeting;
   return (
     <li className="note">
       <p className="note-head"><b>{line && speakerName(m.speakers, line.speaker, words())}</b><Time at={line?.start ?? h.at} onSeek={onSeek} /><span className="grow" />
-        {edits && <Menu label={T("Highlight", "ハイライト")} items={[{ node: <div className="swatch-row"><Swatches value={h.color} onPick={(color) => void run(api.changeHighlight(m.id, h.id, color))} /></div> }, null, { label: T("Remove highlight", "ハイライトを解除"), icon: "trash", danger: true, run: () => void run(api.removeHighlight(m.id, h.id)) }]}><IconButton icon="more" size={14} label={T("More", "その他")} /></Menu>}</p>
+        {edits && <Menu label={T("Highlight", "ハイライト")} items={[{ node: <div className="swatch-row"><Swatches value={h.color} onPick={(color) => void run(notesApi.changeHighlight(m.id, h.id, color))} /></div> }, null, { label: T("Remove highlight", "ハイライトを解除"), icon: "trash", danger: true, run: () => void run(notesApi.removeHighlight(m.id, h.id)) }]}><IconButton icon="more" size={14} label={T("More", "その他")} /></Menu>}</p>
       <button type="button" className={`excerpt quoted c-${h.color}`} onClick={() => onSeek(line?.start ?? h.at)}>{h.quote}</button>
     </li>
   );
@@ -94,7 +95,7 @@ export function CommentsPanel({ m, target, onTarget, onSeek, run }: { m: Meeting
       <footer>
         {target && <p className="about-line"><Time at={target.at} onSeek={onSeek} /><span>{target.quote}</span><IconButton icon="x" size={14} label={T("Comment on the whole record instead", "記録全体へのコメントに切り替える")} onClick={() => onTarget(null)} /></p>}
         <Write key={target ? `${target.at} ${target.quote}` : "all"} autoFocus={target !== null} label={target ? T("Comment on this part", "この部分にコメント") : T("Comment on this record", "この記録にコメント")} action={T("Comment", "コメント")}
-          onSend={async (text) => { const ok = await run(api.comment(m.id, { text, ...target })); if (ok) { onTarget(null); if (!target) list.current?.scrollTo({ top: 0 }); } return ok; }} />
+          onSend={async (text) => { const ok = await run(notesApi.comment(m.id, { text, ...target })); if (ok) { onTarget(null); if (!target) list.current?.scrollTo({ top: 0 }); } return ok; }} />
       </footer>
     </div>
   );
@@ -105,20 +106,20 @@ function Thread({ c, replies, m, onSeek, run }: { c: Comment; replies: Comment[]
     <li className="note thread">
       {c.at !== null && <button type="button" className="excerpt quoted c-blue" onClick={() => onSeek(c.at!)}><span className="time">{clock(c.at)}</span> {c.quote ?? lineAt(m.segments, c.at)?.text}</button>}
       {[c, ...replies].map((x) => <Said key={x.id} c={x} m={m} run={run} threads={x === c ? replies.length : 0} />)}
-      {replying ? <Write autoFocus label={T("Reply", "返信")} action={T("Reply", "返信")} onCancel={() => setReplying(false)} onSend={async (text) => { const ok = await run(api.comment(m.id, { text, parentId: c.id })); if (ok) setReplying(false); return ok; }} />
+      {replying ? <Write autoFocus label={T("Reply", "返信")} action={T("Reply", "返信")} onCancel={() => setReplying(false)} onSend={async (text) => { const ok = await run(notesApi.comment(m.id, { text, parentId: c.id })); if (ok) setReplying(false); return ok; }} />
         : <button type="button" className="link reply" onClick={() => setReplying(true)}>{T("Reply", "返信")}</button>}
     </li>
   );
 }
 function Said({ c, m, run, threads }: { c: Comment; m: Meeting; run: Run; threads: number }) {
   const { person, session, show } = useApp(), [editing, setEditing] = useState(false), who = person(c.userId), own = session.accounts ? c.userId === session.me!.id : c.userId === null;
-  const remove = () => { const yes = () => void run(api.removeComment(m.id, c.id)); if (threads) show(<Confirm title={T("Delete this comment?", "このコメントを削除しますか？")} action={T("Delete", "削除")} onYes={yes}>{T("Its replies are deleted too.", "返信も一緒に削除されます。")}</Confirm>); else yes(); };
+  const remove = () => { const yes = () => void run(notesApi.removeComment(m.id, c.id)); if (threads) show(<Confirm title={T("Delete this comment?", "このコメントを削除しますか？")} action={T("Delete", "削除")} onYes={yes}>{T("Its replies are deleted too.", "返信も一緒に削除されます。")}</Confirm>); else yes(); };
   return (
     <div className="said">
       {session.accounts && <Avatar person={who} size={24} />}
       <div><p className="note-head">{session.accounts && <b>{who?.name ?? T("Former member", "以前のメンバー")}</b>}<small>{when(c.createdAt)}{c.edited && ` · ${T("edited", "編集済み")}`}</small><span className="grow" />
         {(own || m.level === 2) && <Menu label={T("Comment", "コメント")} items={[own && { label: T("Edit", "編集"), icon: "edit", run: () => setEditing(true) }, { label: T("Delete", "削除"), icon: "trash", danger: true, run: remove }]}><IconButton icon="more" size={14} label={T("More", "その他")} /></Menu>}</p>
-        {editing ? <Write autoFocus value={c.text} label={T("Comment", "コメント")} action={T("Save", "保存")} onCancel={() => setEditing(false)} onSend={async (text) => { const ok = await run(api.changeComment(m.id, c.id, text)); if (ok) setEditing(false); return ok; }} /> : <p className="words">{c.text}</p>}</div>
+        {editing ? <Write autoFocus value={c.text} label={T("Comment", "コメント")} action={T("Save", "保存")} onCancel={() => setEditing(false)} onSend={async (text) => { const ok = await run(notesApi.changeComment(m.id, c.id, text)); if (ok) setEditing(false); return ok; }} /> : <p className="words">{c.text}</p>}</div>
     </div>
   );
 }
@@ -127,18 +128,18 @@ function Said({ c, m, run, threads }: { c: Comment; m: Meeting; run: Run; thread
 const PICTURE = /^image\/(png|jpeg|webp|gif)$/;
 export function AttachmentsDialog({ id, name, edits, onChange }: { id: string; name: string; edits: boolean; onChange: () => void }) {
   const { show, person } = useApp(), [list, setList] = useState<Attachment[] | null>(null), [busy, setBusy] = useState<string | null>(null), [problem, setProblem] = useState(""), [over, setOver] = useState(false), pick = useRef<HTMLInputElement>(null);
-  const load = () => api.get(id).then((m) => setList(m.notes.attachments), (e) => setProblem(message(e)));
+  const load = () => meetingsApi.get(id).then((m) => setList(m.notes.attachments), (e) => setProblem(message(e)));
   useEffect(() => { void load(); }, []);
   const add = async (files: Iterable<File>) => {
     setProblem("");
     for (const f of files) {
       if (f.size > MAX_ATTACHMENT) { setProblem(T(`${f.name} is larger than 50 MB.`, `${f.name} は50 MBを超えています。`)); continue; }
       setBusy(f.name);
-      try { await api.attach(id, f); await load(); } catch (e) { setProblem(message(e)); }
+      try { await notesApi.attach(id, f); await load(); } catch (e) { setProblem(message(e)); }
     }
     setBusy(null); onChange();
   };
-  const remove = async (a: Attachment) => { setProblem(""); try { await api.detach(id, a.id); await load(); } catch (e) { setProblem(message(e)); } onChange(); };
+  const remove = async (a: Attachment) => { setProblem(""); try { await notesApi.detach(id, a.id); await load(); } catch (e) { setProblem(message(e)); } onChange(); };
   return (
     <Dialog title={T("Attachments", "添付ファイル")} onClose={() => show(null)} actions={<button type="button" className="button primary" onClick={() => show(null)}>{T("Done", "完了")}</button>}>
       <div className="attachments" onDragOver={(e) => { if (edits && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={(e) => { if (!edits) return; e.preventDefault(); e.stopPropagation(); setOver(false); void add([...e.dataTransfer.files]); }}>
@@ -160,8 +161,8 @@ export function AttachmentsDialog({ id, name, edits, onChange }: { id: string; n
 /* ---------- settings ---------- */
 export function BookmarkSettings() {
   const { attempt, show } = useApp(), kinds = useKinds();
-  const edit = (k?: BookmarkKind) => show(<KindDialog from={k} onSave={(x) => void attempt(() => (k ? api.changeKind(k.id, x) : api.makeKind(x)), T("Saved.", "保存しました。"))} />);
-  const remove = (k: BookmarkKind) => show(<Confirm title={T(`Delete “${k.name}”?`, `「${k.name}」を削除しますか？`)} action={T("Delete", "削除")} onYes={() => void attempt(() => api.removeKind(k.id), T("Deleted.", "削除しました。"))}>{T("Moments already bookmarked with it stay, as “Key point”.", "このブックマークが付いた場面は「重要」に変わります。")}</Confirm>);
+  const edit = (k?: BookmarkKind) => show(<KindDialog from={k} onSave={(x) => void attempt(() => (k ? notesApi.changeKind(k.id, x) : notesApi.makeKind(x)), T("Saved.", "保存しました。"))} />);
+  const remove = (k: BookmarkKind) => show(<Confirm title={T(`Delete “${k.name}”?`, `「${k.name}」を削除しますか？`)} action={T("Delete", "削除")} onYes={() => void attempt(() => notesApi.removeKind(k.id), T("Deleted.", "削除しました。"))}>{T("Moments already bookmarked with it stay, as “Key point”.", "このブックマークが付いた場面は「重要」に変わります。")}</Confirm>);
   return (
     <div className="bookmark-settings">
       <p className="hint">{T("Bookmarks mark moments in a recording. Everyone in the workspace uses the same set.", "ブックマークは録音の場面に印を付けるものです。ワークスペースの全員が同じ種類を使います。")}</p>

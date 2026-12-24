@@ -4,7 +4,8 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Written } from "../shared/languages";
 import { ENGINES, type Language, type Session, type Usage } from "../shared/types";
 import { Analytics } from "./Analytics";
-import { api } from "./api";
+import { accountApi } from "./api/account";
+import { reportsApi } from "./api/reports";
 import { Automations } from "./Automations";
 import { Members } from "./Members";
 import { writtenChoices } from "./minutes";
@@ -31,12 +32,12 @@ export const PictureInput = ({ label, onPick, children }: { label: string; onPic
 );
 function Account() {
   const { session, signOut, busy, refresh, attempt } = useApp(), me = session.accounts ? session.me : null, [name, setName] = useState<string | null>(null);
-  const update = (job: () => Promise<unknown>, done: string) => attempt(async () => { await job(); await refresh(); }, done), store = async () => { const n = name?.trim(); if (n && n !== me!.name) await update(() => api.changeMe({ name: n }), T("Name saved.", "名前を保存しました。")); setName(null); };
+  const update = (job: () => Promise<unknown>, done: string) => attempt(async () => { await job(); await refresh(); }, done), store = async () => { const n = name?.trim(); if (n && n !== me!.name) await update(() => accountApi.changeMe({ name: n }), T("Name saved.", "名前を保存しました。")); setName(null); };
   if (me) return (
     <>
       <Row name={T("Profile picture", "プロフィール画像")} hint={T("Shown next to what you create.", "作成した記録の横に表示されます。")}>
-        <span className="picture">{me.picture !== null && <button type="button" className="button plain" onClick={() => void update(() => api.setPicture(null), T("Picture removed.", "画像を削除しました。"))}>{T("Remove", "削除")}</button>}
-          <PictureInput label={T("Upload picture", "画像をアップロード")} onPick={(file) => void update(async () => api.setPicture(await squarePicture(file)), T("Picture saved.", "画像を保存しました。"))}><Avatar person={me} size={56} /></PictureInput></span></Row>
+        <span className="picture">{me.picture !== null && <button type="button" className="button plain" onClick={() => void update(() => accountApi.setPicture(null), T("Picture removed.", "画像を削除しました。"))}>{T("Remove", "削除")}</button>}
+          <PictureInput label={T("Upload picture", "画像をアップロード")} onPick={(file) => void update(async () => accountApi.setPicture(await squarePicture(file)), T("Picture saved.", "画像を保存しました。"))}><Avatar person={me} size={56} /></PictureInput></span></Row>
       <Row name={T("User Name", "ユーザー名")}>{name === null ? <button type="button" className="edit-value" onClick={() => setName(me.name)} aria-label={T("Change user name", "ユーザー名を変更")}><span>{me.name}</span><Icon n="edit" /></button>
         : <form className="inline" onSubmit={(e) => { e.preventDefault(); void store(); }}><input autoFocus aria-label={T("User Name", "ユーザー名")} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setName(null); }} /><button type="button" className="button" onClick={() => setName(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!name.trim()}>{T("Save", "保存")}</button></form>}</Row>
       <Row name={T("Email", "メールアドレス")} hint={T("Comes from your sign-in with Cloudflare Access.", "Cloudflare Access のサインイン情報です。")}><span>{me.email}</span></Row>
@@ -64,10 +65,10 @@ function Preferences() {
       <Row name={T("Appearance", "外観")} hint={T("Saved in this browser.", "このブラウザに保存されます。")}><Select<Prefs["theme"]> id={theme} aria-label={T("Appearance", "外観")} value={prefs.theme} options={[["light", T("Light", "ライト")], ["dark", T("Dark", "ダーク")], ["device", T("Same as device", "端末の設定に合わせる")]]} onChange={(t) => setPref({ theme: t })} /></Row>
       <h2>{T("Transcription & minutes settings", "文字起こしと議事録の設定")}</h2>
       <Row name={T("Transcription language", "文字起こし言語")} hint={T("Default for new recordings and uploads. Saved in this browser.", "新しい録音とアップロードで最初に選ばれます。このブラウザに保存されます。")}><Select<Language> id={spoken} aria-label={T("Transcription language", "文字起こし言語")} value={prefs.spoken} options={languageChoices()} onChange={(l) => setPref({ spoken: l })} /></Row>
-      <Row name={T("Real-time transcription", "リアルタイム文字起こし")} off={!speechCapabilities[session.speech].live} why={needsElevenLabs()} hint={T("Shows the words while you record. ElevenLabs bills this on top of the full transcript made afterwards.", "録音中に文字を表示します。終了後の文字起こしとは別に、ElevenLabs の料金がかかります。")}><Toggle on={speechCapabilities[session.speech].live && (session.me?.settings.live ?? false)} why={needsElevenLabs()} label={T("Real-time transcription", "リアルタイム文字起こし")} onChange={!speechCapabilities[session.speech].live ? undefined : (live) => void attempt(async () => { await api.changeMe({ live }); await refresh(); })} /></Row>
-      <Row name={T("Minutes language", "議事録の言語")} hint={T("Minutes of new records are generated in this language.", "新しい記録の議事録は、この言語で生成されます。")}><Select aria-label={T("Minutes language", "議事録の言語")} value={session.me?.settings.minutesLanguage ?? ""} options={writtenChoices()} onChange={(l) => void attempt(async () => { await api.changeMe({ minutesLanguage: (l || null) as Written | null }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
+      <Row name={T("Real-time transcription", "リアルタイム文字起こし")} off={!speechCapabilities[session.speech].live} why={needsElevenLabs()} hint={T("Shows the words while you record. ElevenLabs bills this on top of the full transcript made afterwards.", "録音中に文字を表示します。終了後の文字起こしとは別に、ElevenLabs の料金がかかります。")}><Toggle on={speechCapabilities[session.speech].live && (session.me?.settings.live ?? false)} why={needsElevenLabs()} label={T("Real-time transcription", "リアルタイム文字起こし")} onChange={!speechCapabilities[session.speech].live ? undefined : (live) => void attempt(async () => { await accountApi.changeMe({ live }); await refresh(); })} /></Row>
+      <Row name={T("Minutes language", "議事録の言語")} hint={T("Minutes of new records are generated in this language.", "新しい記録の議事録は、この言語で生成されます。")}><Select aria-label={T("Minutes language", "議事録の言語")} value={session.me?.settings.minutesLanguage ?? ""} options={writtenChoices()} onChange={(l) => void attempt(async () => { await accountApi.changeMe({ minutesLanguage: (l || null) as Written | null }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
       <h2>{T("Email Settings", "メール設定")}</h2>
-      <Row name={T("Email language", "メールの言語")} off={!session.mail} why={noMail()}><Select<"en" | "ja"> aria-label={T("Email language", "メールの言語")} disabled={!session.mail} value={session.me?.settings.mailLanguage ?? "en"} options={[["en", "English"], ["ja", "日本語"]]} onChange={(mailLanguage) => void attempt(async () => { await api.changeMe({ mailLanguage }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
+      <Row name={T("Email language", "メールの言語")} off={!session.mail} why={noMail()}><Select<"en" | "ja"> aria-label={T("Email language", "メールの言語")} disabled={!session.mail} value={session.me?.settings.mailLanguage ?? "en"} options={[["en", "English"], ["ja", "日本語"]]} onChange={(mailLanguage) => void attempt(async () => { await accountApi.changeMe({ mailLanguage }); await refresh(); }, T("Saved.", "保存しました。"))} /></Row>
       <Row name={T("Time zone", "タイムゾーン")} hint={T("Uses this device’s time zone.", "この端末の設定を使います。")}><span>{Intl.DateTimeFormat().resolvedOptions().timeZone}</span></Row>
     </>
   );
@@ -76,7 +77,7 @@ function Preferences() {
 const noMail = () => T("Email is not set up on this server.", "このサーバーではメールが設定されていません。");
 function Notifications() {
   const { session, attempt, refresh } = useApp(), s = session.me?.settings ?? {};
-  const row = (k: "mailReady" | "mailShared" | "mailComments", name: string, hint: string) => <Row name={name} hint={hint}><Toggle on={s[k] !== false} label={name} onChange={(on) => void attempt(async () => { await api.changeMe({ [k]: on }); await refresh(); })} /></Row>;
+  const row = (k: "mailReady" | "mailShared" | "mailComments", name: string, hint: string) => <Row name={name} hint={hint}><Toggle on={s[k] !== false} label={name} onChange={(on) => void attempt(async () => { await accountApi.changeMe({ [k]: on }); await refresh(); })} /></Row>;
   return (
     <>
       <p className="hint">{T(`Sent to ${session.me?.email}.`, `${session.me?.email} に送信されます。`)}</p>
@@ -89,13 +90,13 @@ function Notifications() {
 
 function Workspace() {
   const { version, session, attempt, refresh } = useApp(), space = session.workspace!, [name, setName] = useState<string | null>(null), [usage, setUsage] = useState<Usage | null>(null), [problem, setProblem] = useState("");
-  useEffect(() => { let stale = false; api.usage().then((u) => { if (!stale) { setUsage(u); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
-  const update = (job: () => Promise<unknown>, done: string) => attempt(async () => { await job(); await refresh(); }, done), store = async () => { const n = name?.trim(); if (n && n !== space.name) await update(() => api.changeWorkspace({ name: n }), T("Name saved.", "名前を保存しました。")); setName(null); };
+  useEffect(() => { let stale = false; reportsApi.usage().then((u) => { if (!stale) { setUsage(u); setProblem(""); } }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [version]);
+  const update = (job: () => Promise<unknown>, done: string) => attempt(async () => { await job(); await refresh(); }, done), store = async () => { const n = name?.trim(); if (n && n !== space.name) await update(() => accountApi.changeWorkspace({ name: n }), T("Name saved.", "名前を保存しました。")); setName(null); };
   return (
     <>
       <Row name={T("My workspace logo", "ワークスペースのロゴ")} hint={T("Everyone sees it at the top right.", "画面右上に表示され、全員に見えます。")}>
-        {!session.admin ? <span title={adminsOnly()}><WorkspaceLogo size={56} /></span> : <span className="picture">{space.logo !== null && <button type="button" className="button plain" onClick={() => void update(() => api.setLogo(null), T("Logo removed.", "ロゴを削除しました。"))}>{T("Remove", "削除")}</button>}
-          <PictureInput label={T("Upload logo", "ロゴをアップロード")} onPick={(file) => void update(async () => api.setLogo(await squarePicture(file)), T("Logo saved.", "ロゴを保存しました。"))}><WorkspaceLogo size={56} /></PictureInput></span>}</Row>
+        {!session.admin ? <span title={adminsOnly()}><WorkspaceLogo size={56} /></span> : <span className="picture">{space.logo !== null && <button type="button" className="button plain" onClick={() => void update(() => accountApi.setLogo(null), T("Logo removed.", "ロゴを削除しました。"))}>{T("Remove", "削除")}</button>}
+          <PictureInput label={T("Upload logo", "ロゴをアップロード")} onPick={(file) => void update(async () => accountApi.setLogo(await squarePicture(file)), T("Logo saved.", "ロゴを保存しました。"))}><WorkspaceLogo size={56} /></PictureInput></span>}</Row>
       <Row name={T("Workspace name", "ワークスペース名")}>{!session.admin ? <span title={adminsOnly()}>{space.name}</span> : name === null ? <button type="button" className="edit-value" onClick={() => setName(space.name)} aria-label={T("Change workspace name", "ワークスペース名を変更")}><span>{space.name}</span><Icon n="edit" /></button>
         : <form className="inline" onSubmit={(e) => { e.preventDefault(); void store(); }}><input autoFocus aria-label={T("Workspace name", "ワークスペース名")} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setName(null); }} /><button type="button" className="button" onClick={() => setName(null)}>{T("Cancel", "キャンセル")}</button><button className="button primary" disabled={!name.trim()}>{T("Save", "保存")}</button></form>}</Row>
       <h2>{T("Usage", "利用状況")}</h2>
@@ -112,7 +113,7 @@ function WorkspacePreferences() {
       <Row name={T("Speech-to-text engine", "音声認識エンジン")} hint={session.speech === "elevenlabs" ? T("Recordings are sent to ElevenLabs to be transcribed.", "録音は文字起こしのため ElevenLabs に送信されます。") : T("Recordings are transcribed on Cloudflare. Add ELEVENLABS_API_KEY on the server to use ElevenLabs.", "録音は Cloudflare 上で文字起こしされます。ElevenLabs を使うには、サーバーに ELEVENLABS_API_KEY を追加してください。")}><span>{ENGINES[session.speech]}</span></Row>
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}><Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} /></Row>
       <Row name={T("Generate minutes automatically", "議事録を自動生成")} hint={session.summaries ? T("On. Transcripts are sent to the AI server set by your administrator.", "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。") : T("Off. Add OPENAI_API_KEY on the server to turn it on.", "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。")}><Toggle on={session.summaries} label={T("Generate minutes automatically", "議事録を自動生成")} why={T("Set on the server", "サーバーで設定します")} /></Row>
-      <Row name={T("Video recording for online meetings", "オンライン会議の録画")} hint={T("Films the shared tab as well as its sound. It can be switched for each recording. Takes about 700 MB an hour.", "共有したタブの映像も保存します。録音ごとに変更できます。1時間あたり約700 MBです。")}><Toggle on={session.workspace?.recordVideo ?? false} label={T("Video recording for online meetings", "オンライン会議の録画")} why={adminsOnly()} onChange={session.admin ? (recordVideo) => void attempt(async () => { await api.changeWorkspace({ recordVideo }); await refresh(); }) : undefined} /></Row>
+      <Row name={T("Video recording for online meetings", "オンライン会議の録画")} hint={T("Films the shared tab as well as its sound. It can be switched for each recording. Takes about 700 MB an hour.", "共有したタブの映像も保存します。録音ごとに変更できます。1時間あたり約700 MBです。")}><Toggle on={session.workspace?.recordVideo ?? false} label={T("Video recording for online meetings", "オンライン会議の録画")} why={adminsOnly()} onChange={session.admin ? (recordVideo) => void attempt(async () => { await accountApi.changeWorkspace({ recordVideo }); await refresh(); }) : undefined} /></Row>
       <Row name={T("Project and folder permissions", "プロジェクトとフォルダの権限")} off={!session.accounts} why={needsAccounts()} hint={T("Set for each project, folder and record. Open its menu and choose Members or Share.", "プロジェクト、フォルダ、記録ごとに設定します。メニューから「メンバー」または「共有」を選んでください。")} />
     </>
   );
