@@ -7,13 +7,25 @@ import type { RecorderAdapter } from "../../types";
 export function omiRecording(value: unknown, kind = "conversations") {
   const v = object(value);
   if (v.discarded === true) return null;
-  const s = object(v.structured ?? v), title = field(s.title || s.headline || "Omi " + kind, 200, "title");
+  const s = object(v.structured ?? v),
+    title = field(s.title || s.headline || "Omi " + kind, 200, "title");
   const segments = transcript(v.transcript_segments);
-  const bullets = [...list(s.decisions_made ?? []), ...list(s.events ?? []).map((e) => object(e).description ?? object(e).title)];
+  const bullets = [
+    ...list(s.decisions_made ?? []),
+    ...list(s.events ?? []).map((e) => object(e).description ?? object(e).title),
+  ];
   const summary = minutes(title, s.overview ?? s.content, bullets, s.action_items);
   if (!segments.length && !summary) return null;
-  const duration = typeof v.started_at === "string" && typeof v.finished_at === "string" ? (Date.parse(v.finished_at) - Date.parse(v.started_at)) / 1000 : null;
-  return recording("omi", kind, v.id, title, v.started_at ?? v.created_at ?? v.date, { segments, summary, duration, language: v.language });
+  const duration =
+    typeof v.started_at === "string" && typeof v.finished_at === "string"
+      ? (Date.parse(v.finished_at) - Date.parse(v.started_at)) / 1000
+      : null;
+  return recording("omi", kind, v.id, title, v.started_at ?? v.created_at ?? v.date, {
+    segments,
+    summary,
+    duration,
+    language: v.language,
+  });
 }
 function collection(kind = "conversations") {
   check(["conversations", "memories", "daily-summaries"].includes(kind), "Unknown Omi collection.");
@@ -24,8 +36,13 @@ export function omi(token: string, http: HttpTransport = fetch): RecorderAdapter
   return {
     descriptor: descriptor("omi-rest"),
     async list(q, signal) {
-      const kind = collection(q.kind), { limit, index, dates } = page(q, 0);
-      const v = await get(kind, { limit: String(limit), offset: String(index), ...(kind === "memories" ? {} : dates) }, signal);
+      const kind = collection(q.kind),
+        { limit, index, dates } = page(q, 0);
+      const v = await get(
+        kind,
+        { limit: String(limit), offset: String(index), ...(kind === "memories" ? {} : dates) },
+        signal,
+      );
       const rows = list(kind === "daily-summaries" ? object(v).summaries : v);
       const items = rows.map(object).map((r) => ({ kind, externalId: field(r.id) }));
       return { items, next: items.length === limit ? String(index + limit) : undefined };
@@ -38,7 +55,10 @@ export function omi(token: string, http: HttpTransport = fetch): RecorderAdapter
       check(row.id === ref.externalId);
       const result = omiRecording(row, kind);
       if (!result) return null;
-      if (selection.transcript === false) { result.segments = []; result.speakers = {}; }
+      if (selection.transcript === false) {
+        result.segments = [];
+        result.speakers = {};
+      }
       if (selection.summary === false) result.summary = null;
       return result.segments.length || result.summary ? result : null;
     },

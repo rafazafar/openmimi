@@ -1,4 +1,11 @@
-import { type Member, type Person, type Role, type Session, type UserSettings, type WorkspaceSettings } from "../../shared/accounts";
+import {
+  type Member,
+  type Person,
+  type Role,
+  type Session,
+  type UserSettings,
+  type WorkspaceSettings,
+} from "../../shared/accounts";
 import { call, read } from "./transport";
 
 export const accountApi = {

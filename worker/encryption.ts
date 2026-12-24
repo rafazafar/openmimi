@@ -9,7 +9,7 @@ export async function encryptionKeys(env: Pick<Env, "ENCRYPTION_KEY">) {
       throw new Error("Invalid encryption keyring");
     const raw = atob(material);
     if (raw.length !== 32 || btoa(raw) !== material) throw new Error("Invalid encryption key");
-    const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+    const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
     roots.set(id, await crypto.subtle.importKey("raw", bytes, "HKDF", false, ["deriveKey"]));
   }
 
@@ -21,8 +21,11 @@ export async function encryptionKeys(env: Pick<Env, "ENCRYPTION_KEY">) {
       if (!root) throw new Error("Unknown encryption key");
       const info = encoder.encode(JSON.stringify(["openmimi.encryption.v1", integration, purpose, id]));
       return crypto.subtle.deriveKey(
-        { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info }, root,
-        { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"],
+        { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info },
+        root,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"],
       );
     },
   };

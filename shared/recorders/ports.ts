@@ -10,7 +10,11 @@ export interface McpTransport {
 export interface GattTransport {
   read(service: string, characteristic: string): Promise<Uint8Array>;
   write(service: string, characteristic: string, bytes: Uint8Array): Promise<void>;
-  subscribe(service: string, characteristic: string, signal?: AbortSignal): Promise<AsyncIterable<Uint8Array>>;
+  subscribe(
+    service: string,
+    characteristic: string,
+    signal?: AbortSignal,
+  ): Promise<AsyncIterable<Uint8Array>>;
   unsubscribe(service: string, characteristic: string): Promise<void>;
 }
 export interface WifiApTransport {

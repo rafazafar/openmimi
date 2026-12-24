@@ -10,7 +10,11 @@ export type Happening =
   | { action: "export"; format: Copied }
   | { action: "share"; /** null: everyone in the workspace. */ person: string | null; level: Level }
   | { action: "link"; state: "made" | "changed" | "removed" }
-  | { action: "delete"; /** Kept only when the whole workspace could see it. */ name: string | null; /** The folder was a project. */ project?: true }
+  | {
+      action: "delete";
+      /** Kept only when the whole workspace could see it. */ name: string | null;
+      /** The folder was a project. */ project?: true;
+    }
   | { action: "role"; role: Role }
   | { action: "transfer"; to: string; records: number; folders: number; kept: boolean }
   | { action: "setting"; key: keyof WorkspaceSettings; value: string | number | boolean | null };
@@ -18,9 +22,22 @@ export type Action = Happening["action"];
 /** What a happening is about. A setting is about nothing in particular. */
 export type Target = { kind: "meeting" | "folder" | "person"; id: string } | null;
 /** `name` is null for something this admin may not open (`state` "hidden") and for something that is gone. */
-export type Event = { id: number; at: number; userId: string | null; target: (NonNullable<Target> & { name: string | null; state: "open" | "trashed" | "hidden" | "gone" }) | null; what: Happening };
+export type Event = {
+  id: number;
+  at: number;
+  userId: string | null;
+  target:
+    (NonNullable<Target> & { name: string | null; state: "open" | "trashed" | "hidden" | "gone" }) | null;
+  what: Happening;
+};
 
-export const GROUPS = { view: ["view", "visit"], export: ["export"], share: ["share", "link"], delete: ["trash", "restore", "delete"], admin: ["role", "transfer", "setting"] } as const satisfies Record<string, readonly Action[]>;
+export const GROUPS = {
+  view: ["view", "visit"],
+  export: ["export"],
+  share: ["share", "link"],
+  delete: ["trash", "restore", "delete"],
+  admin: ["role", "transfer", "setting"],
+} as const satisfies Record<string, readonly Action[]>;
 export type Group = keyof typeof GROUPS;
 export const isGroup = (v: unknown): v is Group => typeof v === "string" && Object.hasOwn(GROUPS, v);
 export const EVENTS_AT_ONCE = 500;

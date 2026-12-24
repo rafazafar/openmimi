@@ -1,15 +1,38 @@
 import { expect, test, vi } from "vitest";
-import { capabilities, defaults, webhookAddress, type Catalog, type Connection } from "../../shared/recorders/connections";
+import {
+  capabilities,
+  defaults,
+  webhookAddress,
+  type Catalog,
+  type Connection,
+} from "../../shared/recorders/connections";
 import type { Session } from "../../shared/accounts";
 import { catalogResult, loadCatalog } from "../../src/recorders/catalog";
 import { families, showPromo } from "../../src/recorders/families";
 import { complete, initial, patch, payload } from "../../src/recorders/form";
 
 const saved: Connection = {
-  managedBy: "user", label: "My device", provider: "onemira", id: "rc_" + "a".repeat(64), paths: ["onemira-mcp"],
-  options: { ...defaults, endpoint: "https://mcp.test" }, hasCredentials: true, hasWebhookSecret: false, webhookUrl: null,
-  bridgeEligible: false, hasBridgeToken: false, bridgeTokenCreatedAt: null, revision: 5, status: "ready", lastSyncAt: 1,
-  rotatedAt: null, createdAt: 1, updatedAt: 1, audio: false, cloud: true, lastError: null,
+  managedBy: "user",
+  label: "My device",
+  provider: "onemira",
+  id: "rc_" + "a".repeat(64),
+  paths: ["onemira-mcp"],
+  options: { ...defaults, endpoint: "https://mcp.test" },
+  hasCredentials: true,
+  hasWebhookSecret: false,
+  webhookUrl: null,
+  bridgeEligible: false,
+  hasBridgeToken: false,
+  bridgeTokenCreatedAt: null,
+  revision: 5,
+  status: "ready",
+  lastSyncAt: 1,
+  rotatedAt: null,
+  createdAt: 1,
+  updatedAt: 1,
+  audio: false,
+  cloud: true,
+  lastError: null,
 };
 test("edit preserves untouched credentials, changing endpoint forces replacement and clearing removes abandoned settings", () => {
   const d = initial("onemira", saved);
@@ -36,7 +59,10 @@ test("form gates firmware, explicit opt-ins, hosted credentials and push binding
   expect(complete(d)).toBe(false);
   d.token = "k";
   d.hosts = "a.test, b.test";
-  expect(payload(d)).toMatchObject({ credentials: { POCKET_API_KEY: "k" }, options: { audioHosts: ["a.test", "b.test"] } });
+  expect(payload(d)).toMatchObject({
+    credentials: { POCKET_API_KEY: "k" },
+    options: { audioHosts: ["a.test", "b.test"] },
+  });
   d.paths.push("pocket-push");
   expect(complete(d)).toBe(false);
   d.options.uid = "me";
@@ -55,7 +81,12 @@ test("form gates firmware, explicit opt-ins, hosted credentials and push binding
   expect(complete(dock)).toBe(true);
   dock.options.firmware = "2.0";
   expect(complete(dock)).toBe(false);
-  for (const [provider, path] of [["clip", "clip-usb"], ["onemira", "onemira-okf"], ["plaud", "plaud-cli"], ["omi", "omi-gatt"]] as const) {
+  for (const [provider, path] of [
+    ["clip", "clip-usb"],
+    ["onemira", "onemira-okf"],
+    ["plaud", "plaud-cli"],
+    ["omi", "omi-gatt"],
+  ] as const) {
     expect(complete({ ...initial(provider), paths: [path] })).toBe(true);
   }
   expect(capabilities(["omi-gatt"], false, [], false).bridgeEligible).toBe(false);
@@ -63,10 +94,17 @@ test("form gates firmware, explicit opt-ins, hosted credentials and push binding
   expect(capabilities(["plaud-mcp"], true, [], false).bridgeEligible).toBe(false);
 });
 test("catalog cache shares only pending reads, ignores older completions and separates accounts", async () => {
-  const session = {} as Session, other = {} as Session;
-  const empty = { adapters: [], sources: [] }, configured = { ...empty, sources: [saved] };
-  const older = Promise.withResolvers<Catalog>(), newer = Promise.withResolvers<Catalog>();
-  const read = vi.fn().mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise).mockResolvedValue(empty);
+  const session = {} as Session,
+    other = {} as Session;
+  const empty = { adapters: [], sources: [] },
+    configured = { ...empty, sources: [saved] };
+  const older = Promise.withResolvers<Catalog>(),
+    newer = Promise.withResolvers<Catalog>();
+  const read = vi
+    .fn()
+    .mockReturnValueOnce(older.promise)
+    .mockReturnValueOnce(newer.promise)
+    .mockResolvedValue(empty);
   const first = loadCatalog(session, 1, read);
   expect(loadCatalog(session, 1, read)).toBe(first);
   const next = loadCatalog(session, 2, read);
@@ -79,24 +117,40 @@ test("catalog cache shares only pending reads, ignores older completions and sep
   expect(families(await next)[0]?.provider).toBe("onemira");
   expect(showPromo(false, await loadCatalog(session, 2, read))).toBe(true);
   expect(showPromo(true, await loadCatalog(session, 3, read))).toBe(false);
-  expect(showPromo(false, await loadCatalog(session, 4, async () => { throw new Error(); }))).toBe(false);
+  expect(
+    showPromo(
+      false,
+      await loadCatalog(session, 4, async () => {
+        throw new Error();
+      }),
+    ),
+  ).toBe(false);
 });
 
 test("the last good catalog survives refresh failures only within the signed-in session", () => {
-  const session = { signedIn: true } as Session, data = { adapters: [], sources: [saved] };
+  const session = { signedIn: true } as Session,
+    data = { adapters: [], sources: [saved] };
   const loaded = catalogResult(session, 1, data);
   const stale = catalogResult(session, 2, null, loaded);
   expect(stale.data).toBe(data);
   expect(stale.stale).toBe(true);
   expect(catalogResult(session, 3, null, stale).data).toBe(data);
-  expect(catalogResult(session, 4, { adapters: [], sources: [] }, stale)).toMatchObject({ stale: false, data: { sources: [] } });
+  expect(catalogResult(session, 4, { adapters: [], sources: [] }, stale)).toMatchObject({
+    stale: false,
+    data: { sources: [] },
+  });
   expect(catalogResult({ ...session }, 2, null, loaded).data).toBeNull();
   expect(catalogResult({ signedIn: false } as Session, 2, null, loaded).data).toBeNull();
 });
 
 test("the Essential editor requires a fresh token for field and tool changes", () => {
   const tools = { list: "list", detail: "detail" };
-  const draft = initial("essential", { ...saved, provider: "essential", paths: ["essential-mcp"], options: { ...saved.options, tools } });
+  const draft = initial("essential", {
+    ...saved,
+    provider: "essential",
+    paths: ["essential-mcp"],
+    options: { ...saved.options, tools },
+  });
   expect(complete(draft)).toBe(true);
   for (const change of [{ cursorArg: "after" }, { list: "another" }]) {
     draft.options = { ...draft.options, tools: { ...tools, ...change } };

@@ -6,55 +6,100 @@ import assert from "node:assert/strict";
 
 await withBrowser(async (browser) => {
   const { page, errors } = await recorderPage(browser, 5000);
-  const device = { managedBy: "user", provider: "omi", id: "device", label: "Desk", paths: ["omi-gatt"],
-    revision: 1, options: { audioHosts: [] }, status: "untested" };
+  const device = {
+    managedBy: "user",
+    provider: "omi",
+    id: "device",
+    label: "Desk",
+    paths: ["omi-gatt"],
+    revision: 1,
+    options: { audioHosts: [] },
+    status: "untested",
+  };
   const legacy = { managedBy: "env", provider: "clip", id: "offline", label: "Offline", paths: [] };
-  const bridge = { ...device, id: "bridge", label: "Bridge", provider: "onemira", paths: ["onemira-okf"], bridgeEligible: true, hasBridgeToken: false };
-  const issuance = [], reservations = [], rotations = [], disconnects = [];
+  const bridge = {
+    ...device,
+    id: "bridge",
+    label: "Bridge",
+    provider: "onemira",
+    paths: ["onemira-okf"],
+    bridgeEligible: true,
+    hasBridgeToken: false,
+  };
+  const issuance = [],
+    reservations = [],
+    rotations = [],
+    disconnects = [];
   const sources = [device, legacy, bridge];
   const session = makeSession();
-  const url = "https://mimi.test/api/hooks/recorders/omi/wh_test", uid = "a+b&c";
+  const url = "https://mimi.test/api/hooks/recorders/omi/wh_test",
+    uid = "a+b&c";
   const release = Promise.withResolvers();
   let failed = false;
-  const uploads = [], syncs = [];
-  const snap = async name => {
-    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/" + name + ".png", animations: "disabled" });
+  const uploads = [],
+    syncs = [];
+  const snap = async (name) => {
+    if (process.env.SHOTS)
+      await page.screenshot({ path: process.env.SHOTS + "/" + name + ".png", animations: "disabled" });
   };
   await page.route("**/*", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/recorders") return route.fulfill({ path: "dist/index.html" });
     if (path.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + path });
     if (path === "/api/session") return route.fulfill({ json: session });
-    if (path === "/api/folders") return route.fulfill({ json: [{ id: "shared", name: "Shared project", parentId: null, ownerId: null, level: 2 }] });
-    if (path === "/api/recorders") return failed ? route.fulfill({ status: 503 }) : route.fulfill({ json: { adapters: [], sources } });
+    if (path === "/api/folders")
+      return route.fulfill({
+        json: [{ id: "shared", name: "Shared project", parentId: null, ownerId: null, level: 2 }],
+      });
+    if (path === "/api/recorders")
+      return failed ? route.fulfill({ status: 503 }) : route.fulfill({ json: { adapters: [], sources } });
     const revision = route.request().headers()["if-match"];
     if (path === "/api/recorders/new-omi/import") {
       uploads.push(route.request().postDataJSON());
       if (uploads.length === 1) return route.fulfill({ status: 409, json: { code: "unavailable" } });
       return route.fulfill({ json: { status: "created", id: "demo" } });
     }
-    if (path === "/api/recorders/connections/cloud/test") return route.fulfill({ json: { checked: "vendor" } });
+    if (path === "/api/recorders/connections/cloud/test")
+      return route.fulfill({ json: { checked: "vendor" } });
     if (path === "/api/recorders/cloud/sync") {
       syncs.push(route.request().postDataJSON().selection);
       return route.fulfill({ json: { job: "cloud-job" } });
     }
-    if (path === "/api/recorders/jobs/cloud-job") return route.fulfill({ json: { state: "done", result: syncs.length === 1 ? { items: [{ id: "first", status: "created" }], next: "second" } : { items: [] } } });
-    if (path === "/api/recorders/bridge/import") return route.fulfill({ json: { id: "notes", status: "created" } });
+    if (path === "/api/recorders/jobs/cloud-job")
+      return route.fulfill({
+        json: {
+          state: "done",
+          result:
+            syncs.length === 1
+              ? { items: [{ id: "first", status: "created" }], next: "second" }
+              : { items: [] },
+        },
+      });
+    if (path === "/api/recorders/bridge/import")
+      return route.fulfill({ json: { id: "notes", status: "created" } });
     if (path === "/api/recorders/connections/cloud" && route.request().method() === "DELETE") {
-      sources.splice(sources.findIndex(s => s.id === "cloud"), 1);
+      sources.splice(
+        sources.findIndex((s) => s.id === "cloud"),
+        1,
+      );
       return route.fulfill({ status: 204 });
     }
     if (path === "/api/recorders/device/import") {
       const body = route.request().postDataJSON();
       reservations.push(body);
-      if (body.expectedFolderId !== device.folderId) return route.fulfill({ status: 409, json: { code: "configuration_changed" } });
-      return route.fulfill({ status: 201, json: { id: "meeting", status: "pending", claim: "claim", partSize: 1024 } });
+      if (body.expectedFolderId !== device.folderId)
+        return route.fulfill({ status: 409, json: { code: "configuration_changed" } });
+      return route.fulfill({
+        status: 201,
+        json: { id: "meeting", status: "pending", claim: "claim", partSize: 1024 },
+      });
     }
     if (path === "/api/recorders/device/uploads/meeting/parts/1") {
       assert.equal(route.request().postDataBuffer().toString("ascii", 0, 4), "RIFF");
       return route.fulfill({ json: { partNumber: 1, etag: "test" } });
     }
-    if (path === "/api/recorders/device/uploads/meeting/finish") return route.fulfill({ json: { id: "meeting", status: "created" } });
+    if (path === "/api/recorders/device/uploads/meeting/finish")
+      return route.fulfill({ json: { id: "meeting", status: "created" } });
     if (path === "/api/recorders/connections") {
       const input = route.request().postDataJSON();
       if (input.paths.includes("omi-gatt")) {
@@ -62,9 +107,19 @@ await withBrowser(async (browser) => {
         sources.push(connection);
         return route.fulfill({ status: 201, json: { connection } });
       }
-      const connection = { ...device, ...input, id: "push", revision: 1, hasWebhookSecret: true, webhookUrl: null };
+      const connection = {
+        ...device,
+        ...input,
+        id: "push",
+        revision: 1,
+        hasWebhookSecret: true,
+        webhookUrl: null,
+      };
       sources.push(connection);
-      return route.fulfill({ status: 201, json: { connection, webhookUrl: url, webhookSecret: "initial-secret" } });
+      return route.fulfill({
+        status: 201,
+        json: { connection, webhookUrl: url, webhookSecret: "initial-secret" },
+      });
     }
     if (path === "/api/recorders/connections/push/rotate-webhook") {
       rotations.push(revision);
@@ -93,15 +148,30 @@ await withBrowser(async (browser) => {
     }
     if (path === "/api/recorders/connections/device") {
       await release.promise;
-      Object.assign(device, { options: { ...device.options, uid }, paths: ["omi-gatt", "omi-push"], hasWebhookSecret: true, webhookUrl: url });
-      return route.fulfill({ json: { connection: device, webhookUrl: url, webhookSecret: "one-time-proof" } });
+      Object.assign(device, {
+        options: { ...device.options, uid },
+        paths: ["omi-gatt", "omi-push"],
+        hasWebhookSecret: true,
+        webhookUrl: url,
+      });
+      return route.fulfill({
+        json: { connection: device, webhookUrl: url, webhookSecret: "one-time-proof" },
+      });
     }
     return route.fulfill({ json: [] });
   });
   await page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: async value => { window.copied = value; } } });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value) => {
+          window.copied = value;
+        },
+      },
+    });
     const characteristic = Object.assign(new EventTarget(), {
-      async readValue() { return new DataView(new ArrayBuffer(1)); },
+      async readValue() {
+        return new DataView(new ArrayBuffer(1));
+      },
       async startNotifications() {
         window.streaming = true;
         this.value = new DataView(new Uint8Array([0, 0, 0, 1, 2, 3, 4]).buffer);
@@ -109,40 +179,65 @@ await withBrowser(async (browser) => {
         if (!window.holdAudio) window.deliver();
       },
     });
-    const gatt = { async connect() { return this; }, disconnect() { window.streaming = false; },
-      async getPrimaryService() { return { getCharacteristic: () => characteristic }; } };
-    Object.defineProperty(navigator, "usb", { value: { requestDevice: async () => { throw new DOMException("", "NotFoundError"); } } });
-    Object.defineProperty(navigator, "bluetooth", { value: { requestDevice: async () => {
-      if (window.failure) throw new DOMException("", window.failure);
-      return Object.assign(new EventTarget(), { gatt });
-    } } });
+    const gatt = {
+      async connect() {
+        return this;
+      },
+      disconnect() {
+        window.streaming = false;
+      },
+      async getPrimaryService() {
+        return { getCharacteristic: () => characteristic };
+      },
+    };
+    Object.defineProperty(navigator, "usb", {
+      value: {
+        requestDevice: async () => {
+          throw new DOMException("", "NotFoundError");
+        },
+      },
+    });
+    Object.defineProperty(navigator, "bluetooth", {
+      value: {
+        requestDevice: async () => {
+          if (window.failure) throw new DOMException("", window.failure);
+          return Object.assign(new EventTarget(), { gatt });
+        },
+      },
+    });
   });
   await page.goto("https://mimi.test/recorders");
-  const group = page.getByRole("group", { name: "Desk" }), dialog = page.getByRole("dialog");
+  const group = page.getByRole("group", { name: "Desk" }),
+    dialog = page.getByRole("dialog");
   const button = (scope, name) => scope.getByRole("button", { name, exact: true });
-  const settings = async scope => {
+  const settings = async (scope) => {
     const panel = scope.locator(".recorder-settings");
-    if (!await panel.evaluate(d => d.open)) await panel.locator(":scope > summary").click();
+    if (!(await panel.evaluate((d) => d.open))) await panel.locator(":scope > summary").click();
   };
-  const advanced = async scope => {
+  const advanced = async (scope) => {
     await settings(scope);
     await scope.locator(".recorder-settings details > summary").click();
   };
-  const pane = page.locator("#recorder-pane"), form = pane.locator(".recorder-setup");
-  const choices = page.locator(".recorder-choice"), methods = pane.locator("[data-method]");
-  const select = async provider => {
+  const pane = page.locator("#recorder-pane"),
+    form = pane.locator(".recorder-setup");
+  const choices = page.locator(".recorder-choice"),
+    methods = pane.locator("[data-method]");
+  const select = async (provider) => {
     await page.locator("#choice-" + provider).click();
     if (await button(pane, "Add another").isVisible()) await button(pane, "Add another").click();
   };
-  const pick = async id => {
+  const pick = async (id) => {
     const option = pane.locator('[data-method="' + id + '"]');
-    if (!await option.isVisible()) await pane.getByText("Advanced options").click();
+    if (!(await option.isVisible())) await pane.getByText("Advanced options").click();
     await option.click();
   };
   await page.locator("#recorder-device").waitFor();
   await snap("saved");
   await page.locator("#choice-clip").click();
-  await page.getByRole("group", { name: "Offline" }).getByText(/Needs attention/).waitFor();
+  await page
+    .getByRole("group", { name: "Offline" })
+    .getByText(/Needs attention/)
+    .waitFor();
   assert.equal(await page.getByText("Connected", { exact: true }).count(), 0);
   assert.equal(await choices.count(), 6);
   await page.locator(".more-recorders").click();
@@ -150,8 +245,8 @@ await withBrowser(async (browser) => {
   const visited = new Set();
   for (const choice of await choices.all()) {
     await select((await choice.getAttribute("id")).slice(7));
-    if (await choice.getAttribute("id") === "choice-storage") continue;
-    if (await choice.getAttribute("id") === "choice-comu" && !await methods.count()) continue;
+    if ((await choice.getAttribute("id")) === "choice-storage") continue;
+    if ((await choice.getAttribute("id")) === "choice-comu" && !(await methods.count())) continue;
     await methods.first().waitFor();
     for (const method of await methods.all()) {
       const id = await method.getAttribute("data-method");
@@ -172,7 +267,7 @@ await withBrowser(async (browser) => {
   await snap("methods-mobile");
   await pick("omi-gatt");
   await button(form, "Choose Omi and record").waitFor();
-  assert(await form.evaluate(d => d.scrollWidth <= d.clientWidth));
+  assert(await form.evaluate((d) => d.scrollWidth <= d.clientWidth));
   await snap("setup-mobile");
   await button(form, "Back").click();
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -180,12 +275,15 @@ await withBrowser(async (browser) => {
   await pick("omi-gatt");
   const start = "Choose Omi and record";
   for (const failure of ["NotFoundError", "NetworkError"]) {
-    await page.evaluate(value => window.failure = value, failure);
+    await page.evaluate((value) => (window.failure = value), failure);
     await button(form, start).click();
     await button(form, start).waitFor();
     assert.equal(await form.getByRole("alert").count(), Number(failure === "NetworkError"));
   }
-  await page.evaluate(() => { window.failure = null; window.holdAudio = true; });
+  await page.evaluate(() => {
+    window.failure = null;
+    window.holdAudio = true;
+  });
   await button(form, start).click();
   await page.waitForFunction(() => window.streaming);
   assert(await form.getByText(/Waiting for the device/).isVisible());
@@ -196,16 +294,16 @@ await withBrowser(async (browser) => {
   await page.evaluate(() => window.deliver());
   await button(form, "Stop and review").waitFor();
   await snap("live");
-  page.once("dialog", d => d.dismiss());
+  page.once("dialog", (d) => d.dismiss());
   await page.locator('a[href="/"]:visible').first().click();
   assert(await button(form, "Stop and review").isVisible());
-  page.once("dialog", d => d.accept());
+  page.once("dialog", (d) => d.accept());
   await button(form, "Discard").click();
   await button(form, "Back").click();
   await button(pane, "Back").click();
   assert.equal(sources.length, 3);
   assert.equal(reservations.length, 0);
-  await page.evaluate(() => window.holdAudio = false);
+  await page.evaluate(() => (window.holdAudio = false));
   await button(group, start).click();
   await page.waitForFunction(() => window.streaming);
   failed = true;
@@ -219,7 +317,11 @@ await withBrowser(async (browser) => {
   assert(await page.evaluate(() => window.streaming));
 
   // Another tab moves the destination while capture is still running.
-  Object.assign(device, { folderId: "shared", options: { ...device.options, folderId: "shared" }, revision: 2 });
+  Object.assign(device, {
+    folderId: "shared",
+    options: { ...device.options, folderId: "shared" },
+    revision: 2,
+  });
   await page.evaluate(() => dispatchEvent(new Event("focus")));
   await group.getByText(/Shared project/).waitFor();
   await button(group, "Stop and review").click();
@@ -227,10 +329,16 @@ await withBrowser(async (browser) => {
   await button(group, "Import recording").click();
   const retry = button(group, "Retry import to Shared project");
   await retry.waitFor();
-  assert.deepEqual(reservations.map((r) => r.expectedFolderId), [null]);
+  assert.deepEqual(
+    reservations.map((r) => r.expectedFolderId),
+    [null],
+  );
   await retry.click();
   await group.getByText("Open meeting").waitFor();
-  assert.deepEqual(reservations.map((r) => r.expectedFolderId), [null, "shared"]);
+  assert.deepEqual(
+    reservations.map((r) => r.expectedFolderId),
+    [null, "shared"],
+  );
   assert.deepEqual(reservations[1].recording, reservations[0].recording);
 
   await settings(group);
@@ -258,7 +366,13 @@ await withBrowser(async (browser) => {
   const actions = page.getByRole("group", { name: "Bridge", exact: true });
   const picker = page.waitForEvent("filechooser");
   await actions.getByText("Import files").click();
-  await (await picker).setFiles({ name: "test.md", mimeType: "text/markdown", buffer: Buffer.from("---\nid: notes\ntitle: Test\n---\n## Transcript\nHello") });
+  await (
+    await picker
+  ).setFiles({
+    name: "test.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("---\nid: notes\ntitle: Test\n---\n## Transcript\nHello"),
+  });
   await actions.getByText("Open meeting").waitFor();
   await advanced(actions);
   await button(actions, "Generate bridge token").click();
@@ -267,7 +381,10 @@ await withBrowser(async (browser) => {
   assert.deepEqual(issuance, [{ replace: false, revision: '"1"' }]);
   await button(dialog, "Rotate token").click();
   await dialog.getByText("replacement-proof").waitFor();
-  assert.deepEqual(issuance, [{ replace: false, revision: '"1"' }, { replace: true, revision: '"2"' }]);
+  assert.deepEqual(issuance, [
+    { replace: false, revision: '"1"' },
+    { replace: true, revision: '"2"' },
+  ]);
   await button(dialog, "Done").click();
 
   await button(page.getByRole("group", { name: "Updated bridge" }), "Remove recorder").click();
@@ -324,7 +441,7 @@ await withBrowser(async (browser) => {
   await form.waitFor({ state: "hidden" });
   await page.locator("#recorder-new-omi").waitFor();
   assert.equal(uploads.length, 2);
-  assert.equal(sources.find(s => s.id === "new-omi").options.folderId, "shared");
+  assert.equal(sources.find((s) => s.id === "new-omi").options.folderId, "shared");
   assert.deepEqual(uploads[0], uploads[1]);
   assert.equal(sources.length, 5);
   sources.push({ ...device, id: "cloud", label: "Cloud", paths: ["omi-rest"], cloud: true, audio: true });

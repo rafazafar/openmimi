@@ -6,7 +6,7 @@ import { mp3Frames } from "./hda";
 
 const uuid = (n: number) => "001120a" + n + "-2233-4455-6677-889912345678";
 export const POCKET = { service: uuid(0), audio: uuid(1), command: uuid(3) };
-const end = Uint8Array.of(186,90,2,143,4,186,90,2,143,4);
+const end = Uint8Array.of(186, 90, 2, 143, 4, 186, 90, 2, 143, 4);
 export type PocketOptions = { unofficial: boolean; firmware: string; key: string; wifiFirmware?: string };
 const day = /^\d{4}-\d\d-\d\d$/;
 type Entry = { date: string; timestamp: string; duration: number };
@@ -16,7 +16,8 @@ async function* payload(source: AsyncIterable<Uint8Array>, size: number, wifi: b
   for await (const part of source) {
     const n = Math.min(part.length, Math.max(0, size - received));
     if (n) yield part.subarray(0, n);
-    for (let i = n; i < part.length; i++) check(wifi && part[i] === end[received + i - size], "Invalid Pocket trailer.");
+    for (let i = n; i < part.length; i++)
+      check(wifi && part[i] === end[received + i - size], "Invalid Pocket trailer.");
     received += part.length;
     if (received === size + (wifi ? end.length : 0)) return;
   }
@@ -25,7 +26,9 @@ async function* payload(source: AsyncIterable<Uint8Array>, size: number, wifi: b
 // PKT01 1.8.9 includes retransmitted short notifications in the announced byte count.
 // Only drop a byte-identical copy immediately after a short packet closing a 4 KiB block.
 async function* stripRepeatedTail(parts: AsyncIterable<Uint8Array>) {
-  let pos = 0, longest = 0, tail: Uint8Array | undefined;
+  let pos = 0,
+    longest = 0,
+    tail: Uint8Array | undefined;
   for await (const part of parts) {
     const previous = tail;
     tail = undefined;
@@ -41,9 +44,13 @@ export const pocketFirmware = (version: string) => /^1\.[78](?:\.\d+)?$/.test(ve
 
 /** One authenticated operation per connection. Wi-Fi requires an explicitly selected AP. */
 export async function pocketLibre(gatt: GattTransport, options: PocketOptions, signal?: AbortSignal) {
-  check(options.unofficial === true && pocketFirmware(options.firmware) && /^[a-zA-Z0-9]{16}$/.test(options.key), "Unsupported Pocket session.");
+  check(
+    options.unofficial === true && pocketFirmware(options.firmware) && /^[a-zA-Z0-9]{16}$/.test(options.key),
+    "Unsupported Pocket session.",
+  );
   const { service, command, audio } = POCKET;
-  const messages = await gatt.subscribe(service, command, signal), iterator = messages[Symbol.asyncIterator]();
+  const messages = await gatt.subscribe(service, command, signal),
+    iterator = messages[Symbol.asyncIterator]();
   const close = () => gatt.unsubscribe(service, command);
   const send = (value: string) => gatt.write(service, command, new TextEncoder().encode("APP&" + value));
   const queue: string[] = [];
@@ -52,14 +59,21 @@ export async function pocketLibre(gatt: GattTransport, options: PocketOptions, s
     if (!queue.length) {
       const msg = await iterator.next();
       check(!msg.done && msg.value.length <= 512, "Pocket disconnected.");
-      queue.push(...decode(msg.value).trim().split(/(?=MCU&)/));
+      queue.push(
+        ...decode(msg.value)
+          .trim()
+          .split(/(?=MCU&)/),
+      );
     }
     return queue.shift()!;
   }
   try {
     await send("SK&" + options.key);
-    check(await receive() === "MCU&SK&OK", "Pocket authentication failed.");
-  } catch (e) { await close(); throw e; }
+    check((await receive()) === "MCU&SK&OK", "Pocket authentication failed.");
+  } catch (e) {
+    await close();
+    throw e;
+  }
   return {
     close,
     async list(date: string) {
@@ -76,7 +90,9 @@ export async function pocketLibre(gatt: GattTransport, options: PocketOptions, s
       throw new Error("Pocket listing too large.");
     },
     async *download(entry: Entry, wifi?: WifiApTransport) {
-      check(day.test(entry.date) && /^\d{14}$/.test(entry.timestamp) && (!wifi || options.wifiFirmware === "V9"));
+      check(
+        day.test(entry.date) && /^\d{14}$/.test(entry.timestamp) && (!wifi || options.wifiFirmware === "V9"),
+      );
       const ble = await gatt.subscribe(service, audio, signal);
       try {
         if (wifi) {
@@ -90,7 +106,7 @@ export async function pocketLibre(gatt: GattTransport, options: PocketOptions, s
         check(size > 0 && size <= MAX_SIZE, "Invalid Pocket size.");
         if (wifi) {
           await send("U&WIFI");
-          check(await receive() === "MCU&U&WIFI", "Wi-Fi transfer failed.");
+          check((await receive()) === "MCU&U&WIFI", "Wi-Fi transfer failed.");
         }
         const parts = payload(wifi ? wifi.read(signal) : ble, size, !!wifi);
         yield* mp3Frames(!wifi && options.firmware === "1.8.9" ? stripRepeatedTail(parts) : parts, true);

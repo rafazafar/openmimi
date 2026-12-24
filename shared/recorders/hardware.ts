@@ -29,9 +29,14 @@ function audio(blob: Blob, filename: string) {
 export function omiGatt(port: GattTransport, decoder?: OpusDecoderPort): RecorderAdapter {
   return { descriptor: descriptor("omi-gatt"), capture: (signal) => omiCapture(port, decoder, signal) };
 }
-export async function captureWav(adapter: RecorderAdapter, signal: AbortSignal, onAudio?: (pcm: Uint8Array) => void): Promise<NormalizedRecording> {
+export async function captureWav(
+  adapter: RecorderAdapter,
+  signal: AbortSignal,
+  onAudio?: (pcm: Uint8Array) => void,
+): Promise<NormalizedRecording> {
   check(adapter.descriptor.id === "omi-gatt" && adapter.capture);
-  const start = Date.now(), pcm = buffer();
+  const start = Date.now(),
+    pcm = buffer();
   try {
     for await (const chunk of adapter.capture(signal)) {
       pcm.add(chunk);
@@ -42,10 +47,23 @@ export async function captureWav(adapter: RecorderAdapter, signal: AbortSignal, 
   }
   check(signal.reason === "save", "Capture interrupted.");
   const blob = pcm.finish(true);
-  return recording("omi", "live", crypto.randomUUID(), "Omi live", start, { duration: (blob.size - 44) / 32000 }, audio(blob, "live.wav"));
+  return recording(
+    "omi",
+    "live",
+    crypto.randomUUID(),
+    "Omi live",
+    start,
+    { duration: (blob.size - 44) / 32000 },
+    audio(blob, "live.wav"),
+  );
 }
 
-export async function pocketDevice(port: GattTransport, options: PocketOptions, signal: AbortSignal, ap?: WifiApTransport): Promise<RecorderAdapter> {
+export async function pocketDevice(
+  port: GattTransport,
+  options: PocketOptions,
+  signal: AbortSignal,
+  ap?: WifiApTransport,
+): Promise<RecorderAdapter> {
   const client = await pocketLibre(port, options, signal);
   let files: Awaited<ReturnType<typeof client.list>> = [];
   return {
@@ -62,7 +80,15 @@ export async function pocketDevice(port: GattTransport, options: PocketOptions, 
       const data = buffer();
       for await (const chunk of client.download(file, ap)) data.add(chunk);
       const title = "Pocket " + file.timestamp;
-      return recording("pocket", "files", file.timestamp, title, undefined, {}, audio(data.finish(), file.timestamp + ".mp3"));
+      return recording(
+        "pocket",
+        "files",
+        file.timestamp,
+        title,
+        undefined,
+        {},
+        audio(data.finish(), file.timestamp + ".mp3"),
+      );
     },
   };
 }
@@ -83,10 +109,20 @@ function jensenAdapter(client: Awaited<ReturnType<typeof jensen>>): RecorderAdap
       const file = files.find((f) => f.name === ref.externalId);
       check(file && file.size <= max, "Choose a listed HiDock file up to 256 MiB.");
       const chunks: Uint8Array[] = [];
-      await client.download(file, async (v) => { chunks.push(v); });
+      await client.download(file, async (v) => {
+        chunks.push(v);
+      });
       const data = buffer();
       for await (const chunk of extractHda(file.name, chunks)) data.add(chunk);
-      return recording("hidock", "files", file.name, file.name, undefined, {}, audio(data.finish(), file.name.replace(/\.hda$/i, ".mp3")));
+      return recording(
+        "hidock",
+        "files",
+        file.name,
+        file.name,
+        undefined,
+        {},
+        audio(data.finish(), file.name.replace(/\.hda$/i, ".mp3")),
+      );
     },
   };
 }
