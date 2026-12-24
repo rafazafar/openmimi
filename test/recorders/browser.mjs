@@ -5,7 +5,7 @@ import { chromium } from "playwright-core";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
-  const page = await browser.newPage({ locale: "en-US" });
+  const page = await browser.newPage({ locale: "en-US", permissions: ["microphone"] });
   page.setDefaultTimeout(5000);
   const device = { managedBy: "user", provider: "omi", id: "device", label: "Desk", paths: ["omi-gatt"],
     revision: 1, options: { audioHosts: [] }, status: "untested" };

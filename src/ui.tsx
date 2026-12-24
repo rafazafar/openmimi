@@ -82,7 +82,7 @@ export function Menu({ items, label, align = "end", children }: { items: MenuIte
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => { const t = e.target as Node; if (!panel.current?.contains(t) && !anchor.current?.contains(t)) setOpen(false); };
-    const moved = (e: Event) => { if (!panel.current?.contains(e.target as Node)) setOpen(false); };
+    const moved = (e: Event) => { if (!(e.target instanceof Node) || !panel.current?.contains(e.target)) setOpen(false); };
     document.addEventListener("pointerdown", away); addEventListener("scroll", moved, true); addEventListener("resize", moved);
     return () => { document.removeEventListener("pointerdown", away); removeEventListener("scroll", moved, true); removeEventListener("resize", moved); };
   }, [open]);

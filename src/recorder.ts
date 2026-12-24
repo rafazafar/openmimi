@@ -59,6 +59,8 @@ export type Recorder = {
   readonly listener: Listener | null;
   pause(): void; resume(): void; stop(): Promise<void>;
 };
+// iPadOS can identify itself as a Mac.
+export const mobile = typeof navigator !== "undefined" && (/Android|iPhone|iPad|Mobile/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 export const canShareSound = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && !/Android|iPhone|iPad/.test(navigator.userAgent);
 
 export type Source = { mic: boolean; /** Which microphone and camera. Missing: the usual one. */ micId?: string; cameraId?: string; tab: boolean; /** A tab that is captured already, so nobody is asked to pick one. */ opened?: MediaStream; name?: string; /** Films the camera: alone, or in a corner of what is shared. */ camera: boolean; /** Waits a moment once everything is allowed, such as for a countdown. */ ready?: () => Promise<void>; /** Records the picture of what is shared too. */ picture: boolean; /** The recording is about the screen, so it ends when sharing does. */ screen: boolean; live: boolean; language: Language; folder: string | null; event?: Saved["event"] };

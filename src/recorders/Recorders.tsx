@@ -3,7 +3,7 @@ import type { Provider } from "../../shared/recorders/types";
 import { createConnection, recorderRequest } from "../api";
 import { setPref, T, usePrefs } from "../prefs";
 import { useApp } from "../store";
-import { IconButton, Link } from "../ui";
+import { Icon, IconButton, Link } from "../ui";
 import { catalogResult, loadCatalog, type CatalogState } from "./catalog";
 import { ConnectionActions } from "./ConnectionActions";
 import { ConnectionDialog, sharedWarning } from "./ConnectionDialog";
@@ -34,13 +34,27 @@ function useCatalog(enabled = true, retain = false) {
   return enabled && session.signedIn && got?.session === session && (retain || got.version === version) ? got : undefined;
 }
 const heading = () => T("Bring the recorder you already own", "お使いのレコーダーを\u200bそのまま活用");
-export function RecorderPromo({ onOpen }: { onOpen?: () => void }) {
+export function RecorderPromo({ placement = "notice", onOpen }: { placement?: "notice" | "sidebar" | "shortcut"; onOpen?: () => void }) {
   const { recorderPromoDismissed } = usePrefs(), data = useCatalog(!recorderPromoDismissed)?.data;
   if (!showPromo(recorderPromoDismissed, data)) return null;
+  const dismiss = <IconButton icon="x" size={16} label={T("Dismiss recorder suggestion", "レコーダーの案内を閉じる")} onClick={() => setPref({ recorderPromoDismissed: true })} />;
+  const action = T("View recorders", "レコーダーを見る");
+  if (placement === "sidebar") return <section className="recorder-card">
+    <Link to="/recorders">
+      <h2>{T("Use a voice recorder?", "録音を取り込む")}</h2>
+      <p>{T("Import recordings from Plaud, Omi, Pocket and more.", "Plaud、Omi、Pocket などの録音を取り込めます。")}</p>
+      <span className="link">{action}<Icon n="right" size={14} /></span>
+    </Link>
+    {dismiss}
+  </section>;
+  if (placement === "shortcut") return <div className="recorder-shortcut">
+    <Link to="/recorders" className="way blue"><Icon n="wave" size={20} /><span>{T("Recorders", "レコーダー")}</span></Link>
+    {dismiss}
+  </div>;
   return <div className="notice recorder-promo">
     <Devices />
-    <p><b>{heading()}</b> <Link className="link" to="/recorders" onClick={onOpen}>{T("View recorders", "レコーダーを見る")} →</Link></p>
-    <IconButton icon="x" size={16} label={T("Dismiss recorder suggestion", "レコーダーの案内を閉じる")} onClick={() => setPref({ recorderPromoDismissed: true })} />
+    <p><b>{heading()}</b> <Link className="link" to="/recorders" onClick={onOpen}>{action} →</Link></p>
+    {dismiss}
   </div>;
 }
 

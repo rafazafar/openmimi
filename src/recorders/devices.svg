@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112" fill="none">
+  <defs>
+    <linearGradient id="case" x2=".75" y2="1">
+      <stop stop-color="#5576a6"/>
+      <stop offset=".45" stop-color="#28456f"/>
+      <stop offset="1" stop-color="#10233e"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".25" y2="1">
+      <stop stop-color="white"/>
+      <stop offset=".6" stop-color="#a6c1e5"/>
+      <stop offset="1" stop-color="#6389b9"/>
+    </linearGradient>
+    <linearGradient id="pearl" x2=".6" y2="1">
+      <stop stop-color="white"/>
+      <stop offset="1" stop-color="#d7e7fb"/>
+    </linearGradient>
+    <pattern id="ribs" width="3" height="2" patternUnits="userSpaceOnUse">
+      <path d="M1 0v2" stroke="#abcaff" stroke-opacity=".25"/>
+    </pattern>
+  </defs>
+  <g transform="rotate(13 53 59)">
+    <rect x="26" y="13" width="55" height="88" rx="8" fill="#16437e" opacity=".14"/>
+    <rect x="26" y="8" width="55" height="89" rx="8" fill="#10233e"/>
+    <rect x="26" y="8" width="55" height="86" rx="8" fill="url(#case)" stroke="url(#rim)"/>
+    <rect x="31" y="14" width="45" height="17" rx="4" fill="#112541"/>
+    <circle cx="39" cy="22.5" r="4" stroke="#7795bd"/>
+    <circle cx="39" cy="22.5" r="2" fill="#ff6267"/>
+    <path d="M52 22v1m3-3v5m3-7v9m3-6v3m3-4v5m3-3v1" stroke="#8bd9ff" stroke-linecap="round"/>
+    <rect x="31" y="36" width="45" height="53" rx="3" fill="url(#ribs)"/>
+  </g>
+  <circle cx="80" cy="81" r="25" fill="#10233e" opacity=".15"/>
+  <circle cx="80" cy="78" r="24" fill="url(#rim)"/>
+  <circle cx="80" cy="75" r="23" fill="url(#pearl)" stroke="white"/>
+  <circle cx="80" cy="75" r="17" stroke="#b8d0ed"/>
+  <path d="M72 74v2m4-5v8m4-11v14m4-11v8m4-5v2" stroke="#2774d5" stroke-width="2.5" stroke-linecap="round"/>
+</svg>
