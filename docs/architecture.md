@@ -77,3 +77,7 @@ Use `POST /api/meetings/:id/merge` with an index `idx` to join a line to the pre
 See [the method and path list](../shared/contracts/routes.ts). Add the prefix `/api` to each path. Replace each parameter that starts with `:` with one encoded path segment. Query parameters are separate.
 
 Update the list when you add or change a route. The route test compares the list with the mounted Worker. The client checks dynamic segments before it sends a request. Keep authorization and input checks in the Worker.
+
+## Database access
+
+Use a feature repository for SQL. Small features have a file in `worker/repositories`. Larger features keep the repository in the feature directory. Each function binds the values and returns a prepared statement. The caller can combine statements in a single atomic batch. The linter rejects direct calls to `prepare` in files that create a Hono router.

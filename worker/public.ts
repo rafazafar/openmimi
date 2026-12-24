@@ -1,3 +1,4 @@
+import * as queries from "./repositories/public";
 import { type Context, Hono } from "hono";
 import { getSignedCookie, setSignedCookie } from "hono/cookie";
 import { readLink } from "../shared/links";
@@ -19,7 +20,7 @@ async function hash(password: string, salt: string) {
 /* ---------- making a link, for people who are signed in ---------- */
 type LinkRow = { token: string; transcript: number; notes: number; media: number; expiresAt: number | null; locked: number };
 const tidy = (r: LinkRow | null): PublicLink | null => r && { path: `/p/${r.token}`, transcript: r.transcript === 1, notes: r.notes === 1, media: r.media === 1, expiresAt: r.expiresAt, locked: r.locked === 1 };
-const find = (db: D1Database, id: string) => db.prepare("SELECT token, transcript, notes, media, expires_at AS expiresAt, password IS NOT NULL AS locked FROM public_links WHERE meeting_id = ?").bind(id).first<LinkRow>();
+const find = (db: D1Database, id: string) => queries.link(db,id).first<LinkRow>();
 
 export const publicLinks = new Hono<App>();
 /** Showing a record to the whole internet is for its owner to decide, or for any editor when it has none. */
@@ -34,21 +35,18 @@ publicLinks.get("/meetings/:id/public", async (c) => c.json(tidy(await find(c.en
 publicLinks.put("/meetings/:id/public", async (c) => {
   const b = await json(c), id = c.req.param("id"), { DB } = c.env, now = Date.now();
   const flag = (v: unknown) => { if (v === undefined) return null; if (typeof v !== "boolean") throw bad("Unknown setting."); return Number(v); };
-  const parts = await DB.prepare(`SELECT EXISTS (SELECT 1 FROM segments WHERE meeting_id=m.id) AS transcript, summary IS NOT NULL AS notes, size > 0 AS media
-    FROM meetings m JOIN recorder_items r ON r.meeting_id=m.id WHERE m.id=?`).bind(id).first<{ transcript: number; notes: number; media: number }>();
+  const parts = await queries.available(DB,id).first<{ transcript: number; notes: number; media: number }>();
   const transcript = parts?.transcript === 0 ? 0 : flag(b.transcript), notes = parts?.notes === 0 ? 0 : flag(b.notes), media = parts?.media === 0 ? 0 : flag(b.media);
   if (!(b.days === undefined || b.days === null || (LINK_DAYS as readonly unknown[]).includes(b.days))) throw bad("Unknown setting.");
   if (!(await getWorkspace(DB)).publicLinks) throw bad("Public links are turned off for this workspace.", 403);
   const password = b.password == null ? null : await hash(text(b.password, "Password", 100), random(16));
-  const had = await find(DB, id), saved = await DB.prepare(`INSERT INTO public_links (token, meeting_id, transcript, notes, media, expires_at, password, created_by, created_at) SELECT ?1, ?2, COALESCE(?3, 1), COALESCE(?4, 1), COALESCE(?5, 1), ?6, ?7, ?8, ?9 WHERE COALESCE(?3, 1) + COALESCE(?4, 1) > 0
-    ON CONFLICT (meeting_id) DO UPDATE SET transcript = COALESCE(?3, transcript), notes = COALESCE(?4, notes), media = COALESCE(?5, media), expires_at = iif(?10, ?6, expires_at), password = iif(?11, ?7, password) WHERE COALESCE(?3, transcript) + COALESCE(?4, notes) > 0`)
-    .bind(random(20), id, transcript, notes, media, typeof b.days === "number" ? now + b.days * 86_400_000 : null, password, ownerOf(c.var.user), now, Number(b.days !== undefined), Number(b.password !== undefined)).run();
+  const had = await find(DB, id), saved = await queries.save(DB,random(20),id,transcript,notes,media,typeof b.days === "number" ? now + b.days * 86_400_000 : null,password,ownerOf(c.var.user),now,Number(b.days !== undefined),Number(b.password !== undefined)).run();
   if (!saved.meta.changes) throw bad("Share the transcript, the minutes or both.");
   await log(DB, c.var.user, { action: "link", state: had ? "changed" : "made" }, { kind: "meeting", id });
   return c.json(tidy(await find(DB, id)));
 });
 publicLinks.delete("/meetings/:id/public", async (c) => {
-  const id = c.req.param("id"), { meta } = await c.env.DB.prepare("DELETE FROM public_links WHERE meeting_id = ?").bind(id).run();
+  const id = c.req.param("id"), { meta } = await queries.remove(c.env.DB,id).run();
   if (meta.changes) await log(c.env.DB, c.var.user, { action: "link", state: "removed" }, { kind: "meeting", id });
   return c.body(null, 204);
 });
@@ -58,8 +56,7 @@ type Public = { Bindings: Env };
 type Open = { timed: number | null; id: string; name: string; summary: string | null; createdAt: number; duration: number | null; contentType: string; size: number; link: string | null; transcript: number; notes: number; media: number; password: string | null };
 async function open(db: D1Database, token: string): Promise<Open | null> {
   if (!(await getWorkspace(db)).publicLinks) return null;
-  return db.prepare(`SELECT m.id, (SELECT timed FROM recorder_items WHERE meeting_id=m.id) AS timed, COALESCE(m.title, m.summary->>'title', m.filename) AS name, m.summary, m.created_at AS createdAt, m.duration, m.content_type AS contentType, m.size, m.source_url AS link, p.transcript, p.notes, p.media, p.password
-    FROM public_links p JOIN meetings m ON m.id = p.meeting_id WHERE p.token = ? AND (p.expires_at IS NULL OR p.expires_at > ?) AND m.deleted_at IS NULL AND m.status IN ('ready', 'summarizing')`).bind(token, Date.now()).first<Open>();
+  return queries.resolve(db,token,Date.now()).first<Open>();
 }
 const DAY = 86_400, COOKIE = "openmimi-link";
 /** Signed with the stored password, so changing it shuts out everyone who used the old one. */
@@ -86,7 +83,7 @@ publicPages.get("/:token", async (c) => {
 /** Where ElevenLabs fetches a recording that is too large to send. The run's id is random, never shown to anyone, and opens nothing once the run has ended, even if it crashed. */
 publicPages.get("/recording/:id/:run", async (c) => {
   const { id, run } = c.req.param();
-  if (!(await c.env.DB.prepare("SELECT 1 FROM meetings WHERE id = ? AND run_id = ? AND status = 'transcribing'").bind(id, run).first())) throw gone();
+  if (!(await queries.active(c.env.DB,id,run).first())) throw gone();
   const state = await c.env.PROCESS.get(run).then((i) => i.status()).catch(() => null);
   if (state?.status !== "running") throw gone();
   return sendRecording(c.env, audioKey(id), c.req.raw.headers);
