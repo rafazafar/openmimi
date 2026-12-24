@@ -1,8 +1,8 @@
 import { type Context, Hono } from "hono";
 import { bounded } from "../../shared/recorders/http";
 import { field, object } from "../../shared/recorders/normalize";
-import { omiRecording } from "../../shared/recorders/omi";
-import { pocketEvent, verifyPocket } from "../../shared/recorders/pocket";
+import { omiRecording } from "../../shared/recorders/providers/omi/adapter";
+import { pocketEvent, verifyPocket } from "../../shared/recorders/providers/pocket/adapter";
 import { passwordMatches } from "../auth";
 import { bad } from "../http";
 import { invalidHook as denied, limited, parse, recorderError } from "./body";

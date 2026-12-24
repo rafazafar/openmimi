@@ -1,6 +1,6 @@
-import { catalog } from "../../shared/recorders/catalog";
+import { catalog, cloudPath, manifests } from "../../shared/recorders/catalog";
 import { credentialKeys, defaults, sameTools, toolFields, type Connection, type Options } from "../../shared/recorders/connections";
-import type { EssentialTools } from "../../shared/recorders/essential";
+import type { EssentialTools } from "../../shared/recorders/providers/essential/adapter";
 import { bounded, https } from "../../shared/recorders/http";
 import { object } from "../../shared/recorders/normalize";
 import { jensenFilters } from "../../shared/recorders/protocols/jensen";
@@ -104,15 +104,16 @@ export function validate(input: unknown, origins: (string | undefined)[], old?: 
   const secret = b.credentials == null ? b.credentials : credentials(provider, b.credentials);
   const saved = secret === undefined ? !!old?.hasCredentials : !!secret;
   const has = (path: string) => paths.includes(path);
-  const dual = has("plaud-mcp") || has("onemira-mcp");
-  const required = has("essential-mcp") || has("comu-rest") || has("omi-rest") || has("pocket-rest") || (dual && !o.local);
+  const path=cloudPath(provider,paths), manifest=manifests[provider];
+  const dual=path?.runtime==="both";
+  const required=!!path && (!dual || !o.local);
   const mappingChanged = old && !sameTools(o.tools, old.options.tools);
   if ((required && !saved) || (mappingChanged && !secret)) throw new RecorderError(400, "missing_credential", "Enter a recorder key or token.");
-  if ((!dual && (o.local || (!required && saved))) || (!has("pocket-rest") && o.audioHosts.length)) throw invalid();
+  if ((!dual && (o.local || (!required && saved))) || ((!path || !manifest.audioHosts) && o.audioHosts.length)) throw invalid();
   const push = has(provider + "-push");
   if (push !== !!o.uid || (o.organization && !has("pocket-push"))) throw invalid();
-  if (!!o.tools !== has("essential-mcp")) throw invalid();
-  if (has("essential-mcp") || (has("onemira-mcp") && saved)) {
+  if (!!o.tools !== (!!path && !!manifest.toolMapping)) throw invalid();
+  if (path && manifest.endpoint && saved) {
     if (!o.endpoint || (old && old.options.endpoint !== o.endpoint && !secret)) throw endpointError();
     endpoint(o.endpoint, ...origins);
   } else if (o.endpoint) throw invalid();

@@ -1,0 +1,33 @@
+import type { Manifest } from "../contract";
+export const manifest: Manifest = {
+  name: "HeyPocket / Pocket",
+  models: ["PKT01"],
+  tier: 1,
+  defaultKind: "recordings",
+  credential: "POCKET_API_KEY",
+  tags: true,
+  dates: ["recordings"],
+  summaryChoice: true,
+  audioHosts: true,
+  paths: [
+    {
+      id: "pocket-rest",
+      name: "HeyPocket API",
+      runtime: "worker",
+      flags: ["transcript", "summary", "audio"],
+    },
+    {
+      id: "pocket-push",
+      name: "HeyPocket webhooks",
+      runtime: "worker",
+      flags: ["transcript", "summary", "webhooks"],
+    },
+    {
+      id: "pocket-libre",
+      name: "Pocket BLE / Wi-Fi",
+      runtime: "local",
+      flags: ["audio", "directHardware"],
+      unofficial: true,
+    },
+  ],
+};

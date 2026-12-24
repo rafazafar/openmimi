@@ -4,7 +4,8 @@ import type { IngestResult, Query, Reference, Selection } from "../../shared/rec
 import { bad } from "../http";
 import { RETRY } from "../steps";
 import { changed, classify } from "./body";
-import { cloud, principal, type Source } from "./config";
+import {cloud} from "./providers";
+import { principal, type Source } from "./config";
 import { maintenance, resolveSource } from "./connections";
 import { assemble, discard, staging } from "./live";
 import { ingest, ingestCloud } from "./media";

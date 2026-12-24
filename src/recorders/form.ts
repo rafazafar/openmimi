@@ -1,23 +1,24 @@
+import { cloudPath, manifests } from "../../shared/recorders/catalog";
 import { credentialKeys, defaults, sameTools, type Connection, type Create, type Edit, type Options } from "../../shared/recorders/connections";
 import { jensenFilters } from "../../shared/recorders/protocols/jensen";
 import { pocketFirmware } from "../../shared/recorders/protocols/pocketLibre";
 import type { Provider } from "../../shared/recorders/types";
 import { names } from "./families";
 
-const primary = { storage: "storage-files", comu: "comu-rest", clip: "clip-usb", omi: "omi-rest", pocket: "pocket-rest", plaud: "plaud-mcp", essential: "essential-mcp", onemira: "onemira-okf", hidock: "hidock-jensen" };
 export function initial(provider: Provider, old?: Connection) {
-  return { label: old?.label ?? names[provider], provider, paths: old?.paths ?? [primary[provider]],
+  return { label: old?.label ?? names[provider], provider, paths: old?.paths ?? [manifests[provider].paths[0]!.id],
     options: old?.options ?? { ...defaults }, hosts: old?.options.audioHosts.join(", ") ?? "",
     token: "", clear: false, saved: !!old?.hasCredentials, originalEndpoint: old?.options.endpoint, originalTools: old?.options.tools };
 }
 export type Draft = ReturnType<typeof initial>;
 export function visible(d: Draft) {
   const has = (path: string) => d.paths.includes(path);
-  const dual = has("onemira-mcp") || has("plaud-mcp"), essential = has("essential-mcp");
-  const auth = dual || essential || has("comu-rest") || has("omi-rest") || has("pocket-rest");
+  const path=cloudPath(d.provider,d.paths), manifest=manifests[d.provider];
+  const dual=path?.runtime==="both", essential=!!path && !!manifest.toolMapping;
+  const auth=!!path;
   const hosted = auth && (!!d.token || (d.saved && !d.clear));
-  return { dual, essential, auth, hosted, endpoint: essential || (has("onemira-mcp") && (hosted || !d.options.local)),
-    push: has(d.provider + "-push"), pocket: has("pocket-rest"), libre: has("pocket-libre"), dock: has("hidock-jensen") };
+  return { dual, essential, auth, hosted, endpoint: essential || (!!path && !!manifest.endpoint && (hosted || !d.options.local)),
+    push: has(d.provider + "-push"), pocket: !!path && !!manifest.audioHosts, libre: has("pocket-libre"), dock: has("hidock-jensen") };
 }
 export function complete(d: Draft) {
   const v = visible(d), o = d.options;

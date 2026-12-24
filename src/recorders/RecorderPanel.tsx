@@ -1,3 +1,4 @@
+import { manifests } from "../../shared/recorders/catalog";
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import type { IngestResult, NormalizedRecording, Reference, RecorderDescriptor } from "../../shared/recorders/types";
 import { folderPath } from "../../shared/types";
@@ -124,9 +125,9 @@ export function RecorderPanel({ source, adapters, onWorking }: { source: Source;
       <button className="button" onClick={() => void run(async () => [await upload(pending)])}>{T(`Retry import to ${destination}`, `${destination} への取り込みを再試行`)}</button>
       <button className="button plain" onClick={() => { if (window.confirm(T("Discard this recording?", "録音を破棄しますか？"))) setPending(undefined); }}>{T("Discard recording", "録音を破棄")}</button>
     </span> : capturing ? null : <span className="picture">
-      {source.cloud && source.provider === "comu" && !notes &&
+      {source.cloud && manifests[source.provider].preview && !notes &&
         <button className="button primary" onClick={() => void browse()}>{T("Choose notes", "ノートを選択")}</button>}
-      {source.cloud && source.provider !== "comu" && <>{source.audio && <label className="inline-check"><input type="checkbox" checked={audio} onChange={(e) => { setAudio(e.target.checked); setMore(false); }} />{T("Include audio", "音声を含める")}</label>}
+      {source.cloud && !manifests[source.provider].preview && <>{source.audio && <label className="inline-check"><input type="checkbox" checked={audio} onChange={(e) => { setAudio(e.target.checked); setMore(false); }} />{T("Include audio", "音声を含める")}</label>}
         <button type="button" className="button primary" onClick={() => void run(sync)}>{more ? T("Next page", "次のページ") : T("Sync recordings", "録音を同期")}</button></>}
       {(clip || okf) && window.isSecureContext && <label className="button primary recorder-picker">{T("Import files", "ファイルを取り込む")}<input className="sr" type="file" multiple={okf} accept={okf ? ".md,.wav" : undefined} onClick={() => { picker.current = source; }} onChange={(e) => {
         const files = Array.from(e.currentTarget.files ?? []);

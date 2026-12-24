@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { check, field, object, recording } from "../shared/recorders/normalize";
-import { plaudAudio } from "../shared/recorders/plaud";
+import { plaudAudio } from "../shared/recorders/providers/plaud/adapter";
 import type { NormalizedRecording } from "../shared/recorders/types";
 import { MAX_SIZE } from "../shared/types";
 import { childEnv } from "./stdio";

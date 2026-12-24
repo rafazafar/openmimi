@@ -1,9 +1,9 @@
-import { descriptor } from "./catalog";
-import { pathId } from "./http";
-import { mcp } from "./mcp";
-import { bytes, check, field, JSON_LIMIT, list, minutes, object, recording, transcript } from "./normalize";
-import type { McpTransport } from "./ports";
-import type { NormalizedRecording, RecorderAdapter, Selection } from "./types";
+import { descriptor } from "../../catalog";
+import { pathId } from "../../http";
+import { mcp } from "../../mcp";
+import { bytes, check, field, JSON_LIMIT, list, minutes, object, recording, transcript } from "../../normalize";
+import type { McpTransport } from "../../ports";
+import type { NormalizedRecording, RecorderAdapter, Selection } from "../../types";
 
 export const onemiraTools = ["mira_sessions", "mira_session_read", "mira_segments"];
 type MarkdownReader = (body: string, id: string) => NormalizedRecording;

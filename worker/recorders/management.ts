@@ -1,35 +1,13 @@
 import { type Context, Hono } from "hono";
-import { credentialKeys, type Failure } from "../../shared/recorders/connections";
-import { essentialTools } from "../../shared/recorders/essential";
+import type { Failure } from "../../shared/recorders/connections";
 import { bounded } from "../../shared/recorders/http";
-import { mcp, mcpHttp } from "../../shared/recorders/mcp";
-import { check } from "../../shared/recorders/normalize";
-import { onemiraTools } from "../../shared/recorders/onemira";
-import { PLAUD_MCP, plaudTools } from "../../shared/recorders/plaud";
 import { type App, bad } from "../http";
 import { classify, limited, RecorderError, recorderError, stale } from "./body";
-import { cloud, type Source } from "./config";
+import {probe} from "./providers";
 import { disconnect, listConnections, owned, readSecret, resolveSource, rotate, save, summary, update } from "./connections";
 import { proof, tokenHash } from "./crypto";
 import { destination, managementBody, validate } from "./validation";
 
-async function probe(s: Source, request: AbortSignal) {
-  const signal = AbortSignal.any([request, AbortSignal.timeout(10000)]);
-  if (s.provider === "comu" || s.provider === "pocket" || s.provider === "omi") {
-    const adapter = cloud(s);
-    try {
-      const page = await adapter.list!({ limit: 1, kind: s.provider === "omi" ? "conversations" : "recordings" }, signal);
-      check(page.items.length <= 1);
-    } finally { await adapter.close?.(); }
-    return;
-  }
-  const tools = s.provider === "plaud" ? plaudTools : s.provider === "onemira" ? onemiraTools : essentialTools(s.tools!);
-  const port = mcpHttp(s.endpoint ?? PLAUD_MCP, s.secrets[credentialKeys[s.provider]!]!, (url, init) => fetch(url, { ...init, signal }));
-  const client = mcp(port, tools, { requireReadOnly: s.provider === "essential" });
-  try {
-    for (const name of tools) if (s.provider !== "onemira" || name !== "mira_session_read") check(await client.has(name, signal));
-  } finally { await client.close(); }
-}
 export const management = new Hono<App>();
 management.onError(recorderError);
 management.get("/", async (c) => c.json(await listConnections(c.env, c.var.user)));

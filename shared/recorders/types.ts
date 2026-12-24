@@ -2,8 +2,8 @@ import type { Written } from "../languages";
 import type { Summary } from "../minutes";
 import type { Language, Segment } from "../types";
 
-export const PROVIDERS = ["storage", "plaud", "comu", "omi", "pocket", "clip", "essential", "onemira", "hidock"] as const;
-export type Provider = typeof PROVIDERS[number];
+import type { Provider } from "./providers/registry";
+export { PROVIDERS, type Provider } from "./providers/registry";
 export type Capabilities = Record<"audio" | "transcript" | "summary" | "live" | "webhooks" | "directHardware", boolean>;
 export interface RecorderDescriptor {
   id: string;

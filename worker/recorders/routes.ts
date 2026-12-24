@@ -1,11 +1,12 @@
+import { manifests } from "../../shared/recorders/catalog";
+import {readQuery,preferences} from "./query";
 import { type Context, Hono } from "hono";
-import { page, pathId } from "../../shared/recorders/http";
-import { check, field, list, object } from "../../shared/recorders/normalize";
-import type { Fields } from "../../shared/recorders/ports";
-import type { IngestResult, Query, Selection } from "../../shared/recorders/types";
+import { pathId } from "../../shared/recorders/http";
+import { field } from "../../shared/recorders/normalize";
+import type { IngestResult } from "../../shared/recorders/types";
 import { type App, bad } from "../http";
 import { body, recorderError } from "./body";
-import { cloud, type Source } from "./config";
+import { cloud } from "./providers";
 import { resolveSource } from "./connections";
 import { arm } from "./live";
 import { management } from "./management";
@@ -17,26 +18,6 @@ recorders.onError(recorderError);
 recorders.route("/", management);
 const mine = (c: Context<App>, need: "metadata" | "cloud" = "metadata") =>
   resolveSource(c.env, c.req.param("source")!, c.var.user.id, need, new URL(c.req.url).origin);
-function readQuery(s: Source, b: Fields): Query & { limit: number } {
-  const defaults = { comu: "notes", storage: "files", omi: "conversations", pocket: "recordings", plaud: "files", essential: "notes", onemira: "sessions", clip: "files", hidock: "files" };
-  const kind = field(b.kind ?? defaults[s.provider]);
-  check(kind === defaults[s.provider] || (s.provider === "omi" && ["memories", "daily-summaries"].includes(kind)));
-  const q = { kind, limit: b.limit == null ? 10 : Number(b.limit), start: b.start == null ? undefined : field(b.start), end: b.end == null ? undefined : field(b.end),
-    tags: b.tags == null ? undefined : list(b.tags).map((v) => field(v)) };
-  check(!q.tags?.length || s.provider === "pocket", "Tag filtering unavailable.");
-  check(!(q.start || q.end) || s.provider === "plaud" || s.provider === "pocket" || (s.provider === "omi" && kind !== "memories"), "Date filtering unavailable.");
-  check(q.limit <= 20 && (!q.tags || q.tags.length <= 20));
-  page(q);
-  return q;
-}
-function preferences(s: Source, input: unknown): Selection {
-  const b = object(input ?? {});
-  for (const k of ["audio", "summary", "transcript"]) check(b[k] === undefined || typeof b[k] === "boolean");
-  check(b.summaryId == null || s.provider === "pocket", "Summary selection unavailable.");
-  check(!b.audio || (s.provider === "pocket" && s.audioHosts.length), "Audio download unavailable.");
-  return { audio: b.audio === true, transcript: b.transcript !== false, summary: b.summary !== false,
-    summaryId: b.summaryId == null ? undefined : field(b.summaryId) };
-}
 recorders.post("/:source/list", async (c) => {
   const s = await mine(c, "cloud"), b = await body(c.req.raw), query = readQuery(s, b), adapter = cloud(s);
   try {
@@ -47,11 +28,11 @@ recorders.post("/:source/list", async (c) => {
 });
 for (const operation of ["pull", "sync"] as const) recorders.post("/:source/" + operation, async (c) => {
   const s = await mine(c, "cloud"), b = await body(c.req.raw), query = readQuery(s, b), selection = preferences(s, b.selection);
-  if (s.provider === "comu" && b.expectedFolderId !== (s.folderId ?? null)) throw bad("Review the destination.", 409);
+  if (manifests[s.provider].preview && b.expectedFolderId !== (s.folderId ?? null)) throw bad("Review the destination.", 409);
   await cloud(s).close?.();
   await current(c.env, c.var.user, s);
   const ref = operation === "pull" ? { kind: query.kind!, externalId: field(b.externalId) } : undefined;
-  if (ref && s.provider !== "essential") pathId(ref.externalId);
+  if (ref && !manifests[s.provider].opaqueId) pathId(ref.externalId);
   const job = await enqueue(c.env, s, { operation, query, selection, ref, restart: b.restart === true });
   return c.json({ job }, 202);
 });

@@ -1,8 +1,8 @@
-import { descriptor } from "./catalog";
-import { https, page, pathId, rest } from "./http";
-import { check, field, list, minutes, object, recording, transcript } from "./normalize";
-import type { HttpTransport } from "./ports";
-import type { NormalizedAudio, RecorderAdapter, Selection } from "./types";
+import { descriptor } from "../../catalog";
+import { https, page, pathId, rest } from "../../http";
+import { check, field, list, minutes, object, recording, transcript } from "../../normalize";
+import type { HttpTransport } from "../../ports";
+import type { NormalizedAudio, RecorderAdapter, Selection } from "../../types";
 
 export async function verifyPocket(secret: string, timestamp: string, signature: string, raw: Uint8Array, now = Date.now()) {
   if (!secret || !/^\d{13}$/.test(timestamp) || Math.abs(now - Number(timestamp)) > 300000 || !/^[a-f\d]{64}$/i.test(signature)) return false;

@@ -1,8 +1,8 @@
-import { descriptor } from "./catalog";
-import { mcp } from "./mcp";
-import { check, field, list, minutes, object, recording, transcript } from "./normalize";
-import type { McpTransport } from "./ports";
-import type { RecorderAdapter } from "./types";
+import { descriptor } from "../../catalog";
+import { mcp } from "../../mcp";
+import { check, field, list, minutes, object, recording, transcript } from "../../normalize";
+import type { McpTransport } from "../../ports";
+import type { RecorderAdapter } from "../../types";
 
 export type EssentialTools = {
   list: string; detail: string; transcript?: string; summary?: string; tasks?: string;

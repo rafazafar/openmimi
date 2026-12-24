@@ -1,11 +1,10 @@
-import { catalog } from "./catalog";
-import type { EssentialTools } from "./essential";
+import { catalog, manifests, cloudPath } from "./catalog";
+import type { EssentialTools } from "./providers/essential/adapter";
 import type { Provider, RecorderDescriptor } from "./types";
 
-export const credentialKeys: Partial<Record<Provider, string>> = {
-  comu: "COMU_API_KEY", omi: "OMI_API_KEY", pocket: "POCKET_API_KEY", plaud: "PLAUD_MCP_ACCESS_TOKEN",
-  essential: "ESSENTIAL_MCP_TOKEN", onemira: "ONEMIRA_MCP_TOKEN",
-};
+export const credentialKeys: Partial<Record<Provider, string>> = Object.fromEntries(
+ Object.entries(manifests).flatMap(([provider,manifest])=>manifest.credential?[[provider,manifest.credential]]:[])
+);
 export const toolFields = ["list", "detail", "transcript", "summary", "tasks", "idArg", "cursorArg", "itemsField", "idField", "transcriptField", "summaryField"] as const;
 export const sameTools = (a?: EssentialTools | null, b?: EssentialTools | null) => toolFields.every((k) => a?.[k] === b?.[k]);
 export function webhookAddress(url: string, uid?: string | null) {
@@ -39,12 +38,13 @@ export type Issued = { bridgeToken: string; bridgeTokenCreatedAt: number };
 export const isConnection = (id: string) => /^rc_[a-f0-9]{64}$/.test(id);
 export function localPaths(paths: string[], local: boolean, bridge = false) {
   return catalog.filter((p) => paths.includes(p.id) && (p.runtime === "local" || (local && p.runtime === "both"))
-    && (!bridge || ["plaud-cli", "plaud-mcp", "onemira-mcp", "onemira-okf", "clip-usb"].includes(p.id)));
+    && (!bridge || manifests[p.provider].paths.some(path=>path.id===p.id && path.bridge)));
 }
 export function capabilities(paths: string[], hasCredential: boolean, hosts: string[], local: boolean) {
+  const enabled = catalog.find(p => paths.includes(p.id) && cloudPath(p.provider, [p.id]));
   return {
-    cloud: hasCredential && paths.some((p) => p.endsWith("-rest") || p.endsWith("-mcp")),
-    audio: paths.includes("pocket-rest") && hosts.length > 0,
+    cloud: hasCredential && !!enabled,
+    audio: !!enabled && !!manifests[enabled.provider].audioHosts && hosts.length > 0,
     bridgeEligible: localPaths(paths, local, true).length > 0,
   };
 }
