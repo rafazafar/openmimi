@@ -4,7 +4,7 @@ import { pocketFirmware } from "../../shared/recorders/protocols/pocketLibre";
 import type { Provider } from "../../shared/recorders/types";
 import { names } from "./families";
 
-const primary = { clip: "clip-usb", omi: "omi-rest", pocket: "pocket-rest", plaud: "plaud-mcp", essential: "essential-mcp", onemira: "onemira-okf", hidock: "hidock-jensen" };
+const primary = { storage: "storage-files", comu: "comu-rest", clip: "clip-usb", omi: "omi-rest", pocket: "pocket-rest", plaud: "plaud-mcp", essential: "essential-mcp", onemira: "onemira-okf", hidock: "hidock-jensen" };
 export function initial(provider: Provider, old?: Connection) {
   return { label: old?.label ?? names[provider], provider, paths: old?.paths ?? [primary[provider]],
     options: old?.options ?? { ...defaults }, hosts: old?.options.audioHosts.join(", ") ?? "",
@@ -14,7 +14,7 @@ export type Draft = ReturnType<typeof initial>;
 export function visible(d: Draft) {
   const has = (path: string) => d.paths.includes(path);
   const dual = has("onemira-mcp") || has("plaud-mcp"), essential = has("essential-mcp");
-  const auth = dual || essential || has("omi-rest") || has("pocket-rest");
+  const auth = dual || essential || has("comu-rest") || has("omi-rest") || has("pocket-rest");
   const hosted = auth && (!!d.token || (d.saved && !d.clear));
   return { dual, essential, auth, hosted, endpoint: essential || (has("onemira-mcp") && (hosted || !d.options.local)),
     push: has(d.provider + "-push"), pocket: has("pocket-rest"), libre: has("pocket-libre"), dock: has("hidock-jensen") };

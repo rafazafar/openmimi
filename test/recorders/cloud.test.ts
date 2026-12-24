@@ -12,9 +12,9 @@ import { parseOkf } from "../../shared/recorders/protocols/okf";
 import { okfFile } from "./fixtures/hardware";
 import { conversation, local, pocketHook } from "./fixtures/cloud";
 
-test("fourteen paths describe exactly seven families and require explicit opt-in for community protocols", () => {
-  expect(new Set(catalog.map((v) => v.id)).size).toBe(14);
-  expect(new Set(catalog.map((v) => v.provider)).size).toBe(7);
+test("sixteen paths describe nine families and require explicit opt-in for community protocols", () => {
+  expect(new Set(catalog.map((v) => v.id)).size).toBe(16);
+  expect(new Set(catalog.map((v) => v.provider)).size).toBe(9);
   for (const d of catalog) {
     expect(d.official).toBe(!d.unofficial);
     expect(Object.keys(d.capabilities)).toHaveLength(6);

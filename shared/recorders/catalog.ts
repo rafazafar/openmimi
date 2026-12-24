@@ -1,6 +1,7 @@
 import type { Capabilities, Provider, RecorderDescriptor } from "./types";
 
 const models: Record<Provider, string[]> = {
+  storage: ["ZOOM", "Sony", "QZT"], comu: ["Action Pro", "Comulytic Note Pro"],
   plaud: ["Note", "Note Pro", "NotePin", "NotePin S"], omi: ["Pendant", "Glass Dev Kit", "DevKit"],
   pocket: ["PKT01"], clip: ["reSpeaker Clip"], essential: ["Ear (note)"], onemira: ["C1"], hidock: ["H1E", "P1"],
 };
@@ -14,9 +15,11 @@ function path(provider: Provider, id: string, name: string, runtime: RecorderDes
     reason: stub ? "Partner SDK and credentials required." : unofficial ? "Explicit opt-in and supported firmware required." : undefined };
 }
 export const catalog = [
+  path("storage", "storage-files", "USB / SD", "local", "audio"),
   path("plaud", "plaud-mcp", "Plaud MCP", "both", "transcript", "summary"),
   path("plaud", "plaud-cli", "Plaud CLI / Developer API", "local", "audio"),
   path("plaud", "plaud-embedded", "Plaud Embedded SDK", "partner"),
+  path("comu", "comu-rest", "Comu", "worker", "transcript", "summary"),
   path("omi", "omi-rest", "Omi Developer API", "worker", "transcript", "summary"),
   path("omi", "omi-push", "Omi webhooks", "worker", "transcript", "summary", "audio", "live", "webhooks"),
   path("omi", "omi-gatt", "Omi BLE", "local", "audio", "live", "directHardware"),

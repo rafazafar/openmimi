@@ -1,3 +1,4 @@
+import { comu } from "../../shared/recorders/comu";
 import { descriptor } from "../../shared/recorders/catalog";
 import { essential, type EssentialTools } from "../../shared/recorders/essential";
 import { https } from "../../shared/recorders/http";
@@ -39,6 +40,7 @@ export function sources(env: Env): Source[] {
       const enabled = paths.filter((p) => {
         if (p.state === "stub" || (p.unofficial && v.unofficial !== true) || (p.experimental && v.experimental !== true)) return false;
         switch (p.id) {
+          case "comu-rest": return secrets.COMU_API_KEY;
           case "omi-rest": return secrets.OMI_API_KEY;
           case "pocket-rest": return secrets.POCKET_API_KEY;
           case "plaud-mcp": return secrets.PLAUD_MCP_ACCESS_TOKEN || v.local === true;
@@ -74,6 +76,7 @@ export function envSource(env: Env, id: string, userId?: string) {
   return s;
 }
 export function cloud(s: Source) {
+  if (s.paths.includes("comu-rest") && s.secrets.COMU_API_KEY) return comu(s.secrets.COMU_API_KEY);
   if (s.paths.includes("pocket-rest") && s.secrets.POCKET_API_KEY) return pocket(s.secrets.POCKET_API_KEY);
   if (s.paths.includes("omi-rest") && s.secrets.OMI_API_KEY) return omi(s.secrets.OMI_API_KEY);
   if (s.paths.includes("plaud-mcp") && s.secrets.PLAUD_MCP_ACCESS_TOKEN) return plaud(mcpHttp(PLAUD_MCP, s.secrets.PLAUD_MCP_ACCESS_TOKEN));

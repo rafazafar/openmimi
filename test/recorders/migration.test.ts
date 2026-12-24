@@ -8,7 +8,7 @@ const snapshot = async () => Promise.all([...tables.map((t) => "SELECT * FROM " 
   "SELECT name,sql FROM sqlite_master WHERE type IN ('index','trigger') AND tbl_name<>'recorder_connections' ORDER BY name",
   "PRAGMA foreign_key_check"].map((q) => db.prepare(q).raw()));
 
-test("0020 and 0021 are additive on a live 0019 schema and repeatable through the D1 ledger", async () => {
+test("Recorder migrations preserve data on a live 0019 schema and repeatable through the D1 ledger", async () => {
   const at = migrations.findIndex((m) => m.name.startsWith("0020"));
   expect(at).toBeGreaterThan(0);
   await applyD1Migrations(db, migrations.slice(0, at));
@@ -46,6 +46,10 @@ test("0020 and 0021 are additive on a live 0019 schema and repeatable through th
   await db.prepare("UPDATE recorder_maintenance SET last_id=?").bind("rc_" + "a".repeat(64)).run();
   await applyD1Migrations(db, migrations.slice(0, at + 2));
   expect(await db.prepare("SELECT last_id FROM recorder_maintenance").first("last_id")).toBe("rc_" + "a".repeat(64));
+  const saved = await db.prepare("SELECT * FROM recorder_connections").raw();
+  await applyD1Migrations(db, migrations.slice(0, at + 3));
+  expect(await db.prepare("SELECT * FROM recorder_connections").raw()).toEqual(saved);
+  expect(await snapshot()).toEqual(before);
   await expect(create("a", "c")).rejects.toThrow();
   await expect(create("b", "b")).rejects.toThrow();
   await expect(db.prepare("UPDATE recorder_connections SET credentials_iv='partial'").run()).rejects.toThrow();

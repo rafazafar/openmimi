@@ -3,7 +3,7 @@ import type { EssentialTools } from "./essential";
 import type { Provider, RecorderDescriptor } from "./types";
 
 export const credentialKeys: Partial<Record<Provider, string>> = {
-  omi: "OMI_API_KEY", pocket: "POCKET_API_KEY", plaud: "PLAUD_MCP_ACCESS_TOKEN",
+  comu: "COMU_API_KEY", omi: "OMI_API_KEY", pocket: "POCKET_API_KEY", plaud: "PLAUD_MCP_ACCESS_TOKEN",
   essential: "ESSENTIAL_MCP_TOKEN", onemira: "ONEMIRA_MCP_TOKEN",
 };
 export const toolFields = ["list", "detail", "transcript", "summary", "tasks", "idArg", "cursorArg", "itemsField", "idField", "transcriptField", "summaryField"] as const;

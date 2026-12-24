@@ -15,7 +15,7 @@ import { destination, managementBody, validate } from "./validation";
 
 async function probe(s: Source, request: AbortSignal) {
   const signal = AbortSignal.any([request, AbortSignal.timeout(10000)]);
-  if (s.provider === "pocket" || s.provider === "omi") {
+  if (s.provider === "comu" || s.provider === "pocket" || s.provider === "omi") {
     const adapter = cloud(s);
     try {
       const page = await adapter.list!({ limit: 1, kind: s.provider === "omi" ? "conversations" : "recordings" }, signal);

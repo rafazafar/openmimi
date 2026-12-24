@@ -5,7 +5,7 @@ import { type Provider, PROVIDERS } from "../../shared/recorders/types";
 export type { Catalog, Source };
 
 export const names: Record<Provider, string> = {
-  plaud: "Plaud", omi: "Omi", pocket: "HeyPocket / Pocket", clip: "Seeed", essential: "Nothing", onemira: "OneMira", hidock: "HiDock",
+  storage: "USB / SD", comu: "Comu", plaud: "Plaud", omi: "Omi", pocket: "HeyPocket / Pocket", clip: "Seeed", essential: "Nothing", onemira: "OneMira", hidock: "HiDock",
 };
 const features = ["audio", "transcript", "summary", "live", "webhooks"] as const;
 

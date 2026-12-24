@@ -1,5 +1,5 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
-import type { IngestResult, NormalizedRecording, RecorderDescriptor } from "../../shared/recorders/types";
+import type { IngestResult, NormalizedRecording, Reference, RecorderDescriptor } from "../../shared/recorders/types";
 import { folderPath } from "../../shared/types";
 import { ApiError, recorderRequest, sendRecording } from "../api";
 import { T } from "../prefs";
@@ -46,8 +46,34 @@ export function RecorderPanel({ source, adapters, onWorking }: { source: Source;
     });
     setBusy(false);
   };
-  const sync = async () => {
-    const { job } = await recorderRequest<{ job: string }>("/" + source.id + "/sync", { selection: { audio: source.audio && audio } });
+  const [notes, setNotes] = useState<Reference[]>(), [cursor, setCursor] = useState<string>();
+  const [chosen, setChosen] = useState<string[]>([]), [review, setReview] = useState(false);
+  async function browse(next?: string) {
+    setBusy(true);
+    setItems([]);
+    await attempt(async () => {
+      const page = await recorderRequest<{ items: Reference[]; next?: string }>("/" + source.id + "/list", { cursor: next });
+      setNotes(prev => next ? [...(prev ?? []), ...page.items] : page.items);
+      setCursor(page.next);
+    });
+    setBusy(false);
+  }
+  async function importNotes() {
+    setBusy(true);
+    setItems([]);
+    await attempt(async () => {
+      for (const id of chosen) {
+        const results = await sync(id);
+        setItems(prev => [...prev, ...results]);
+        setChosen(prev => prev.filter(item => item !== id));
+      }
+      setReview(false);
+      setNotes(undefined);
+    });
+    setBusy(false);
+  }
+  const sync = async (externalId?: string) => {
+    const { job } = await recorderRequest<{ job: string }>("/" + source.id + (externalId ? "/pull" : "/sync"), { externalId, ...(externalId ? {expectedFolderId: source.folderId ?? null} : {}), selection: { audio: !!source.audio && audio } });
     for (let i = 0; i < 120; i++) {
       await new Promise((done) => setTimeout(done, 1500));
       const report = await recorderRequest<Report>("/jobs/" + job);
@@ -98,7 +124,9 @@ export function RecorderPanel({ source, adapters, onWorking }: { source: Source;
       <button className="button" onClick={() => void run(async () => [await upload(pending)])}>{T(`Retry import to ${destination}`, `${destination} への取り込みを再試行`)}</button>
       <button className="button plain" onClick={() => { if (window.confirm(T("Discard this recording?", "録音を破棄しますか？"))) setPending(undefined); }}>{T("Discard recording", "録音を破棄")}</button>
     </span> : capturing ? null : <span className="picture">
-      {source.cloud && <>{source.audio && <label className="inline-check"><input type="checkbox" checked={audio} onChange={(e) => { setAudio(e.target.checked); setMore(false); }} />{T("Include audio", "音声を含める")}</label>}
+      {source.cloud && source.provider === "comu" && !notes &&
+        <button className="button primary" onClick={() => void browse()}>{T("Choose notes", "ノートを選択")}</button>}
+      {source.cloud && source.provider !== "comu" && <>{source.audio && <label className="inline-check"><input type="checkbox" checked={audio} onChange={(e) => { setAudio(e.target.checked); setMore(false); }} />{T("Include audio", "音声を含める")}</label>}
         <button type="button" className="button primary" onClick={() => void run(sync)}>{more ? T("Next page", "次のページ") : T("Sync recordings", "録音を同期")}</button></>}
       {(clip || okf) && window.isSecureContext && <label className="button primary recorder-picker">{T("Import files", "ファイルを取り込む")}<input className="sr" type="file" multiple={okf} accept={okf ? ".md,.wav" : undefined} onClick={() => { picker.current = source; }} onChange={(e) => {
         const files = Array.from(e.currentTarget.files ?? []);
@@ -111,6 +139,18 @@ export function RecorderPanel({ source, adapters, onWorking }: { source: Source;
   </Row>
     {source.managedBy === "user" && !source.cloud && !clip && !okf && !device && source.bridgeEligible && !source.hasBridgeToken &&
       <p className="hint">{T("Open Settings → Advanced to generate a bridge token.", "「設定」→「詳細設定」でブリッジトークンを発行してください。")}</p>}
+    {notes && !busy && <div className="comu-notes">
+      {!notes.length && <p>{T("No notes found.", "ノートがありません。")}</p>}
+      {notes.filter(n => !review || chosen.includes(n.externalId)).map(({externalId:id,title}) => <label key={id}>
+        <input type="checkbox" checked={chosen.includes(id)} disabled={review} onChange={e => setChosen(e.target.checked ? [...chosen,id] : chosen.filter(k => k !== id))} /> {title}
+      </label>)}
+      {cursor && !review && <button className="link" onClick={() => void browse(cursor)}>{T("Load more", "さらに表示")}</button>}
+      {review && <p>{T("Import transcripts and summaries only. No audio will be transcribed.", "文字起こしと要約のみ取り込みます。音声の再処理はありません。")}</p>}
+      <div className="picture">
+        <button className="button" onClick={() => { if (review) setReview(false); else { setChosen([]); setNotes(undefined); } }}>{T("Back", "戻る")}</button>
+        <button className="button primary" disabled={!chosen.length} onClick={() => review ? void importNotes() : setReview(true)}>{review ? T("Import notes", "ノートを取り込む") : T("Review import", "取り込み内容を確認")} ({chosen.length})</button>
+      </div>
+    </div>}
     {!pending && device && window.isSecureContext && <Suspense fallback={null}>
       <DeviceImport disabled={busy} onPhase={phase => {
         setCapturing(phase !== "idle");

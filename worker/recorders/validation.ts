@@ -105,7 +105,7 @@ export function validate(input: unknown, origins: (string | undefined)[], old?: 
   const saved = secret === undefined ? !!old?.hasCredentials : !!secret;
   const has = (path: string) => paths.includes(path);
   const dual = has("plaud-mcp") || has("onemira-mcp");
-  const required = has("essential-mcp") || has("omi-rest") || has("pocket-rest") || (dual && !o.local);
+  const required = has("essential-mcp") || has("comu-rest") || has("omi-rest") || has("pocket-rest") || (dual && !o.local);
   const mappingChanged = old && !sameTools(o.tools, old.options.tools);
   if ((required && !saved) || (mappingChanged && !secret)) throw new RecorderError(400, "missing_credential", "Enter a recorder key or token.");
   if ((!dual && (o.local || (!required && saved))) || (!has("pocket-rest") && o.audioHosts.length)) throw invalid();

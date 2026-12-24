@@ -18,7 +18,7 @@ recorders.route("/", management);
 const mine = (c: Context<App>, need: "metadata" | "cloud" = "metadata") =>
   resolveSource(c.env, c.req.param("source")!, c.var.user.id, need, new URL(c.req.url).origin);
 function readQuery(s: Source, b: Fields): Query & { limit: number } {
-  const defaults = { omi: "conversations", pocket: "recordings", plaud: "files", essential: "notes", onemira: "sessions", clip: "files", hidock: "files" };
+  const defaults = { comu: "notes", storage: "files", omi: "conversations", pocket: "recordings", plaud: "files", essential: "notes", onemira: "sessions", clip: "files", hidock: "files" };
   const kind = field(b.kind ?? defaults[s.provider]);
   check(kind === defaults[s.provider] || (s.provider === "omi" && ["memories", "daily-summaries"].includes(kind)));
   const q = { kind, limit: b.limit == null ? 10 : Number(b.limit), start: b.start == null ? undefined : field(b.start), end: b.end == null ? undefined : field(b.end),
@@ -47,6 +47,7 @@ recorders.post("/:source/list", async (c) => {
 });
 for (const operation of ["pull", "sync"] as const) recorders.post("/:source/" + operation, async (c) => {
   const s = await mine(c, "cloud"), b = await body(c.req.raw), query = readQuery(s, b), selection = preferences(s, b.selection);
+  if (s.provider === "comu" && b.expectedFolderId !== (s.folderId ?? null)) throw bad("Review the destination.", 409);
   await cloud(s).close?.();
   await current(c.env, c.var.user, s);
   const ref = operation === "pull" ? { kind: query.kind!, externalId: field(b.externalId) } : undefined;

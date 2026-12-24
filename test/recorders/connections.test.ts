@@ -715,3 +715,25 @@ test("without APP_URL the request origin supplies the URL on creation and rotati
   expect(rotation.webhookSecret).not.toBe(saved.webhookSecret);
   expect((await hook(rotation.webhookUrl, rotation.webhookSecret, "?uid=same", {}, config)).status).toBe(204);
 });
+
+test("storage accepts audio only, ties the request to a destination and reserves one meeting per file", async () => {
+  const { connection } = await create({ provider: "storage", label: "Drive", paths: ["storage-files"] });
+  expect(connection).toMatchObject({ bridgeEligible: false, cloud: false, hasCredentials: false });
+  const path = "/recorders/" + connection.id + "/import";
+  const recording = { provider: "storage", kind: "files", title: "会議", externalId: "a".repeat(64), createdAt: Date.now(),
+    audio: { filename: "会議.wav", contentType: "audio/wav", size: 1024 } };
+  const input = { recording, expectedFolderId: null, attempt: "original" };
+  expect((await call(path, "POST", { ...input, expectedFolderId: "changed" })).status).toBe(409);
+  expect((await call(path, "POST", { ...input, recording: { ...recording, segments: local.segments } })).status).toBe(400);
+  const first = await result<{ id: string; claim: string }>(call(path, "POST", input), 201);
+  expect(first.claim).toBeTruthy();
+  expect(await result(call(path, "POST", input), 201)).toMatchObject({ claim: first.claim, id: first.id });
+  expect(await result(call(path, "POST", { ...input, attempt: "other" }), 202)).toMatchObject({ id: first.id, status: "pending" });
+});
+
+test("Comu account secrets stay in encrypted storage", async () => {
+  const { connection } = await create({ provider: "comu", label: "Comu", paths: ["comu-rest"], credentials: { COMU_API_KEY: "kb_example" } });
+  expect(connection).toMatchObject({ cloud: true, hasCredentials: true, bridgeEligible: false });
+  expect(JSON.stringify(await list())).not.toContain("kb_example");
+  expect((await resolveSource(env, connection.id, "everyone", "cloud")).secrets.COMU_API_KEY).toBe("kb_example");
+});

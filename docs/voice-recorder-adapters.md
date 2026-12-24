@@ -2,6 +2,27 @@
 
 Use **Recorders** to connect your own accounts or devices, sync notes and import selected files. Start with one recording whose participants consent to the import and its destination. Review workspace visibility and transcription costs before enabling unattended deliveries.
 
+## USB recorder or SD card
+
+1. Connect the recorder with a USB data cable or insert its memory card. Select file transfer mode if necessary.
+2. Open **Recorders → USB recorder or SD card**. Choose the recording folder or select individual files.
+3. Review the files. The browser reads subfolders and calculates a content ID locally. The date is the file modification date. Correct it during review if necessary.
+4. Choose **Select new** or select individual recordings. Check possible multitrack groups separately. Choose one track from each group. Separate files, including consecutive parts, create separate meetings.
+5. Check the language and destination. Select **Import recordings**. This saves one storage connection for your account and sends the selected files in sequence. A new destination applies to future imports.
+6. If the drive disconnects, reconnect it. Select the remaining files again on the results page. Retry before you close the page.
+
+The storage importer accepts PCM WAV and MP3 files up to 4 GiB each. It checks file headers. A damaged file can still fail during transcription. Export floating-point WAV, DSS and WMA recordings as PCM WAV or MP3 first. The drive must be accessible from the operating system. No local service is necessary.
+
+In browsers with directory handles, you can remember one folder in this browser. Select **Check for new recordings** to read the folder again. **Forget folder** removes the local reference. The browser can request permission again. No background scan runs.
+
+The list uses local import history. On another browser, a file can appear new. The server checks the content ID again for the same connection. Renaming a file does not change this ID. The **Import audio file** shortcut uses separate history. Removing and recreating a connection can cause duplicate imports.
+
+## Comu
+
+Select **Comu** to import audio exported from the app. To test account setup, build with `VITE_COMU_PREVIEW=1`. Keep this option off for production until a Japanese account and device have passed verification. Follow the [Comu instructions](https://openapi.comu.com/api-key-apply.html) to create a key. Enter the key in the setup form. Never include it in build settings. The Worker uses the existing encrypted credential store.
+
+Select **Choose notes**, select the notes, then review the import. The Worker requests transcripts and summaries only. If a note is incomplete, wait for Comu to finish and try again. Use **More recorders** for other devices. Saved devices stay in the main list.
+
 ## Connect a recorder
 
 Open **Recorders**. Select the brand of your recorder. Then select the task. Give each account or device a name. Choose **Unassigned** or a folder you own and can edit. A shared edit grant alone is insufficient. Imported meetings inherit workspace and project visibility. A deleted, transferred or inaccessible destination stops future imports until you edit it. Audio without imported text starts ordinary transcription and may incur charges.
@@ -50,6 +71,8 @@ Each path has its own ID in [the catalog](../shared/recorders/catalog.ts). Offic
 
 | Family and path ID | Mode and content | Standing | Status |
 | --- | --- | --- | --- |
+| USB or SD card `storage-files` | Browser file or folder selection | Local | PCM WAV and MP3 |
+| Comu `comu-rest` | Account transcripts and summaries | [Comu API](https://openapi.comu.com/) | Preview |
 | Plaud `plaud-mcp` | Remote or stdio MCP, transcript and notes | Official | Implemented |
 | Plaud `plaud-cli` | Local CLI audio download, portable Developer API helper | Official | Implemented |
 | Plaud `plaud-embedded` | Partner SDK | Official | Stub, all capabilities off |
@@ -177,7 +200,7 @@ Run `npm run typecheck`, `npm test`, `npm run build` and the equivalent commands
 **Before merging to an auto-deployed branch or updating a running Worker**, verify the Worker, account, D1 database and environment. Record a D1 Time Travel recovery point or protected backup. Rehearse on populated staging. Retain the two existing recorder secrets.
 
 1. For hosted credentials and webhooks, generate a separate 32-byte key per environment with `openssl rand -base64 32`. Keep the full `k1:<output>` ring in a password manager separate from D1. Check `npx wrangler secret list` first. Preserve any existing ring. Supply the complete value interactively using `npx wrangler secret put ENCRYPTION_KEY` and verify the binding name. Use a different development key in ignored `.dev.vars`. Never expose it to Vite. A local-only installation can omit it. Missing or malformed rings return 503 on secret use. Listing, local ingestion, token management, full credential removal, disconnect and deprecated env sources work without it.
-2. Run `npx wrangler d1 migrations apply DB --local`. Check `npx wrangler d1 migrations list DB --remote` on each reviewed target, then run `npx wrangler d1 migrations apply DB --remote` **before new code receives traffic**. Verify migrations through 0021, `recorder_connections`, its indexes, the `recorder_maintenance` cursor, old row counts and `PRAGMA foreign_key_check`. Stop on failure. The initial migration step of `npm run deploy` tolerates errors for bootstrap. The previous Worker can run with both migrations applied.
+2. Run `npx wrangler d1 migrations apply DB --local`. Check `npx wrangler d1 migrations list DB --remote` on each reviewed target, then run `npx wrangler d1 migrations apply DB --remote` **before new code receives traffic**. Verify migrations through 0022, `recorder_connections`, its indexes, the `recorder_maintenance` cursor, old row counts and `PRAGMA foreign_key_check`. Stop on failure. The initial migration step of `npm run deploy` tolerates errors for bootstrap. Migration 0022 replaces the connection table and copies the existing rows. Back up the database before the upgrade.
 3. Verify `DB`, `FILES`, `RECORDER_LIMIT`, `RECORDER_SYNC`, `PROCESS`, daily cleanup and public HTTPS `APP_URL`. On a fresh button deployment let provisioning create resources, then check migrations and set the secret before enabling hosted connections. Follow the separate [large recording policy](../README.md#who-can-sign-in) for ElevenLabs. Smoke-test a legacy source, a local file, hosted Test and sync, rejected and accepted deliveries, token upload and revocation and cross-user denial using consenting test accounts.
 
 ### Key rotation
@@ -193,7 +216,7 @@ SELECT credentials_key_id, webhook_secret_key_id, previous_webhook_secret_key_id
 FROM recorder_connections GROUP BY 1, 2, 3;
 ```
 
-Keep recovery keys for the backup and rollback period. On decryption errors restore the protected ring first. If lost permanently, replace affected credentials and recreate push bindings. Never log or export decrypted values. To roll back, pause deliveries and bridges, drain or stop D1-backed jobs and restore the prior Worker and frontend. Keep 0020 and 0021, the entire keyring, legacy configuration and meeting files. The old resolver sees only env IDs. Restore compatible code and keys before resuming new callbacks.
+Keep recovery keys for the backup and rollback period. On decryption errors restore the protected ring first. If lost permanently, replace affected credentials and recreate push bindings. Never log or export decrypted values. To roll back, pause deliveries and bridges, drain or stop D1-backed jobs and restore the prior Worker and frontend. Keep migrations 0020 through 0022, the entire keyring, legacy configuration and meeting files. The old resolver sees only env IDs. Restore compatible code and keys before resuming new callbacks.
 
 ## Deprecated server configuration
 

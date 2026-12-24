@@ -4,6 +4,7 @@ import { ApiError, disconnect, issueBridge, revokeBridge, rotateWebhook, testCon
 import { Confirm } from "../Library";
 import { T, when } from "../prefs";
 import { useApp } from "../store";
+import { forget, scope } from "./storage";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { Copy, feedback, Proof, useProofLifetime } from "./Proof";
 
@@ -15,7 +16,7 @@ function bridgeCommand(s: Connection) {
 }
 type Action = (active: () => boolean) => Promise<void>;
 export function ConnectionActions({ source: s }: { source: Connection }) {
-  const { show, changed, say } = useApp(), [busy, setBusy] = useState(false);
+  const { show, changed, say, session } = useApp(), [busy, setBusy] = useState(false);
   const begin = useProofLifetime();
   async function run(work: Action) {
     if (busy) return;
@@ -52,7 +53,12 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
       <button className="button" disabled={busy} onClick={() => show(<ConnectionDialog provider={s.provider} old={s} />)}>{T("Edit", "編集")}</button>
       {s.cloud && <button className="button" disabled={busy} onClick={() => void run(test)}>{T("Test connection", "接続をテスト")}</button>}
       <button className="button plain danger" disabled={busy} onClick={() => confirm(remove,
-        T("Imported meetings stay. Deliveries and bridge access stop. Reconnecting can import duplicates.", "取り込んだ記録は残ります。配信とブリッジの利用は停止します。再接続すると重複して取り込む場合があります。"), () => disconnect(s))}>{remove}</button>
+        T("Imported meetings stay. Deliveries and bridge access stop. Reconnecting can import duplicates.", "取り込んだ記録は残ります。配信とブリッジの利用は停止します。再接続すると重複して取り込む場合があります。"), async () => {
+          await disconnect(s);
+          if (s.provider === "storage") {
+            await forget(scope(session.me?.id ?? "everyone", s.id)).catch(() => {});
+          }
+        })}>{remove}</button>
     </div>
     <details><summary>{T("Advanced", "詳細設定")}{s.hasWebhookSecret && T(" & webhooks", "・ウェブフック")}{s.bridgeEligible && T(" & bridge", "・ブリッジ")}</summary>
       <div className="recorder-details">

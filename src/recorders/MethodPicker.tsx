@@ -8,6 +8,7 @@ import { Device } from "./icons";
 
 export function methods() {
   return {
+    "comu-rest": [T("Import notes from Comu", "Comu のノートを取り込む"), T("In Comu, go to Me → Developers → API Keys. Create a key and paste it here.", "Comu で「Me」→「Developers」→「API Keys」を開きます。キーを作成して、ここに貼り付けてください。")],
     "omi-gatt": [T("Record over Bluetooth", "Bluetooth で録音"), T("Turn on your Omi and keep it nearby. Select it in the Bluetooth list to start recording.", "Omi の電源を入れて近くに置きます。端末を選ぶと録音が始まります。停止して取り込むと保存されます。")],
     "omi-rest": [T("Import conversations", "会話を取り込む"), T("Create an API key in Omi’s developer settings. Paste it here to import saved conversations.", "Omi の開発者設定で API キーを作成し、ここに貼り付けてください。")],
     "pocket-rest": [T("Import from Pocket", "Pocket から取り込む"), T("In Pocket, open Settings → Developer → API keys. Create a key and paste it here.", "Pocket の「設定」→「開発者」→「API キー」でキーを作成し、ここに貼り付けてください。")],
@@ -33,16 +34,18 @@ export function available(id: string) {
 
 export type Method = keyof ReturnType<typeof methods>;
 
-export function AudioUpload() {
+export function AudioUpload({ primary = false }: { primary?: boolean } = {}) {
   const { busy, show } = useApp();
-  return <button className="button audio-upload" disabled={busy} onClick={() => show(<UploadDialog />)}>
+  return <button className={"button audio-upload" + (primary ? " primary" : "")} disabled={busy} onClick={() => show(<UploadDialog />)}>
     <Icon n="fileUp" size={18} />{T("Import audio file", "音声ファイルを取り込む")}
   </button>;
 }
 
-export function MethodPicker({ provider, choose, disabled }: { provider: Provider; choose(id: Method): void; disabled: boolean }) {
+export function MethodPicker({ provider, choose, disabled }: { provider: Exclude<Provider, "storage">; choose(id: Method): void; disabled: boolean }) {
+  const preview = import.meta.env.VITE_COMU_PREVIEW === "1";
   const bluetooth = available("omi-gatt");
   const descriptions = {
+    comu: !preview ? T("Export the audio from your Comu app. Then select the file here to transcribe it.", "Comu アプリから音声を出力します。ここでファイルを選択して文字起こしを開始します。") : T("Choose transcripts and summaries from your Comu account, or import an audio file you exported.", "Comu アカウントから文字起こしと要約を選択するか、出力した音声ファイルを取り込みます。"),
     plaud: T("Import transcripts and summaries from Plaud Cloud. For audio, choose a file from your device.", "Plaud Cloud から文字起こしと要約を取り込みます。音声は端末からファイルを選択してください。"),
     omi: bluetooth ? T("Record with a nearby Omi, or import past conversations from your account.", "近くの Omi で録音するか、アカウントから過去の会話を取り込みます。")
       : T("Import past conversations from your Omi account.", "Omi アカウントから過去の会話を取り込みます。"),
@@ -53,7 +56,8 @@ export function MethodPicker({ provider, choose, disabled }: { provider: Provide
     hidock: available("hidock-jensen") ? T("USB import is experimental. Close the HiDock app and connect your dock by USB.", "USB 取り込みは試験運用中です。HiDock アプリを終了し、USB で接続してください。")
       : T("To import over USB, open this page in Chrome or Edge on your computer.", "USB で取り込むには、パソコンの Chrome または Edge でこのページを開いてください。"),
   };
-  const primary: Record<Provider, [Method, string]> = {
+  const primary: Record<typeof provider, [Method, string]> = {
+    comu: ["comu-rest", T("Set up Comu (preview)", "Comu を設定（プレビュー）")],
     plaud: ["plaud-mcp", T("Set up Plaud Cloud", "Plaud Cloud を設定")],
     omi: bluetooth ? ["omi-gatt", T("Record with Bluetooth", "Bluetooth で録音")] : ["omi-rest", T("Import past conversations", "過去の会話を取り込む")],
     pocket: ["pocket-rest", T("Set up Pocket", "Pocket を設定")],
@@ -71,10 +75,10 @@ export function MethodPicker({ provider, choose, disabled }: { provider: Provide
     <div className="recorder-hero"><Device provider={provider} /></div>
     <h2>{names[provider]}</h2>
     <p>{descriptions[provider]}</p>
-    {available(id) && <button className="button primary" data-method={id} disabled={disabled} onClick={() => choose(id)}>
+    {available(id) && (provider !== "comu" || preview) && <button className="button primary" data-method={id} disabled={disabled} onClick={() => choose(id)}>
       <Icon n={id === "omi-gatt" ? "wave" : id.endsWith("usb") || id === "onemira-okf" || id === "hidock-jensen" ? "fileUp" : "cloud"} size={19} />{title}
     </button>}
-    {provider === "plaud" && <AudioUpload />}
+    {(provider === "plaud" || provider === "comu") && <AudioUpload primary={provider === "comu" && !preview} />}
     {provider === "omi" && bluetooth && <button className="button" disabled={disabled} data-method="omi-rest" onClick={() => choose("omi-rest")}>{T("Import past conversations", "過去の会話を取り込む")}</button>}
     {!!advanced?.length && <details>
       <summary>{T("Advanced options", "詳細設定")}</summary>

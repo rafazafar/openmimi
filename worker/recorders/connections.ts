@@ -200,6 +200,7 @@ export async function save(env: Env, user: User, origin: string, input: unknown,
           .bind(...Object.values(insert)).run();
       }
     } catch (e) {
+      if (provider === "storage" && e instanceof Error && e.message.includes("UNIQUE constraint failed: recorder_connections.user_id")) throw stale();
       if (attempt < 2 && e instanceof Error && /UNIQUE constraint failed: recorder_connections\.(id|webhook_id)/.test(e.message)) continue;
       throw e;
     }

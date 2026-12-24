@@ -27,6 +27,8 @@ function manifest(s: Source, b: Fields) {
   if (raw.audio && !paths.some((p) => p.capabilities.audio)) throw bad("Local audio disabled.", 403);
   check(!raw.audio || raw.createdAt != null, "An audio manifest needs a stable creation time.");
   const m = normalizeRecording({ ...raw, provider: s.provider });
+  if (s.provider === "storage") check(m.audio && ["audio/wav", "audio/mpeg"].includes(m.audio.contentType)
+    && /^[0-9a-f]{64}$/.test(m.externalId) && !m.translation && !b.attach);
   // Only accept collections the configured local adapter produces.
   const kind = s.provider === "onemira" ? "sessions" : s.provider === "omi" ? "live" : "files";
   check(m.kind === kind, "Unexpected recording kind.");

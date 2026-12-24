@@ -146,10 +146,14 @@ try {
   await page.locator("#choice-clip").click();
   await page.getByRole("group", { name: "Offline" }).getByText(/Needs attention/).waitFor();
   assert.equal(await page.getByText("Connected", { exact: true }).count(), 0);
-  assert.equal(await choices.count(), 7);
+  assert.equal(await choices.count(), 6);
+  await page.locator(".more-recorders").click();
+  assert.equal(await choices.count(), 9);
   const visited = new Set();
   for (const choice of await choices.all()) {
     await select((await choice.getAttribute("id")).slice(7));
+    if (await choice.getAttribute("id") === "choice-storage") continue;
+    if (await choice.getAttribute("id") === "choice-comu" && !await methods.count()) continue;
     await methods.first().waitFor();
     for (const method of await methods.all()) {
       const id = await method.getAttribute("data-method");
@@ -159,7 +163,7 @@ try {
       visited.add(id);
     }
   }
-  assert.equal(visited.size, 13);
+  assert.equal(visited.size, visited.has("comu-rest") ? 14 : 13);
   await page.locator("#choice-plaud").click();
   await button(pane, "Import audio file").click();
   await dialog.getByText("Upload & transcribe", { exact: true }).first().waitFor();

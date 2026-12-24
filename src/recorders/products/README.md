@@ -11,3 +11,5 @@ GPT Image generated these renders from manufacturer references. Each image repre
 | essential.webp | [Nothing Ear (note)](https://us.nothing.tech/products/ear-note/) |
 | onemira.webp | [OneMira C1](https://onemira.com/docs/unboxing) |
 | hidock.webp | [HiDock H1E](https://jp.hidock.com/cdn/shop/t/73/assets/hd-nav-h1e.png?v=141239920109456237651796874718) |
+| storage.webp | Sony IC recorder, ZOOM handheld recorder and SD card |
+| comu.webp | [Comu Action Pro](https://jp.comu.com/) |

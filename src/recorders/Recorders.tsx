@@ -9,6 +9,7 @@ import { ConnectionDialog, sharedWarning } from "./ConnectionDialog";
 import { type Catalog, families, showPromo } from "./families";
 import { Device, Devices } from "./icons";
 import { AudioUpload, MethodPicker, type Method } from "./MethodPicker";
+import { StorageImport, storageName } from "./StorageImport";
 import { RecorderPanel } from "./RecorderPanel";
 
 const guide = "https://github.com/rafazafar/openmimi/blob/main/docs/voice-recorder-adapters.md";
@@ -40,7 +41,7 @@ export function RecorderPromo({ placement = "notice", onOpen }: { placement?: "n
   if (placement === "sidebar") return <section className="recorder-card">
     <Link to="/recorders">
       <h2>{T("Use a voice recorder?", "録音を取り込む")}</h2>
-      <p>{T("Import recordings from Plaud, Omi, Pocket and more.", "Plaud、Omi、Pocket などの録音を取り込めます。")}</p>
+      <p>{T("Import audio from a USB recorder, SD card, Plaud or Comu.", "ICレコーダー、SDカード、Plaud、Comu の音声を取り込めます。")}</p>
       <span className="link">{action}<Icon n="right" size={14} /></span>
     </Link>
     {dismiss}
@@ -81,7 +82,10 @@ export function RecordersPage() {
     addEventListener("pagehide", close);
     return () => { removeEventListener("pagehide", close); close(); };
   }, [session, show]);
+  const [more, setMore] = useState(false);
   const all = families(data);
+  const extra = all.filter(f => !f.sources.length && !["storage","plaud","comu"].includes(f.provider));
+  const expanded = more || extra.some(f => f.provider === selection);
   const family = all.find(f => f.sources.some(s => s.id === working)) ?? all.find(f => f.provider === selection) ?? all[0]!;
   const { provider, sources } = family;
   const viewing = !!sources.length && !adding;
@@ -122,6 +126,16 @@ export function RecordersPage() {
     else if (adding) { setAdding(false); focus("recorder-pane"); }
     else switchView();
   }
+  function choice(f: typeof family) {
+    return <button key={f.provider} id={"choice-" + f.provider} className="recorder-choice"
+          aria-pressed={provider === f.provider} aria-controls="recorder-pane" disabled={blocked}
+          onClick={() => switchView(f.provider)}>
+          <span className="recorder-art"><Device provider={f.provider} /></span>
+          <span><b>{f.provider === "storage" ? storageName() : f.name}</b>{!!f.sources.length && <em>{T("Saved", "登録済み")}</em>}
+            <small>{f.provider === "storage" ? T("ZOOM, Sony, QZT and more", "ZOOM、Sony、QZT など") : f.models.join(", ")}</small></span>
+          <Icon n="right" size={17} />
+        </button>;
+  }
   return <div className="card recorders apps"><div className={"recorder-wrap" + (open || blocked ? " detail-open" : "")}>
     <header className="recorder-heading">
       <h1>{title} {data === undefined && <i className="spin" role="status" aria-label={T("Loading", "読み込み中")} />}</h1>
@@ -137,20 +151,21 @@ export function RecordersPage() {
       if (e.key === "Escape" && !blocked && !dialog && !e.defaultPrevented && !(e.target instanceof HTMLSelectElement)) back();
     }}>
       <div className="recorder-list">
-        {all.map(f => <button key={f.provider} id={"choice-" + f.provider} className="recorder-choice"
-          aria-pressed={provider === f.provider} aria-controls="recorder-pane" disabled={blocked}
-          onClick={() => switchView(f.provider)}>
-          <span className="recorder-art"><Device provider={f.provider} /></span>
-          <span><b>{f.name}</b>{!!f.sources.length && <em>{T("Saved", "登録済み")}</em>}
-            <small>{f.models.join(", ")}</small></span>
-          <Icon n="right" size={17} />
-        </button>)}
+        {all.filter(f => !extra.includes(f)).map(choice)}
+        {!!extra.length && <button className="more-recorders" disabled={blocked} aria-expanded={expanded} onClick={() => {
+          if (extra.includes(family)) switchView(all[0]!.provider);
+          setMore(!expanded);
+        }}><span>{extra.slice(0,3).map(f => <Device key={f.provider} provider={f.provider} />)}</span>
+          {T("More recorders", "その他のレコーダー")}<Icon n="right" size={16} /></button>}
+        {expanded && extra.map(choice)}
       </div>
       <section id="recorder-pane" className="recorder-pane" aria-label={family.name} tabIndex={-1}>
         {!method && !blocked && <button className={adding ? "pane-back" : "pane-back mobile-back"} onClick={back}>
           <Icon n="left" size={16} />{adding ? T("Back", "戻る") : title}
         </button>}
-        {method ? <ConnectionDialog key={session.me?.id + method} provider={provider} method={method} onLock={setLocked} back={back}
+        {provider === "storage" ? <StorageImport key={session.me?.id} source={sources.find(s => s.managedBy === "user")}
+          disabled={!data || !!catalog?.stale} lock={setLocked} activate={() => { select("storage"); setOpen(true); }} />
+        : method ? <ConnectionDialog key={session.me?.id + method} provider={provider} method={method} onLock={setLocked} back={back}
           onCreated={id => { setCreated(id); choose(undefined); setAdding(false); }} />
         : viewing ? <div className="saved-recorders" key={provider}>
           <div className="recorder-hero"><Device provider={provider} /></div>

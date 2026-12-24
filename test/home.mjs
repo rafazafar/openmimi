@@ -62,9 +62,11 @@ try {
     await page.keyboard.press("Enter");
     await page.locator(".recorders h1").waitFor();
     const cards = page.locator(".recorder-art img");
-    assert.equal(await cards.count(), 7);
+    assert.equal(await cards.count(), 3);
+    await page.locator(".more-recorders").click();
+    assert.equal(await cards.count(), 9);
     await cards.evaluateAll(images => Promise.all(images.map(image => image.decode())));
-    assert.equal(new Set(await cards.evaluateAll(images => images.map(image => image.src))).size, 7);
+    assert.equal(new Set(await cards.evaluateAll(images => images.map(image => image.src))).size, 9);
     if (process.env.SHOTS) {
       await page.setViewportSize({ width: mobile ? 390 : 1480, height: mobile ? 4200 : 1900 });
       const wrap = page.locator(".recorder-wrap");
