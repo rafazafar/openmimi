@@ -6,7 +6,7 @@ import { saveTable } from "./Library";
 import { Avatar, needsAccounts } from "./people";
 import { formatName, message, T, when } from "./prefs";
 import { folderCount, recordCount } from "./Resources";
-import { adminsOnly, Row, Toggle } from "./Settings";
+import { adminsOnly, Row, Toggle } from "./SettingsControls";
 import { useApp } from "./store";
 import { Icon, Link, Select } from "./ui";
 

@@ -1,3 +1,4 @@
+import { Confirm } from "./Confirm";
 import { type DragEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { type ExportFormat, exportMeeting, EXPORTS } from "../shared/transcript";
 import { type Folder, folderHeight, folderPath, MAX_FOLDER_DEPTH, type MeetingListItem, type Usage, type View } from "../shared/types";
@@ -5,18 +6,13 @@ import { api, type Where } from "./api";
 import { TodaysEvents } from "./Calendar";
 import { inOrder, useWays } from "./New";
 import { Creator, needsAccounts, ShareDialog } from "./people";
-import { formatName, length, N, size, stateName, T, when, words } from "./prefs";
+import { noProject, formatName, length, N, size, stateName, T, when, words } from "./prefs";
 import { ProjectInfo } from "./Project";
-import { RecorderPromo } from "./recorders/Recorders";
+import { RecorderPromo } from "./recorders/RecorderPromo";
 import { useApp, useMeetings } from "./store";
 import { Checkbox, Dialog, Empty, FileIcon, go, Icon, IconButton, type IconName, Link, Menu, type MenuItem, Off, PlaceIcon, Select, SharedTag, Star, Tabs } from "./ui";
 
 /* ---------- dialogs ---------- */
-export function Confirm({ title, action, plain, onYes, children }: { title: string; action: string; /** Nothing is lost by it. */ plain?: boolean; onYes: () => void; children: ReactNode }) {
-  const { show } = useApp();
-  return <Dialog title={title} onClose={() => show(null)} onSubmit={() => { show(null); onYes(); }}
-    actions={<><button type="button" className="button" onClick={() => show(null)}>{T("Cancel", "キャンセル")}</button><button className={`button ${plain ? "primary" : "destructive"}`}>{action}</button></>}><p>{children}</p></Dialog>;
-}
 function NameDialog({ title, label, action, value = "", max, onSave }: { title: string; label: string; action: string; value?: string; max: number; onSave: (name: string) => void }) {
   const { show } = useApp(), [name, setName] = useState(value), ok = name.trim() && name.trim() !== value;
   return (
@@ -42,7 +38,6 @@ function FolderDialog({ parent, onSave }: { parent: string | null; onSave: (name
 /** The most everyone can do in a place, counting the folders above it. */
 const openness = (all: Folder[], id: string | null) => Math.min(2, ...folderPath(all, id).map((f) => f.everyone));
 /** Where the records are that have no project. It is listed like one, but has no members and nothing to describe. */
-export const noProject = () => T("Unassigned", "未分類");
 const allProjects = () => T("All projects", "すべてのプロジェクト"), PROJECTS = "/records", ALL = "/records/all", UNASSIGNED = "/records/unassigned";
 /** The project that something would come under when it moves, unless it is in there already. Its members can open all that is in it. */
 const joins = (all: Folder[], from: string | null | undefined, to: string | null | undefined) => { const p = to ? folderPath(all, to)[0] : undefined; return p && p.id !== (from ? folderPath(all, from)[0]?.id : null) ? p : undefined; };

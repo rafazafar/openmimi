@@ -7,7 +7,7 @@ import { lineOf } from "../shared/notes";
 import { clock, exportMeeting } from "../shared/transcript";
 import type { Meeting } from "../shared/types";
 import { api, ApiError } from "./api";
-import { Confirm } from "./Library";
+import { Confirm } from "./Confirm";
 import { MindMap } from "./MindMap";
 import { message, T, TT, words } from "./prefs";
 import { useApp } from "./store";

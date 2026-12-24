@@ -1,61 +1,17 @@
+import {useCatalog} from "./useCatalog";
 import { useEffect, useState } from "react";
 import type { Provider } from "../../shared/recorders/types";
-import { recorderRequest } from "../api";
-import { setPref, T, usePrefs } from "../prefs";
+import { T } from "../prefs";
 import { useApp } from "../store";
-import { Icon, IconButton, Link } from "../ui";
-import { catalogResult, loadCatalog, type CatalogState } from "./catalog";
+import { Icon } from "../ui";
 import { ConnectionDialog, sharedWarning } from "./ConnectionDialog";
-import { type Catalog, families, showPromo } from "./families";
-import { Device, Devices } from "./icons";
+import { families } from "./families";
+import { Device } from "./icons";
 import { AudioUpload, MethodPicker, type Method } from "./MethodPicker";
 import { StorageImport, storageName } from "./StorageImport";
 import { RecorderPanel } from "./RecorderPanel";
 
 const guide = "https://github.com/rafazafar/openmimi/blob/main/docs/voice-recorder-adapters.md";
-
-function useCatalog(enabled = true, retain = false) {
-  const { session, version } = useApp(), [got, setGot] = useState<CatalogState>();
-  useEffect(() => {
-    if (!enabled || !session.signedIn) { setGot(undefined); return; }
-    let serial = 0;
-    function load() {
-      const ticket = ++serial;
-      if (!retain) setGot(undefined);
-      loadCatalog(session, version, () => recorderRequest<Catalog>("")).then((data) => {
-        if (serial === ticket) setGot((previous) => catalogResult(session, version, data, retain ? previous : undefined));
-      });
-    }
-    load();
-    addEventListener("focus", load);
-    return () => { serial++; removeEventListener("focus", load); };
-  }, [enabled, session, version, retain]);
-  return enabled && session.signedIn && got?.session === session && (retain || got.version === version) ? got : undefined;
-}
-const heading = () => T("Bring the recorder you already own", "お使いのレコーダーを\u200bそのまま活用");
-export function RecorderPromo({ placement = "notice", onOpen }: { placement?: "notice" | "sidebar" | "shortcut"; onOpen?: () => void }) {
-  const { recorderPromoDismissed } = usePrefs(), data = useCatalog(!recorderPromoDismissed)?.data;
-  if (!showPromo(recorderPromoDismissed, data)) return null;
-  const dismiss = <IconButton icon="x" size={16} label={T("Dismiss recorder suggestion", "レコーダーの案内を閉じる")} onClick={() => setPref({ recorderPromoDismissed: true })} />;
-  const action = T("View recorders", "レコーダーを見る");
-  if (placement === "sidebar") return <section className="recorder-card">
-    <Link to="/recorders">
-      <h2>{T("Use a voice recorder?", "録音を取り込む")}</h2>
-      <p>{T("Import audio from a USB recorder, SD card, Plaud or Comu.", "ICレコーダー、SDカード、Plaud、Comu の音声を取り込めます。")}</p>
-      <span className="link">{action}<Icon n="right" size={14} /></span>
-    </Link>
-    {dismiss}
-  </section>;
-  if (placement === "shortcut") return <div className="recorder-shortcut">
-    <Link to="/recorders" className="way blue"><Icon n="wave" size={20} /><span>{T("Recorders", "レコーダー")}</span></Link>
-    {dismiss}
-  </div>;
-  return <div className="notice recorder-promo">
-    <Devices />
-    <p><b>{heading()}</b> <Link className="link" to="/recorders" onClick={onOpen}>{action} →</Link></p>
-    {dismiss}
-  </div>;
-}
 
 export function RecordersPage() {
   const title = T("Recorders", "レコーダー"), catalog = useCatalog(true, true), data = catalog?.data;

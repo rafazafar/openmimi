@@ -7,7 +7,8 @@ import { ENGINES, folderPath, isWorking, type Language, type Meeting } from "../
 import { api } from "./api";
 import { AskPanel } from "./Ask";
 import { InsightsPanel } from "./Insights";
-import { Confirm, exportItems, mediaItem, save, shareItem, useActions } from "./Library";
+import { Confirm } from "./Confirm";
+import { exportItems, mediaItem, save, shareItem, useActions } from "./Library";
 import { Divider } from "./Divider";
 import type { Media } from "./embed";
 import { FindPanel } from "./Find";

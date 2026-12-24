@@ -73,3 +73,5 @@ const JA_PARTS: [RegExp, string][] = [[/^The link could not be opened \((\d+)\)\
 export const said = (text: string) => T(text, JA[text] ?? JA_PARTS.reduce((t, [r, ja]) => t.replace(r, ja), text));
 export const message = (e: unknown) => said(e instanceof Error ? e.message : String(e));
 export const words = (): Words => (prefs.lang === "ja" ? { speaker: (n) => `話者${n}`, transcript: "文字起こし" } : ENGLISH);
+
+export const noProject = () => T("Unassigned", "未分類");

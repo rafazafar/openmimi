@@ -3,7 +3,7 @@ import { type Attachment, type Bookmark, type BookmarkKind, BUILT_IN_KINDS, type
 import { clock, speakerName } from "../shared/transcript";
 import type { Meeting } from "../shared/types";
 import { api } from "./api";
-import { Confirm } from "./Library";
+import { Confirm } from "./Confirm";
 import { Avatar } from "./people";
 import { message, size, T, TT, when, words } from "./prefs";
 import { useApp } from "./store";

@@ -3,7 +3,7 @@ import type { IngestResult, NormalizedRecording, Reference, RecorderDescriptor }
 import { folderPath } from "../../shared/types";
 import { ApiError, recorderRequest, sendRecording } from "../api";
 import { T } from "../prefs";
-import { Row } from "../Settings";
+import { Row } from "../SettingsControls";
 import { useApp } from "../store";
 import { Link } from "../ui";
 import { ConnectionActions } from "./ConnectionActions";

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { BUILT_IN, type CustomTemplate, type GroupId, GROUPS, MAX_SECTIONS, type TemplateSection } from "../shared/templates";
 import { api } from "./api";
-import { Confirm } from "./Library";
+import { Confirm } from "./Confirm";
 import { needsAccounts } from "./people";
 import { message, T, TT } from "./prefs";
 import { useApp } from "./store";

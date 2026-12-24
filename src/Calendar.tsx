@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CALENDAR_DAYS, type CalendarChoice, type CalendarEvent, type CalendarProvider, CALENDARS, type CalendarView, isCalendar, MAX_CHOSEN, type Outcome, OUTCOMES } from "../shared/calendar";
 import { api } from "./api";
-import { Confirm } from "./Library";
+import { Confirm } from "./Confirm";
 import { RecordDialog } from "./New";
 import { needsAccounts } from "./people";
 import { message, T } from "./prefs";
 import { canShareSound } from "./recorder";
-import { Row, Toggle } from "./Settings";
+import { Row, Toggle } from "./SettingsControls";
 import { useApp } from "./store";
 import { Dialog, Empty, go, Icon, later, Link, Off } from "./ui";
 

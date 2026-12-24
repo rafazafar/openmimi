@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { type AskEvent, type ChatItem, type ChatMessage, MAX_QUESTION, seconds, type Source } from "../shared/ask";
 import type { Meeting } from "../shared/types";
 import { api } from "./api";
-import { Confirm } from "./Library";
+import { Confirm } from "./Confirm";
 import { message, said, T, when } from "./prefs";
 import { useApp } from "./store";
 import { go, Icon, IconButton, Link, Select } from "./ui";

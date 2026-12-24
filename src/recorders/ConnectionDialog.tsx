@@ -6,7 +6,7 @@ import { folderPath } from "../../shared/types";
 import { createConnection, editConnection, sendRecording } from "../api";
 import { inOrder } from "../New";
 import { T } from "../prefs";
-import { Row } from "../Settings";
+import { Row } from "../SettingsControls";
 import { useApp } from "../store";
 import { Checkbox, Dialog, Select, Icon } from "../ui";
 import { names } from "./families";

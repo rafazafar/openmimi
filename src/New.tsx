@@ -4,11 +4,11 @@ import { readLink } from "../shared/links";
 import { clock } from "../shared/transcript";
 import { type Folder, folderPath, type Language, LANGUAGES, MAX_SIZE } from "../shared/types";
 import { api } from "./api";
-import { message, size, spokenName, T, usePrefs } from "./prefs";
+import { noProject, message, size, spokenName, T, usePrefs } from "./prefs";
 import { canCombine, canShareSound, mobile, type Recorder } from "./recorder";
-import { RecorderPromo } from "./recorders/Recorders";
+import { RecorderPromo } from "./recorders/RecorderPromo";
 import { type Place, useApp } from "./store";
-import { Confirm, noProject } from "./Library";
+import { Confirm } from "./Confirm";
 import { Dialog, go, Icon, type IconName, Select } from "./ui";
 
 export const languageChoices = () => (Object.keys(LANGUAGES) as Language[]).map((l) => [l, spokenName(l)] as const);
