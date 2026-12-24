@@ -1,3 +1,4 @@
+import { meetingRow } from "./factories/meeting";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { AskEvent, Chat, ChatItem } from "../shared/ask";
@@ -16,7 +17,7 @@ const describe = (who: Someone, id: string, brief: string, words: string[], rev 
 async function record(owner: Someone, folderId: string | null, everyone = 2, text = "hello") {
   const id = crypto.randomUUID();
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO meetings (id, filename, language, status, content_type, size, created_at, folder_id, owner_id, everyone) VALUES (?, 'talk.mp3', 'en', 'ready', 'audio/mpeg', 1, ?, ?, ?, ?)").bind(id, Date.now(), folderId, await idOf(owner), everyone),
+    meetingRow(id, { ownerId: await idOf(owner), everyone, folderId }),
     env.DB.prepare("INSERT INTO segments VALUES (?, 0, 'speaker_0', 0, 1, ?)").bind(id, text),
   ]);
   return id;

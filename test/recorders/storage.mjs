@@ -1,18 +1,17 @@
+import { wav } from "../factories/recording.mjs";
+import { withBrowser, recorderPage } from "../helpers/browser.mjs";
+import { session as makeSession } from "../factories/user.mjs";
 // Run after npm run build. The real file worker runs against local test files.
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-try {
-  const page = await browser.newPage({ locale:"en-US", permissions:["microphone"] });
-  page.setDefaultTimeout(9000);
-  const sources = [], writes = [], errors = [];
-  page.on("pageerror", e => errors.push(e.message));
+await withBrowser(async (browser) => {
+  const { page, errors } = await recorderPage(browser, 9000);
+  const sources = [], writes = [];
   await page.route("**/*", async route => {
     const req = route.request(), path = new URL(req.url()).pathname;
     if (path === "/recorders") return route.fulfill({ path:"dist/index.html" });
     if (path.startsWith("/p/assets/")) return route.fulfill({ path:"dist"+path });
-    if (path === "/api/session") return route.fulfill({ json:{ signedIn:true, missing:[], calendars:[], workspace:{name:"Test"}, me:{id:"everyone",settings:{}} } });
+    if (path === "/api/session") return route.fulfill({ json:makeSession() });
     if (path === "/api/recorders") return route.fulfill({json:{sources, adapters:[]}});
     if (path === "/api/recorders/comu/list") return route.fulfill({json:{items:[{externalId:"n1",title:"Standup"},{externalId:"n2",title:"Planning"}]}});
     if (path === "/api/recorders/comu/pull") {
@@ -34,14 +33,6 @@ try {
     }
     return route.fulfill({json:[]});
   });
-  const wav = (name,n) => {
-    const buffer = Buffer.alloc(32044);
-    buffer.write("RIFF"); buffer.write("WAVEfmt ",8); buffer.write("data",36);
-    for (const [i,v] of [[4,32036],[16,16],[24,16000],[28,32000],[40,32000]]) buffer.writeUInt32LE(v,i);
-    for (const [i,v] of [[20,1],[22,1],[32,2],[34,16]]) buffer.writeUInt16LE(v,i);
-    buffer[44] = n;
-    return {name,buffer,mimeType:"audio/wav"};
-  };
   const click = name => page.getByRole("button",{name,exact:true}).click();
   const snap = async name => {
     if (process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+"/"+name+".png", animations:"disabled"});
@@ -56,7 +47,11 @@ try {
   assert.equal(await page.locator(".storage-selected").count(),2);
   await click("Review import");
   assert.equal(writes.length,0);
+  // Each step restores keyboard focus on the next animation frame.
+  await page.locator("#storage-step:focus").waitFor();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", {name:"Review import", exact:true}).waitFor();
+  await page.locator("#storage-step:focus").waitFor();
   await page.keyboard.press("Escape");
   assert.equal(writes.length,0);
   await page.locator("#drive-files").setInputFiles(files);
@@ -113,4 +108,4 @@ try {
   assert.equal(writes.at(-1).selection.audio,false);
   assert.deepEqual(errors, []);
   console.log("Recorder file review, cancellation, grouping, batch import and repeat selection passed");
-} finally { await browser.close(); }
+});

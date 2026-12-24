@@ -1,3 +1,4 @@
+import { meetingRow } from "./factories/meeting";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { AskEvent, Chat, ChatItem } from "../shared/ask";
@@ -10,7 +11,7 @@ afterAll(() => vi.unstubAllGlobals());
 const emma = person("emma@example.com"), ken = person("ken@example.com");
 const line = (idx: number, text: string) => ({ idx, speaker: "speaker_0", start: idx * 65, end: idx * 65 + 5, text });
 async function record(who: Someone, id: string, texts: string[], everyone = 0) {
-  await env.DB.prepare("INSERT INTO meetings (id, filename, language, status, content_type, size, created_at, owner_id, everyone) VALUES (?, ?, 'en', 'ready', 'audio/webm', 1, ?, ?, ?)").bind(id, `${id}.webm`, Date.now(), await idOf(who), everyone).run();
+  await meetingRow(id, { ownerId: await idOf(who), everyone, filename: `${id}.webm`, contentType: "audio/webm" }).run();
   await env.DB.prepare("INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?2)").bind(id, JSON.stringify(texts.map((t, i) => line(i, t)))).run();
 }
 const events = async (r: Response) => (await r.text()).trim().split("\n\n").map((x) => JSON.parse(x.slice(6)) as AskEvent);

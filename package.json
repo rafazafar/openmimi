@@ -22,7 +22,8 @@
     "lint": "tools/node_modules/.bin/eslint --config tools/eslint.config.mjs src worker shared extension bridge test",
     "check:dependencies": "tools/node_modules/.bin/depcruise --config tools/dependencies.cjs --output-type err src worker shared extension bridge",
     "format": "tools/node_modules/.bin/prettier --write",
-    "format:check": "tools/node_modules/.bin/prettier --check"
+    "format:check": "tools/node_modules/.bin/prettier --check",
+    "test:browser": "node test/home.mjs && node test/microphone.mjs && node test/recorders/browser.mjs && node test/recorders/storage.mjs"
   },
   "cloudflare": {
     "bindings": {

@@ -1,11 +1,10 @@
+import { withBrowser } from "./helpers/browser.mjs";
 // npm run build && node test/microphone.mjs
 // Serve only local build files and fixtures. Chrome uses a virtual audio input.
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
 
-const browser = await chromium.launch({ channel: "chromium", executablePath: process.env.CHROME, args: ["--use-fake-device-for-media-stream"] });
 const origin = "https://workspace.test";
-try {
+await withBrowser(async (browser) => {
   const page = await browser.newPage({ viewport: { width: 1220, height: 780 }, locale: "en-US" });
   const failures = [];
   page.on("pageerror", (e) => failures.push(e.message));
@@ -117,4 +116,4 @@ try {
   await absent();
   assert.deepEqual(failures, []);
   console.log("Microphone setup checks passed.");
-} finally { await browser.close(); }
+}, { args: ["--use-fake-device-for-media-stream"] });

@@ -1,3 +1,4 @@
+import { meetingRow } from "./factories/meeting";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { mailReady } from "../worker/mail";
@@ -21,7 +22,7 @@ const server = { ...access, RESEND_API_KEY: "re_test", EMAIL_FROM: "Mimi <mimi@e
 const ann = person("ann@example.com", server), bob = person("bob@example.com", server), cat = person("cat@example.com", server);
 async function record(everyone = 2) {
   const id = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO meetings (id, filename, title, language, status, content_type, size, created_at, owner_id, everyone, run_id) VALUES (?1, 'talk.mp3', 'Q&A <1>', 'en', 'ready', 'audio/mpeg', 1, 1, ?2, ?3, ?1)").bind(id, await idOf(ann), everyone).run();
+  await meetingRow(id, { ownerId: await idOf(ann), everyone, title: "Q&A <1>", run: id, createdAt: 1 }).run();
   return id;
 }
 const got = (n: number) => vi.waitFor(() => { expect(sent).toHaveLength(n); return sent.map((m) => m.to[0]).sort(); });
