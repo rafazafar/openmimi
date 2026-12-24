@@ -33,7 +33,7 @@ export const FolderIcon = () => <svg className="folder-icon" viewBox="0 0 24 24"
 /** The coloured mark in front of a project or folder. */
 export const PlaceIcon = ({ project }: { project: boolean }) => (project ? <svg className="folder-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 7V5.500A1.500 1.500 0 0 1 9.500 4h5A1.500 1.500 0 0 1 16 5.500V7h3.500a2 2 0 0 1 2 2v3h-19V9a2 2 0 0 1 2-2zM10 7h4V6h-4zM2.500 13.500h7.500V15h4v-1.500h7.500V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z" /></svg> : <FolderIcon />);
 /** Tells video, uploaded audio and browser recordings apart. */
-export const FileIcon = ({ type }: { type: string }) => { const k = type.startsWith("video/") ? "video" : type.startsWith("audio/webm") ? "live" : "audio"; return <span className={`file-icon ${k}`}><Icon n={k === "video" ? "screen" : k === "live" ? "mic" : "wave"} size={12} /></span>; };
+export const FileIcon = ({ type }: { type: string }) => { const k = type === "text/plain" ? "text" : type.startsWith("video/") ? "video" : type.startsWith("audio/webm") ? "live" : "audio"; return <span className={`file-icon ${k}`}><Icon n={k === "text" ? "text" : k === "video" ? "screen" : k === "live" ? "mic" : "wave"} size={12} /></span>; };
 
 /** A speaker, in the colour of the tone-n around it. */
 export const Face = () => <span className="face" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="9.500" r="3.700" /><path d="M4.800 20.500c.6-4.200 3.400-6 7.200-6s6.600 1.800 7.200 6z" /></svg></span>;

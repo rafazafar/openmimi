@@ -17,7 +17,7 @@ const PLACES: { name: string; color: string; to: (url: string) => string; d: str
 ];
 
 /** Shares one record with anyone who has the link. */
-export function PublicShare({ id, video, tabs, at }: { id: string; video: boolean; tabs: ReactNode; at?: Element | null }) {
+export function PublicShare({ textOnly, id, video, tabs, at }: { textOnly: boolean; id: string; video: boolean; tabs: ReactNode; at?: Element | null }) {
   const { session, say, show, changed } = useApp(), allowed = session.workspace?.publicLinks ?? false, [link, setLink] = useState<PublicLink | null | undefined>(undefined), [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), [secret, setSecret] = useState<string | null>(null), [qr, setQr] = useState(false);
   useEffect(() => { let stale = false; api.publicLink(id).then((l) => { if (!stale) setLink(l); }, (e) => { if (!stale) setProblem(message(e)); }); return () => { stale = true; }; }, [id]);
   const run = async (job: () => Promise<PublicLink | null>) => { setBusy(true); setProblem(""); try { setLink(await job()); changed(); return true; } catch (e) { setProblem(message(e)); return false; } finally { setBusy(false); } };
@@ -36,7 +36,7 @@ export function PublicShare({ id, video, tabs, at }: { id: string; video: boolea
           <h3>{T("What do you want to share?", "共有する内容")}</h3>
           <div className="part-choices">{part("transcript", "text", T("Transcript", "文字起こし"))}{part("notes", "list", T("Minutes", "議事録"))}</div>
           <button type="button" className="button primary copy-link" onClick={() => void navigator.clipboard.writeText(url).then(() => say(T("Link copied.", "リンクをコピーしました。")), () => setProblem(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。")))}>{T("Copy Link", "リンクをコピー")}</button>
-          <div className="option"><span>{video ? T("Hide video", "動画を非表示") : T("Hide audio", "音声を非表示")}</span><Toggle on={!link.media} label={video ? T("Hide video", "動画を非表示") : T("Hide audio", "音声を非表示")} onChange={(v) => { if (!busy) void set({ media: !v }); }} /></div>
+          {!textOnly && <div className="option"><span>{video ? T("Hide video", "動画を非表示") : T("Hide audio", "音声を非表示")}</span><Toggle on={!link.media} label={video ? T("Hide video", "動画を非表示") : T("Hide audio", "音声を非表示")} onChange={(v) => { if (!busy) void set({ media: !v }); }} /></div>}
           <div className="option"><span>{T("Link expiration", "リンクの有効期限")}</span><Select aria-label={T("Link expiration", "リンクの有効期限")} disabled={busy} value={link.expiresAt === null ? "never" : "now"} onChange={(d) => { if (d !== "now") void set({ days: d === "never" ? null : Number(d) }); }}
             options={[...(link.expiresAt === null ? [] : [["now", when(link.expiresAt).slice(0, 10)] as const]), ["never", T("Never", "なし")], ...LINK_DAYS.map((d) => [String(d), T(`${d} days`, `${d}日間`)] as const)]} /></div>
           <div className="option"><span>{link.locked ? T("Password", "パスワード") : T("Add password", "パスワードを追加")}</span>{link.locked && secret === null && <button type="button" className="link" onClick={() => setSecret("")}>{T("Change", "変更")}</button>}

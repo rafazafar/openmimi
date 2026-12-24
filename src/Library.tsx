@@ -7,6 +7,7 @@ import { inOrder, useWays } from "./New";
 import { Creator, needsAccounts, ShareDialog } from "./people";
 import { formatName, length, N, size, stateName, T, when, words } from "./prefs";
 import { ProjectInfo } from "./Project";
+import { RecorderPromo } from "./recorders/Recorders";
 import { useApp, useMeetings } from "./store";
 import { Checkbox, Dialog, Empty, FileIcon, go, Icon, IconButton, type IconName, Link, Menu, type MenuItem, Off, PlaceIcon, Select, SharedTag, Star, Tabs } from "./ui";
 
@@ -94,13 +95,13 @@ export function useActions() {
       : <Confirm title={T(`Delete the folder “${f.name}”?`, `フォルダ「${f.name}」を削除しますか？`)} action={T("Delete folder", "フォルダを削除")} onYes={() => { if (location.pathname === `/folders/${f.id}`) go(f.parentId ? `/folders/${f.parentId}` : "/records"); void attempt(() => api.removeFolder(f.id), T("Folder deleted.", "フォルダを削除しました。")); }}>{f.parentId ? T(`Only the folder is deleted. The meetings and folders in it move to ${nameOf(f.parentId)}.`, `削除されるのはフォルダだけです。中の記録とフォルダは「${nameOf(f.parentId)}」に移動します。`) : T("Only the folder is deleted. The meetings and folders in it move up one level.", "削除されるのはフォルダだけです。中の記録とフォルダは1つ上の階層に移動します。")}</Confirm>),
     rename: (m: Named) => show(<NameDialog title={T("Rename", "名前を変更")} label={T("Title", "タイトル")} action={T("Save", "保存")} value={m.name} max={200} onSave={(name) => void attempt(() => api.rename(m.id, name))} />),
     askMove: (list: Named[]) => show(<MoveDialog title={T("Move to project or folder", "プロジェクト・フォルダに移動")} from={list.every((m) => m.folderId === list[0]!.folderId) ? list[0]!.folderId : undefined} onMove={(to) => void move(list.map((m) => m.id), to)} />),
-    download: (m: Named, format: ExportFormat) => attempt(async () => { save(m.name, format, exportMeeting(await api.get(m.id), format, words())); api.exported(m.id, format); }),
+    download: (m: Named, format: ExportFormat) => attempt(async () => { const content = exportMeeting(await api.get(m.id), format, words()); if (!content) throw new Error(T("This format needs a compatible transcript.", "この形式には対応する文字起こしが必要です。")); save(m.name, format, content); api.exported(m.id, format); }),
     remove: (list: Named[], then?: () => void) => { void removeMeetings(list); then?.(); },
   };
 }
 /** The menu entry for sharing, greyed out with its reason when it cannot work. */
 export const shareItem = (a: ReturnType<typeof useActions>, kind: "folders" | "meetings", x: { id: string; name: string; contentType?: string; root?: boolean }): MenuItem => ({ ...(x.root ? { label: T("Members", "メンバー"), icon: "people" as const } : { label: T("Share", "共有"), icon: "share" as const }), why: needsAccounts(), run: a.share && (() => a.share!(kind, x)) });
-export const exportItems = (run: (f: ExportFormat) => void): MenuItem[] => (Object.keys(EXPORTS) as ExportFormat[]).map((f) => ({ label: formatName(f), icon: "download", run: () => run(f) }));
+export const exportItems = (run: (f: ExportFormat) => void, m?: { timed?: boolean; segments: unknown[] }): MenuItem[] => (Object.keys(EXPORTS) as ExportFormat[]).filter((f) => !m || f === "md" || (m.segments.length && (f !== "srt" || m.timed !== false))).map((f) => ({ label: formatName(f), icon: "download", run: () => run(f) }));
 /** Saves the recording itself. The server names the file and notes the download in the activity log. */
 export const mediaItem = (m: { id: string; contentType: string }): MenuItem => ({ label: m.contentType.startsWith("video/") ? T("Video", "動画") : T("Audio", "音声"), icon: "download", run: () => { const a = document.createElement("a"); a.href = `/api/meetings/${m.id}/audio?download`; a.download = ""; a.click(); } });
 
@@ -130,11 +131,11 @@ function useDrop(to: string | null | undefined) {
 }
 
 /* ---------- table ---------- */
-const kind = (type: string) => (type.startsWith("video/") ? "video" : "audio");
-type Kind = "all" | "folder" | "audio" | "video";
+const kind = (type: string) => (type === "text/plain" ? "text" : type.startsWith("video/") ? "video" : "audio");
+type Kind = "all" | "folder" | "audio" | "video" | "text";
 function Table({ folders, meetings, showPlace }: { folders: Folder[]; meetings: MeetingListItem[]; showPlace?: boolean }) {
   const actions = useActions(), accounts = useApp().session.accounts, [only, setOnly] = useState<Kind>("all"), [oldest, setOldest] = useState(false), [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const kinds: Record<Kind, string> = { all: T("All Types", "すべての種類"), folder: folders.every((f) => f.root) ? T("Projects", "プロジェクト") : folders.some((f) => f.root) ? T("Projects and folders", "プロジェクトとフォルダ") : T("Folders", "フォルダ"), audio: T("Audio", "音声"), video: T("Video", "動画") };
+  const kinds: Record<Kind, string> = { all: T("All Types", "すべての種類"), folder: folders.every((f) => f.root) ? T("Projects", "プロジェクト") : folders.some((f) => f.root) ? T("Projects and folders", "プロジェクトとフォルダ") : T("Folders", "フォルダ"), text: T("Text", "テキスト"), audio: T("Audio", "音声"), video: T("Video", "動画") };
   const shown = useMemo(() => { const l = meetings.filter((m) => only === "all" || kind(m.contentType) === only); return oldest ? l.reverse() : l; }, [meetings, only, oldest]);
   const places = only === "all" || only === "folder" ? folders : [], chosen = shown.filter((m) => picked.has(m.id)), mayChange = chosen.every((m) => m.level === 2);
   const pick = (id: string, on: boolean) => setPicked((p) => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n; });
@@ -189,7 +190,7 @@ function MeetingRow({ m, on, onPick, dragging, showPlace }: { m: MeetingListItem
       <td className="name"><div><FileIcon type={m.contentType} /><Link to={`/m/${m.id}`}>{m.name}</Link>{m.everyone === 0 && <Private />}{m.isPublic && !state && <SharedTag />}{state && <span className={`pill ${m.status}`}>{state}</span>}{place && <span className="pill place" title={place}>{place}</span>}
         <span className="tools"><Star on={m.starred} onChange={(x) => a.star("meetings", m.id, x)} /><Menu label={m.name} items={[
           edit && { label: T("Rename", "名前を変更"), icon: "edit", run: () => a.rename(m) }, edit && { label: T("Move", "移動"), icon: "folderMove", run: () => a.askMove([m]) }, shareItem(a, "meetings", m),
-          ...(m.status === "ready" || m.status === "summarizing" ? [null, ...exportItems((f) => void a.download(m, f)), m.contentType !== "video/link" && mediaItem(m)] : []),
+          ...(m.status === "ready" || m.status === "summarizing" ? [null, ...exportItems((f) => void a.download(m, f)), m.contentType !== "text/plain" && m.contentType !== "video/link" && mediaItem(m)] : []),
           ...(edit ? [null, { label: T("Delete", "削除"), icon: "trash" as const, danger: true, run: () => a.remove([m]) }] : [])]}><IconButton icon="more" label={T(`More for ${m.name}`, `${m.name} のメニュー`)} /></Menu></span></div></td>
       <td className="long">{length(m.duration)}</td><td className="date">{when(m.createdAt)}</td><td className="who"><Creator id={m.ownerId} /></td>
     </tr>
@@ -265,6 +266,7 @@ export function Home() {
         <div className="ways-grid">{ways.map(({ icon: w, tone }) => "label" in w && (w.run
           ? <button key={w.label} type="button" className={`way ${tone}`} onClick={w.run}><Icon n={w.icon!} size={20} /><span>{w.label}</span></button>
           : <Off key={w.label} className="way" label={w.label} why={w.why}><Icon n={w.icon!} size={20} /><span>{w.label}</span></Off>))}</div>
+        <RecorderPromo />
         {projects.length > 0 && <>
           <h2>{T("Starred projects", "スター付きプロジェクト")}</h2>
           {starred.length ? <div className="quick">{starred.map((f) => <Link key={f.id} to={`/folders/${f.id}`} title={f.name}><PlaceIcon project /><span>{f.name}</span>{f.everyone === 0 && <Private />}</Link>)}</div>
@@ -366,6 +368,7 @@ export function Records({ where, about = false }: { where: Where | "all"; about?
         {here?.root && <Tabs value={about ? "about" : "records"} label={here.name} options={[["records", T("Records", "記録")], ["about", T("Project info", "プロジェクト情報")]]} onChange={(t) => go(`/folders/${here.id}${t === "about" ? "/about" : ""}`)} />}
         {here && about ? <ProjectInfo project={here} /> : <>
         {view !== "trash" && <Rescued />}
+        {(all || view === "recent") && <RecorderPromo />}
         {problem && <Failed text={problem} retry={retry} />}
         {list && folders ? list.length || inside.length ? view === "trash" ? <TrashTable meetings={list} /> : <Table folders={inside} meetings={list} showPlace={!here && folder !== null} />
           : <Empty art={v?.icon ?? "folder"} title={v?.empty ?? (here ? here.root ? T("This project is empty", "このプロジェクトは空です") : T("This folder is empty", "このフォルダは空です") : all ? T("No records yet", "記録はまだありません") : T("Nothing unassigned", "未分類の記録はありません"))}>{v?.hint ?? (here ? T("Record or upload a meeting here, or drag records in from another folder.", "ここに会議を録音・アップロードするか、別のフォルダから記録をドラッグしてください。") : all ? T("Record or upload a meeting to get started.", "会議を録音またはアップロードして始めましょう。") : T("Records saved without a project are listed here.", "プロジェクトを選ばずに保存した記録がここに表示されます。"))}</Empty> : !problem && <Loading />}

@@ -5,6 +5,7 @@ import { type Folder, folderPath, type Language, LANGUAGES, MAX_SIZE } from "../
 import { api } from "./api";
 import { message, size, spokenName, T, usePrefs } from "./prefs";
 import { canCombine, canShareSound, type Recorder } from "./recorder";
+import { RecorderPromo } from "./recorders/Recorders";
 import { type Place, useApp } from "./store";
 import { Confirm, noProject } from "./Library";
 import { Dialog, go, Icon, type MenuItem, Select } from "./ui";
@@ -47,6 +48,7 @@ export function RecordDialog({ folder = null, sound = "mic", event }: { folder?:
       <Where place={place} onChange={setPlace} />
       {problem && <p role="alert" className="problem">{problem}</p>}
       <p className="hint">{T("Tell everyone in the meeting that you are recording. The transcript appears after you finish.", "録音することを参加者全員に伝えてください。文字起こしは録音の終了後に表示されます。")}</p>
+      {!starting && <RecorderPromo onOpen={() => show(null)} />}
     </Dialog>
   );
 }

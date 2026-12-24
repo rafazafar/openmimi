@@ -62,13 +62,13 @@ function Locked({ token, onOpen }: { token: string; onOpen: () => void }) {
 function Opened({ r, token }: { r: Shared; token: string }) {
   const audio = useRef<Media>(null), list = useRef<HTMLOListElement>(null), scrolled = useRef(0), [time, setTime] = useState(0), [stage, setStage] = useState<HTMLElement | null>(null), [flat, setFlat] = useState(false), [folded, setFolded] = useState(false), [view, setView] = useState<"summary" | "map">("summary"), [tab, setTab] = useState<"notes" | "transcript">(r.notes ? "notes" : "transcript"), [copied, setCopied] = useState(false);
   const wide = useWide(), plays = r.stored || r.embed !== null, picture = !flat && (r.embed !== null || (r.stored && r.contentType.startsWith("video/"))), both = r.notes && r.transcript, notes = r.notes && (wide ? !(folded && both) : tab === "notes"), script = r.transcript && (wide || tab === "transcript");
-  const speakers = useMemo(() => [...new Set(r.segments.map((s) => s.speaker))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })), [r]), now = r.segments.findLastIndex((s) => s.start <= time + 0.05);
+  const speakers = useMemo(() => [...new Set(r.segments.map((s) => s.speaker))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })), [r]), now = r.timed === false ? -1 : r.segments.findLastIndex((s) => s.start <= time + 0.05);
   const seek = useCallback((t: number) => { setTime(t); const a = audio.current; if (a) { a.currentTime = t; void a.play().catch(() => undefined); } }, []);
   useEffect(() => { const touched = () => { scrolled.current = Date.now(); }; addEventListener("wheel", touched, { passive: true }); addEventListener("touchmove", touched, { passive: true }); return () => { removeEventListener("wheel", touched); removeEventListener("touchmove", touched); }; }, []);
   // Follows the recording, unless someone is reading elsewhere.
   useEffect(() => { if (audio.current?.paused === false && Date.now() - scrolled.current > 5000) list.current?.children[now]?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }, [now]);
   useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(t); }, [copied]);
-  const visit = (idx: number) => { const x = lineOf(r.segments, idx); if (!x) return; seek(x.start); if (!wide && both) setTab("transcript"); };
+  const visit = (idx: number) => { const x = lineOf(r.segments, idx); if (!x || !plays || r.timed === false) return; seek(x.start); if (!wide && both) setTab("transcript"); };
   // On a phone the video waits behind the minutes, so that it keeps playing.
   const s = r.summary, film = picture && <div className="stage"><div ref={setStage} /></div>;
   return (
@@ -89,10 +89,10 @@ function Opened({ r, token }: { r: Shared; token: string }) {
           {script && wide && <h2>{folded && both && <IconButton icon="unfold" label={T("Show minutes", "議事録を表示")} onClick={() => setFolded(false)} />}{T("Transcript", "文字起こし")}</h2>}
           {film}
           {script && <ol ref={list}>{r.segments.map((x, i) => <li key={x.idx} className={`tone-${speakers.indexOf(x.speaker) % 6} ${plays && i === now ? "now" : ""}`}>
-            {plays ? <button type="button" className="time" onClick={() => seek(x.start)} aria-label={T(`Play from ${stamp(x.start)}`, `${stamp(x.start)} から再生`)}>{stamp(x.start)}</button> : <span className="time">{stamp(x.start)}</span>}<Face /><div><b>{speakerName(r.speakers, x.speaker, words())}</b><p>{x.text}</p></div></li>)}</ol>}
+            {r.timed === false ? null : plays ? <button type="button" className="time" onClick={() => seek(x.start)} aria-label={T(`Play from ${stamp(x.start)}`, `${stamp(x.start)} から再生`)}>{stamp(x.start)}</button> : <span className="time">{stamp(x.start)}</span>}<Face /><div><b>{speakerName(r.speakers, x.speaker, words())}</b><p>{x.text}</p></div></li>)}</ol>}
         </section>}
       </div>
-      {plays && (!picture || stage) && <Player segments={r.segments} summary={s} key={picture ? "picture" : "sound"} audio={audio} src={r.stored ? `/p/${token}/media` : null} embed={r.embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={r.duration} start={0} time={time} onTime={setTime} marks={[]} kinds={NO_KINDS} />}
+      {plays && (!picture || stage) && <Player segments={r.timed === false ? [] : r.segments} summary={s} key={picture ? "picture" : "sound"} audio={audio} src={r.stored ? `/p/${token}/media` : null} embed={r.embed} stage={picture ? stage : null} onNoPicture={() => setFlat(true)} duration={r.duration} start={0} time={time} onTime={setTime} marks={[]} kinds={NO_KINDS} />}
     </div>
   );
 }
