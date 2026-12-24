@@ -1,7 +1,7 @@
 import { createStore, get, del, set, keys, delMany } from "idb-keyval";
 import type { Inspection } from "./inspect";
 import type { NormalizedRecording, IngestResult } from "../../shared/recorders/types";
-import type { Language } from "../../shared/types";
+import type { Language } from "../../shared/meetings";
 
 export type Directory = FileSystemDirectoryHandle & {
   requestPermission(options: { mode: "read" }): Promise<PermissionState>;

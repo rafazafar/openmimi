@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { sign } from "hono/jwt";
 import { vi } from "vitest";
-import type { Session } from "../shared/types";
+import type { Session } from "../shared/accounts";
 import app from "../worker/index";
 
 /** A stand-in for Cloudflare Access: signs people in the way it does, with a key of our own. */

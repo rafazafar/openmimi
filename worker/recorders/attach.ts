@@ -1,5 +1,5 @@
 import type { Manifest } from "../../shared/recorders/types";
-import { PART_SIZE } from "../../shared/types";
+import { PART_SIZE } from "../../shared/uploads";
 import type { User } from "../auth";
 import { audioKey } from "../db";
 import { bad } from "../http";

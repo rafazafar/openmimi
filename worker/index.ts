@@ -2,7 +2,7 @@ import { type ErrorHandler, Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
-import type { Session } from "../shared/types";
+import type { Session } from "../shared/accounts";
 import { hasAi, modelName } from "./ai";
 import { analytics } from "./analytics";
 import { ask } from "./ask";

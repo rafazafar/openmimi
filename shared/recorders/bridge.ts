@@ -1,4 +1,4 @@
-import type { UploadedPart } from "../types";
+import type { UploadedPart } from "../uploads";
 import { check, normalizeRecording } from "./normalize";
 import type { IngestResult, NormalizedAudio, NormalizedRecording } from "./types";
 

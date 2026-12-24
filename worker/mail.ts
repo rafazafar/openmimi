@@ -1,4 +1,4 @@
-import type { UserSettings } from "../shared/types";
+import type { UserSettings } from "../shared/accounts";
 import { oneMeeting, reach } from "./access";
 
 /** Emails go through Resend. Links in them need an address, because work in the background has no request to take it from. */

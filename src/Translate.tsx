@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { WRITTEN, type Written } from "../shared/languages";
-import type { Meeting } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
 import type { Translation } from "../shared/words";
 import { translationApi } from "./api/translation";
 import { Confirm } from "./Confirm";

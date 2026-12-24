@@ -1,5 +1,5 @@
 import { summaryText } from "./minutes";
-import type { Meeting, Segment } from "./types";
+import type { Meeting, Segment } from "./meetings";
 
 export type Word = { text: string; start: number | null; end: number | null; type: string; speaker_id?: string | null };
 

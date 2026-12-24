@@ -1,4 +1,4 @@
-import { MAX_SIZE } from "../../types";
+import { MAX_SIZE } from "../../uploads";
 import { decode } from "../http";
 import { check } from "../normalize";
 import type { GattTransport, WifiApTransport } from "../ports";

@@ -1,7 +1,9 @@
 import { meetingRow } from "./factories/meeting";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import type { Folder, MeetingListItem, Person, Sharing } from "../shared/types";
+import type { Folder, Sharing } from "../shared/library";
+import type { MeetingListItem } from "../shared/meetings";
+import type { Person } from "../shared/accounts";
 import { idOf, person, serveKeys, type Someone } from "./people";
 
 beforeAll(serveKeys);

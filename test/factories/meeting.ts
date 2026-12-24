@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import type { Status } from "../../shared/types";
+import type { Status } from "../../shared/meetings";
 
 type Seed = {
   ownerId?: string | null;

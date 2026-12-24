@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { type Session, VIEWS, type View } from "../shared/types";
+import { type Session } from "../shared/accounts";
+import { VIEWS, type View } from "../shared/library";
 import { accountApi } from "./api/account";
 import { ApiError } from "./api/transport";
 import { type Where } from "./api/library";

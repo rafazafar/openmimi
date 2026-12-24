@@ -1,7 +1,7 @@
 import { speechCapabilities } from "../shared/speech";
 import { useEffect, useState } from "react";
 import { areWords, distinct, MAX_BRIEF, MAX_PROJECT_WORDS, type Project } from "../shared/projects";
-import type { Folder } from "../shared/types";
+import type { Folder } from "../shared/library";
 import { isWord, MANY_WORDS, MAX_WORD } from "../shared/words";
 import { libraryApi } from "./api/library";
 import { translationApi } from "./api/translation";

@@ -6,7 +6,7 @@ import { embedAddress, type Media, steer } from "./embed";
 import { type Kinds, kindItems, manageKinds } from "./Notes";
 import { T } from "./prefs";
 import { Icon, IconButton, Menu } from "./ui";
-import type { Meeting, Segment } from "../shared/types";
+import type { Meeting, Segment } from "../shared/meetings";
 import type { Summary } from "../shared/minutes";
 import { VideoControls, speeds } from "./VideoControls";
 import { Timeline } from "./Timeline";

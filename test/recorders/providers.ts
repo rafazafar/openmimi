@@ -34,4 +34,5 @@ export async function recorderProvider(request: Request) {
     if (url.pathname.endsWith("/audio-id")) return Response.json({ success: true, data: { ...pocketHook.recording, id: "audio-id", transcript: { segments: pocketHook.transcript } } });
   }
   if (url.href === "https://cdn.test/signed" && !auth) return new Response(new Uint8Array([73, 68, 51, 4, 0, 0, 0, 0, 0, 0]), { headers: { "content-type": "audio/mpeg", "content-length": "10" } });
+  return undefined;
 }

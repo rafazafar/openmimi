@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import type { LinkChange, Meeting, MeetingListItem, PublicLink, SharedRecord } from "../shared/types";
+import type { LinkChange, PublicLink, SharedRecord } from "../shared/sharing";
+import type { Meeting, MeetingListItem } from "../shared/meetings";
 import app from "../worker/index";
 import { access, idOf, person, serveKeys, type Someone } from "./people";
 

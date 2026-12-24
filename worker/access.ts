@@ -1,4 +1,5 @@
-import type { Folder, Level, MeetingListItem, Sharing, View } from "../shared/types";
+import type { Folder, Level, Sharing, View } from "../shared/library";
+import type { MeetingListItem } from "../shared/meetings";
 import type { User } from "./auth";
 
 /*

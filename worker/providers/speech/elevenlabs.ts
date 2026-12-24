@@ -1,5 +1,5 @@
 import { NonRetryableError } from "cloudflare:workflows";
-import type { Language } from "../../../shared/types";
+import type { Language } from "../../../shared/meetings";
 import { failure } from "../failure";
 import { readLink } from "../../../shared/links";
 import type { AudioInput, SpeechProvider, Stored } from "./contract";

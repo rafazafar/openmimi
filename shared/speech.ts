@@ -1,4 +1,4 @@
-import type { SpeechEngine } from "./types";
+import type { SpeechEngine } from "./accounts";
 type Capabilities = { live: boolean; videoLinks: boolean; vocabulary: boolean; vocabularySurcharge: boolean };
 export const speechCapabilities = {
   elevenlabs: { live: true, videoLinks: true, vocabulary: true, vocabularySurcharge: true },

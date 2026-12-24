@@ -2,7 +2,7 @@ import { meetingRow } from "./factories/meeting";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { type BookmarkKind, findQuote, mergeLines } from "../shared/notes";
-import type { Meeting } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
 import { settleHighlights } from "../worker/notes";
 import { idOf, person, serveKeys } from "./people";
 

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { WorkspaceSettings } from "../shared/types";
+import type { WorkspaceSettings } from "../shared/accounts";
 import { log } from "./events";
 import { adminOnly, type App, bad, json, sendPicture, storePicture, text } from "./http";
 

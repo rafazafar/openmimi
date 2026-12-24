@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type AskEvent, type ChatItem, type ChatMessage, MAX_QUESTION, seconds, type Source } from "../shared/ask";
-import type { Meeting } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
 import { askApi } from "./api/ask";
 import { Confirm } from "./Confirm";
 import { message, said, T, when } from "./prefs";

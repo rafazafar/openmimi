@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { AskEvent, Chat, ChatItem } from "../shared/ask";
 import { talk } from "../shared/insights";
-import type { Meeting } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
 import { idOf, person, serveKeys, type Someone } from "./people";
 
 beforeAll(serveKeys);

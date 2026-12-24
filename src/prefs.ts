@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { ENGLISH, type ExportFormat, type Words } from "../shared/transcript";
-import { isLanguage, type Language, type Status } from "../shared/types";
+import { isLanguage, type Language, type Status } from "../shared/meetings";
 
 /** Choices that belong to this browser. The server does not know who is using it. */
 export type Prefs = { lang: "en" | "ja"; theme: "light" | "dark" | "device"; spoken: Language; /** Shows the original above each translated line. */ bilingual: boolean; /** What an hour of work costs, for the usage page. 0: not set. */ rate: number; currency: Currency; recorderPromoDismissed: boolean };

@@ -1,4 +1,5 @@
-import type { Segment, Usage } from "../shared/types";
+import type { Segment } from "../shared/meetings";
+import type { Usage } from "../shared/library";
 
 export const audioKey = (id: string) => `${id}/audio`;
 export const rawKey = (id: string, run: string) => `${id}/transcript-${run}.json`;

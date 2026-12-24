@@ -2,7 +2,7 @@ import { lazy, Suspense, useLayoutEffect, useState, type ComponentProps } from "
 import { catalog } from "../../shared/recorders/catalog";
 import { toolFields, type Connection, type Options } from "../../shared/recorders/connections";
 import type { Provider, NormalizedRecording } from "../../shared/recorders/types";
-import { folderPath } from "../../shared/types";
+import { folderPath } from "../../shared/library";
 import { createConnection, editConnection, sendRecording } from "../api/recorders";
 import { inOrder } from "../New";
 import { T } from "../prefs";

@@ -2,7 +2,7 @@ import { type CSSProperties, useMemo, useState } from "react";
 import { INSIGHT_KINDS, talk } from "../shared/insights";
 import { lineOf } from "../shared/notes";
 import { clock, speakerName } from "../shared/transcript";
-import type { Meeting } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
 import { meetingsApi } from "./api/meetings";
 import { T, words } from "./prefs";
 import { useApp } from "./store";

@@ -1,5 +1,5 @@
 import type { Written } from "./languages";
-import type { Language } from "./types";
+import type { Language } from "./meetings";
 
 /** Sorts and prepares a record as soon as its transcript is there, or, with `inside`, once it is in that folder. Every condition that is set must hold; every action that is set runs. */
 export type Flow = {

@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { getSignedCookie, setSignedCookie } from "hono/cookie";
 import { verifyWithJwks } from "hono/jwt";
-import type { Person, Role, UserSettings } from "../shared/types";
+import type { Person, Role, UserSettings } from "../shared/accounts";
 import type { App } from "./http";
 
 export const COOKIE = "openmimi";

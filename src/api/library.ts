@@ -1,7 +1,8 @@
 import { folderCreate, folderEdit, type FolderEdit } from "../../shared/contracts/library";
 import { send, endpoint } from "./contract";
 import type { Project } from "../../shared/projects";
-import { type Folder, type MeetingListItem, type View } from "../../shared/types";
+import { type Folder, type View } from "../../shared/library";
+import { type MeetingListItem } from "../../shared/meetings";
 import { call, read } from "./transport";
 
 /** A list of records: one of the views, or one folder, where null is outside any project. */

@@ -53,3 +53,15 @@ The Worker checks access before it processes meeting edits. Use the schemas in `
 | PUT /meetings/:id/summary | Summary, integer rev and optional language | New rev |
 
 A conflicting revision returns 409. Reload the current version before you apply another edit.
+
+## Shared data types
+
+| File in shared | Responsibility |
+| --- | --- |
+| accounts.ts | People, workspace settings and session data |
+| library.ts | Folder hierarchy, access levels and list views |
+| meetings.ts | Meeting data, transcript segments, status and input languages |
+| sharing.ts | Public links and shared records |
+| uploads.ts | Multipart sizes and part receipts |
+
+Use type-only imports for types. The compiler checks imports, return paths, overrides and switch statements.

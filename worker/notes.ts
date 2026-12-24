@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { type BookmarkKind, BUILT_IN_KINDS, findQuote, type Highlight, isColor, lineAt, lineOf, MAX_ATTACHMENT, MAX_KINDS, MAX_LINE, mergeLines } from "../shared/notes";
-import type { Segment } from "../shared/types";
+import type { Segment } from "../shared/meetings";
 import { ownerOf } from "./auth";
 import { getSegments } from "./db";
 import { log } from "./events";

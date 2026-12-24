@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, expect, test } from "vitest";
-import type { Meeting } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
 import { access, person, serveKeys } from "./people";
 
 const admin = { ...access, ADMIN_EMAIL: "boss@example.com" }, boss = person("boss@example.com", admin), member = person("m@example.com", admin);

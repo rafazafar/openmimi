@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Meeting } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
 import { meetingsApi } from "./api/meetings";
 import { message, T } from "./prefs";
 import { useApp } from "./store";

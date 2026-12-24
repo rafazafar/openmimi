@@ -1,4 +1,4 @@
-import type { Session } from "../shared/types";
+import type { Session } from "../shared/accounts";
 import { accessTo } from "./address";
 
 const KEY = "openmimi-server";

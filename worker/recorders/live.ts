@@ -1,6 +1,6 @@
 import { check, field, JSON_LIMIT, object, transcript } from "../../shared/recorders/normalize";
 import { wavHeader } from "../../shared/recorders/protocols/wav";
-import { MAX_SIZE } from "../../shared/types";
+import { MAX_SIZE } from "../../shared/uploads";
 import { bad } from "../http";
 import { guard } from "./store";
 import type { Source } from "./config";

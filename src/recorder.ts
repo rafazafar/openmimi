@@ -1,4 +1,4 @@
-import type { Language } from "../shared/types";
+import type { Language } from "../shared/meetings";
 import { canCombine, corner } from "./corner";
 import { type Listener, listen } from "./live";
 export { canCombine };

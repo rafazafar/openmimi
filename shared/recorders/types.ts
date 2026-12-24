@@ -1,6 +1,6 @@
 import type { Written } from "../languages";
 import type { Summary } from "../minutes";
-import type { Language, Segment } from "../types";
+import type { Language, Segment } from "../meetings";
 
 import type { Provider } from "./providers/registry";
 export { PROVIDERS, type Provider } from "./providers/registry";

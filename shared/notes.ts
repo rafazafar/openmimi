@@ -1,4 +1,4 @@
-import type { Segment } from "./types";
+import type { Segment } from "./meetings";
 
 export const COLORS = ["red", "orange", "yellow", "green", "blue", "purple"] as const;
 export type Color = (typeof COLORS)[number];

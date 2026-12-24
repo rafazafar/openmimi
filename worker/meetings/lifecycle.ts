@@ -1,8 +1,8 @@
-import type { Language } from "../../shared/types";
+import type { Language } from "../../shared/meetings";
 import { bad } from "../http";
 import type { ProcessParams } from "../process";
 
-import { isWorking, type Meeting, type Segment } from "../../shared/types";
+import { isWorking, type Meeting, type Segment } from "../../shared/meetings";
 import type { Written } from "../../shared/languages";
 import type { Summary } from "../../shared/minutes";
 import { batches } from "../ingest";

@@ -2,7 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { NonRetryableError } from "cloudflare:workflows";
 import { toSegments } from "../shared/transcript";
 import { readLink } from "../shared/links";
-import type { Language } from "../shared/types";
+import type { Language } from "../shared/meetings";
 import { reach } from "./access";
 import { mailReady } from "./mail";
 import { hasAi } from "./ai";
@@ -21,7 +21,7 @@ export type ProcessParams = { minutes?: { language?: string | null; template?: s
 
 /** Every write checks run_id, so a run that was replaced or whose meeting was deleted changes nothing. */
 export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
-  async run(event: Readonly<WorkflowEvent<ProcessParams>>, step: WorkflowStep) {
+  override async run(event: Readonly<WorkflowEvent<ProcessParams>>, step: WorkflowStep) {
     const { meetingId: id, from, by = "", origin } = event.payload, run = event.instanceId, { DB, FILES } = this.env;
     const finish = async (name: string, status: "ready" | "failed", error: string | null) => {
       await step.do(name, async () => {

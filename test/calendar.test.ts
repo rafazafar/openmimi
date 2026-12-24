@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { type CalendarChoice, type CalendarView, findCall, serviceOf } from "../shared/calendar";
-import type { Meeting, Session } from "../shared/types";
+import type { Meeting } from "../shared/meetings";
+import type { Session } from "../shared/accounts";
 import { access, ask, idOf, person, serveKeys, type Someone } from "./people";
 
 /** A stand-in for the provider. Each test says what it answers. */

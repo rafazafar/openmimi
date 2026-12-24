@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { capabilities, defaults, webhookAddress, type Catalog, type Connection } from "../../shared/recorders/connections";
-import type { Session } from "../../shared/types";
+import type { Session } from "../../shared/accounts";
 import { catalogResult, loadCatalog } from "../../src/recorders/catalog";
 import { families, showPromo } from "../../src/recorders/families";
 import { complete, initial, patch, payload } from "../../src/recorders/form";

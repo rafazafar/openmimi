@@ -1,4 +1,4 @@
-import type { Level } from "../../shared/types";
+import type { Level } from "../../shared/library";
 import type { User } from "../auth";
 import { log } from "../events";
 import { bad, changedOne } from "../http";

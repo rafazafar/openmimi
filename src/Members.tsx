@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Member, Role } from "../shared/types";
+import type { Member, Role } from "../shared/accounts";
 import { accountApi } from "./api/account";
 import { Avatar } from "./people";
 import { message, T, when } from "./prefs";

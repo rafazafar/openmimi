@@ -1,7 +1,8 @@
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { readLink } from "../shared/links";
-import { type Folder, folderPath, type Language, LANGUAGES } from "../shared/types";
+import { type Folder, folderPath } from "../shared/library";
+import { type Language, LANGUAGES } from "../shared/meetings";
 import { clock } from "../shared/transcript";
 import { meetingsApi } from "../src/api/meetings";
 import { libraryApi } from "../src/api/library";

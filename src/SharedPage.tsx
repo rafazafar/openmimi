@@ -2,7 +2,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { lineOf } from "../shared/notes";
 import { summaryText } from "../shared/minutes";
 import { speakerName } from "../shared/transcript";
-import type { SharedRecord } from "../shared/types";
+import type { SharedRecord } from "../shared/sharing";
 import type { Media } from "./embed";
 import { useWide } from "./Meeting";
 import { MindMap } from "./MindMap";

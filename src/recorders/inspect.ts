@@ -1,6 +1,6 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { MAX_SIZE } from "../../shared/types";
+import { MAX_SIZE } from "../../shared/uploads";
 
 export type Inspection = { hash: string; peaks?: number[]; duration: number | null; type: "audio/wav" | "audio/mpeg" }
   | { problem: "size" | "format" | "empty" | "removed" };
@@ -25,6 +25,7 @@ async function pcm(file: Blob) {
     if (id === 0x64617461 && frame && size && !(size % frame)) return { start: pos + 8, size, width, duration: size / frame / rate };
     pos += 8 + size + (size % 2);
   }
+  return undefined;
 }
 
 async function mp3(file: Blob) {

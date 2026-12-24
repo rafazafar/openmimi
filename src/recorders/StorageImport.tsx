@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { folderPath } from "../../shared/types";
+import { folderPath } from "../../shared/library";
 import { createConnection, editConnection, sendRecording } from "../api/recorders";
 import { inOrder, languageChoices } from "../New";
 import { T, usePrefs } from "../prefs";

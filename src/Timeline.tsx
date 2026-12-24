@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Summary } from "../shared/minutes";
 import { lineOf } from "../shared/notes";
 import { clock } from "../shared/transcript";
-import type { Segment } from "../shared/types";
+import type { Segment } from "../shared/meetings";
 import { T } from "./prefs";
 
 // Bound both compressed and decoded memory. Cancel large responses before reading the body.

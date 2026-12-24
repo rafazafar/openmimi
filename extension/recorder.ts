@@ -12,7 +12,7 @@ let now: { at: "idle" } | ({ at: "recording" } & Recording) | Extract<State, { a
 /** The record on the server that an upload is still filling. */
 let unfinished = "";
 const badge = (at: Badge) => tell({ to: "background", do: "badge", at });
-const mark = () => { if (now.at === "recording") return badge(now.warnings.length ? "alert" : now.recorder.paused ? "paused" : "recording"); };
+const mark = () => { if (now.at === "recording") return badge(now.warnings.length ? "alert" : now.recorder.paused ? "paused" : "recording"); return undefined; };
 /** Nothing is going on any more. */
 const rest = async (open?: string) => { now = { at: "idle" }; await tell({ to: "background", do: "done", open, unsent: (await unsaved().catch(() => [])).length }); };
 

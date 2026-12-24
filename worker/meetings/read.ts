@@ -1,6 +1,6 @@
 import type { Insight } from "../../shared/insights";
 import { readSummary } from "../../shared/minutes";
-import type { Meeting } from "../../shared/types";
+import type { Meeting } from "../../shared/meetings";
 import { oneMeeting, type Reach } from "../access";
 import { getNotes } from "./notes";
 import { getTranslations } from "./translations";

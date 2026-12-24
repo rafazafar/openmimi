@@ -1,7 +1,8 @@
 import { isWritten } from "../languages";
 import { type Block, parseSummary, type Summary } from "../minutes";
 import { MAX_LINE } from "../notes";
-import { isLanguage, MAX_SIZE, type Segment } from "../types";
+import { isLanguage, type Segment } from "../meetings";
+import { MAX_SIZE } from "../uploads";
 import type { Fields } from "./ports";
 import { type AudioManifest, type Manifest, type NormalizedAudio, type NormalizedRecording, type Provider, PROVIDERS } from "./types";
 

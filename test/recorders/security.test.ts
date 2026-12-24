@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { normalizeRecording } from "../../shared/recorders/normalize";
 import { exportMeeting } from "../../shared/transcript";
-import type { Meeting } from "../../shared/types";
+import type { Meeting } from "../../shared/meetings";
 import app from "../../worker/index";
 import { principal, envSource, sources } from "../../worker/recorders/config";
 import { ingest, ingestCloud } from "../../worker/recorders/media";

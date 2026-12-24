@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import { localPaths } from "../../shared/recorders/connections";
 import { check, field, normalizeRecording, object } from "../../shared/recorders/normalize";
 import type { Fields } from "../../shared/recorders/ports";
-import { PART_SIZE } from "../../shared/types";
+import { PART_SIZE } from "../../shared/uploads";
 import { type App, bad } from "../http";
 import { attach } from "./attach";
 import { body, changed, recorderError } from "./body";

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { WRITTEN, type Written } from "../shared/languages";
 import { clock } from "../shared/transcript";
-import type { Meeting, Segment } from "../shared/types";
+import type { Meeting, Segment } from "../shared/meetings";
 import type { Bookmark } from "../shared/notes";
 import type { Translation } from "../shared/words";
 import { translationApi } from "./api/translation";

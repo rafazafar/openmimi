@@ -1,4 +1,4 @@
-import { isWorking, type Status } from "../../shared/types";
+import { isWorking, type Status } from "../../shared/meetings";
 import { audioKey } from "../db";
 const CLAIMED = -1;
 /** Takes a record out of reach of "Restore" before it is deleted. False when somebody restored it first. */

@@ -1,10 +1,41 @@
 {
   "compilerOptions": {
-    "target": "ES2024", "module": "ESNext", "moduleResolution": "bundler",
-    "lib": ["ES2024", "DOM", "DOM.Iterable"], "jsx": "react-jsx",
-    "strict": true, "noUncheckedIndexedAccess": true, "noUnusedLocals": true, "noUnusedParameters": true,
-    "skipLibCheck": true, "noEmit": true, "allowImportingTsExtensions": true, "types": ["vite/client", "@cloudflare/vitest-plugin/types", "node", "chrome"]
+    "target": "ES2024",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ES2024",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": [
+      "vite/client",
+      "@cloudflare/vitest-plugin/types",
+      "node",
+      "chrome"
+    ],
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true
   },
-  "include": ["worker", "shared", "src", "test", "extension", "*.ts"],
-  "exclude": ["extension/dist"]
+  "include": [
+    "worker",
+    "shared",
+    "src",
+    "test",
+    "extension",
+    "*.ts"
+  ],
+  "exclude": [
+    "extension/dist"
+  ]
 }

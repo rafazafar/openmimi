@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { isWritten } from "../shared/languages";
-import { type Member, type Person, type Role, ROLES, type UserSettings } from "../shared/types";
+import { type Member, type Person, type Role, ROLES, type UserSettings } from "../shared/accounts";
 import { isFirstAdmin } from "./auth";
 import { log } from "./events";
 import { adminOnly, type App, bad, changedOne, json, sendPicture, storePicture, text } from "./http";
