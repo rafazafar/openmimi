@@ -1,3 +1,5 @@
+import { folderCreate, folderEdit, type FolderEdit } from "../../shared/contracts/library";
+import { send } from "./contract";
 import type { Project } from "../../shared/projects";
 import { type Folder, type MeetingListItem, type View } from "../../shared/types";
 import { call, read } from "./transport";
@@ -14,10 +16,10 @@ export const libraryApi = {
   restore: (id: string) => call(`/trash/${id}/restore`, "POST"),
   removeForever: (id: string) => call(`/trash/${id}`, "DELETE"),
   folders: () => read<Folder[]>("/folders"),
-  makeFolder: async (name: string, parentId: string | null, hidden: boolean) =>
-    (await (await call("/folders", "POST", { name, parentId, private: hidden })).json()) as { id: string },
-  changeFolder: (id: string, change: { name?: string; parentId?: string | null }) =>
-    call(`/folders/${id}`, "PATCH", change),
+  makeFolder: (name: string, parentId: string | null, hidden: boolean) =>
+    send(folderCreate, folderCreate.path, { name, parentId, private: hidden }),
+  changeFolder: (id: string, change: FolderEdit) =>
+    send(folderEdit, folderEdit.path.replace(":id", encodeURIComponent(id)), change),
   project: (id: string) => read<Project>(`/projects/${id}`),
   describe: async (id: string, p: Project) =>
     ((await (await call(`/projects/${id}`, "PUT", p)).json()) as { rev: number }).rev,
