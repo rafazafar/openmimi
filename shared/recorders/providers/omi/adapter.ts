@@ -1,8 +1,8 @@
-import { descriptor } from "./catalog";
-import { page, pathId, rest } from "./http";
-import { check, field, list, minutes, object, recording, transcript } from "./normalize";
-import type { HttpTransport } from "./ports";
-import type { RecorderAdapter } from "./types";
+import { descriptor } from "../../catalog";
+import { page, pathId, rest } from "../../http";
+import { check, field, list, minutes, object, recording, transcript } from "../../normalize";
+import type { HttpTransport } from "../../ports";
+import type { RecorderAdapter } from "../../types";
 
 export function omiRecording(value: unknown, kind = "conversations") {
   const v = object(value);

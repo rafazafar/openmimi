@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { comu } from "../../shared/recorders/comu";
+import { comu } from "../../shared/recorders/providers/comu/adapter";
 import { wav } from "../../shared/recorders/protocols/wav";
 import { inspect } from "../../src/recorders/inspect";
 

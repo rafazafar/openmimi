@@ -18,3 +18,11 @@ Run `npm run typecheck`, `npm test`, `npm run build` and `npm run build:extensio
 Run `npm run build` and then `npm run test:browser` with Chromium installed.
 Set `CHROME` to use a specific executable. Each browser test uses a separate browser and synthetic data.
 Use the factories in `test/factories` to create fresh data for each test. Use `meetingRow` in a D1 batch or call its `run()` method.
+
+## Add a recorder with a cloud API
+
+1. Add a folder in `shared/recorders/providers`. Put public metadata in `manifest.ts` and the implementation in `adapter.ts`. Use the name of the credential field only. Keep credentials on the server.
+2. Register the manifest in `shared/recorders/providers/registry.ts`. The first path is the default in the connection form. Declare the supported filters, import options and paths.
+3. Register the constructor in `worker/recorders/providers.ts`. REST probes list one item. MCP probes check tool names. Keep webhook verification and hardware transports specific to each protocol.
+4. Add synthetic responses to the recorder tests. Run `npm test -- test/recorders`. The manifest tests check each provider and reject missing credentials.
+5. Run the browser checks. For bridge changes, run `npm ci --prefix bridge`, `npm --prefix bridge run typecheck`, `npm --prefix bridge test` and `npm --prefix bridge run build`.

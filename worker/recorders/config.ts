@@ -1,13 +1,7 @@
-import { comu } from "../../shared/recorders/comu";
-import { descriptor } from "../../shared/recorders/catalog";
-import { essential, type EssentialTools } from "../../shared/recorders/essential";
+import { descriptor, manifests } from "../../shared/recorders/catalog";
+import type { EssentialTools } from "../../shared/recorders/providers/essential/adapter";
 import { https } from "../../shared/recorders/http";
-import { mcpHttp } from "../../shared/recorders/mcp";
 import { check, field, list, object } from "../../shared/recorders/normalize";
-import { omi } from "../../shared/recorders/omi";
-import { oneMira } from "../../shared/recorders/onemira";
-import { plaud, PLAUD_MCP } from "../../shared/recorders/plaud";
-import { pocket } from "../../shared/recorders/pocket";
 import type { Provider } from "../../shared/recorders/types";
 import { usesAccess, type User } from "../auth";
 import { bad } from "../http";
@@ -39,13 +33,14 @@ export function sources(env: Env): Source[] {
       const uid = v.uid == null ? undefined : field(v.uid);
       const enabled = paths.filter((p) => {
         if (p.state === "stub" || (p.unofficial && v.unofficial !== true) || (p.experimental && v.experimental !== true)) return false;
+        const manifest=manifests[provider];
+        if (p.runtime==="both" && v.local===true) return true;
+        if (p.runtime==="local") return true;
+        if (!p.capabilities.webhooks) {
+          return !!(manifest.credential && secrets[manifest.credential]) &&
+            (!manifest.endpoint || !!endpoint) && (!manifest.toolMapping || !!(tools?.list && tools.detail));
+        }
         switch (p.id) {
-          case "comu-rest": return secrets.COMU_API_KEY;
-          case "omi-rest": return secrets.OMI_API_KEY;
-          case "pocket-rest": return secrets.POCKET_API_KEY;
-          case "plaud-mcp": return secrets.PLAUD_MCP_ACCESS_TOKEN || v.local === true;
-          case "essential-mcp": return endpoint && secrets.ESSENTIAL_MCP_TOKEN && tools?.list && tools.detail;
-          case "onemira-mcp": return (endpoint && secrets.ONEMIRA_MCP_TOKEN) || v.local === true;
           case "omi-push":
           case "pocket-push": {
             const key = secrets[provider === "omi" ? "OMI_WEBHOOK_SECRET" : "POCKET_WEBHOOK_SECRET"];
@@ -59,7 +54,7 @@ export function sources(env: Env): Source[] {
             }
             return true;
           }
-          default: return true;
+          default: return false;
         }
       }).map((p) => p.id);
       const model = v.model == null ? undefined : field(v.model, 40);
@@ -74,16 +69,6 @@ export function envSource(env: Env, id: string, userId?: string) {
   const s = sources(env).find((p) => p.id === id && (userId === undefined || p.userId === userId));
   if (!s) throw bad("Recorder source unavailable.", 404);
   return s;
-}
-export function cloud(s: Source) {
-  if (s.paths.includes("comu-rest") && s.secrets.COMU_API_KEY) return comu(s.secrets.COMU_API_KEY);
-  if (s.paths.includes("pocket-rest") && s.secrets.POCKET_API_KEY) return pocket(s.secrets.POCKET_API_KEY);
-  if (s.paths.includes("omi-rest") && s.secrets.OMI_API_KEY) return omi(s.secrets.OMI_API_KEY);
-  if (s.paths.includes("plaud-mcp") && s.secrets.PLAUD_MCP_ACCESS_TOKEN) return plaud(mcpHttp(PLAUD_MCP, s.secrets.PLAUD_MCP_ACCESS_TOKEN));
-  if (s.paths.includes("essential-mcp") && s.endpoint && s.secrets.ESSENTIAL_MCP_TOKEN && s.tools)
-    return essential(mcpHttp(s.endpoint, s.secrets.ESSENTIAL_MCP_TOKEN), s.tools);
-  if (s.paths.includes("onemira-mcp") && s.endpoint && s.secrets.ONEMIRA_MCP_TOKEN) return oneMira(mcpHttp(s.endpoint, s.secrets.ONEMIRA_MCP_TOKEN));
-  throw bad("Cloud reads unavailable.", 503);
 }
 export async function principal(env: Env, s: Source): Promise<User> {
   if (usesAccess(env) === (s.userId === "everyone")) throw bad("Unknown recorder owner.", 403);

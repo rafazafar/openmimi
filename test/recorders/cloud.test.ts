@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 import { catalog } from "../../shared/recorders/catalog";
-import { essential } from "../../shared/recorders/essential";
+import { essential } from "../../shared/recorders/providers/essential/adapter";
 import { mcp, mcpHttp } from "../../shared/recorders/mcp";
 import { minutes, normalizeRecording } from "../../shared/recorders/normalize";
-import { omi, omiRecording } from "../../shared/recorders/omi";
-import { oneMira } from "../../shared/recorders/onemira";
-import { plaud, plaudAudio, plaudDeveloperAudio, plaudEmbedded } from "../../shared/recorders/plaud";
-import { pocket, pocketEvent, verifyPocket } from "../../shared/recorders/pocket";
+import { omi, omiRecording } from "../../shared/recorders/providers/omi/adapter";
+import { oneMira } from "../../shared/recorders/providers/onemira/adapter";
+import { plaud, plaudAudio, plaudDeveloperAudio, plaudEmbedded } from "../../shared/recorders/providers/plaud/adapter";
+import { pocket, pocketEvent, verifyPocket } from "../../shared/recorders/providers/pocket/adapter";
 import type { Fields, McpTransport } from "../../shared/recorders/ports";
 import { parseOkf } from "../../shared/recorders/protocols/okf";
 import { okfFile } from "./fixtures/hardware";

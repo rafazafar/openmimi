@@ -1,4 +1,4 @@
-import { catalog } from "../../shared/recorders/catalog";
+import { catalog, manifests, cloudPath } from "../../shared/recorders/catalog";
 import { capabilities, credentialKeys, isConnection, localPaths, sameTools, type Catalog, type Connection, type Options, type Summary } from "../../shared/recorders/connections";
 import { https } from "../../shared/recorders/http";
 import { usesAccess, type User } from "../auth";
@@ -65,7 +65,7 @@ export function summary(env: Env, r: Row): Connection {
 }
 function describe(s: Source): Summary {
   const { id, provider, paths, folderId, model, firmware } = s;
-  const saved = !!s.secrets[credentialKeys[provider]!] && (provider !== "onemira" || !!s.endpoint);
+  const saved = !!s.secrets[credentialKeys[provider]!] && (!manifests[provider].endpoint || !!s.endpoint);
   const { cloud, audio } = capabilities(paths, saved, s.audioHosts, s.local);
   return { id, provider, paths, folderId, model, firmware, cloud, audio, label: id, managedBy: "env", status: "managed", lastSyncAt: null, lastError: null };
 }
@@ -82,7 +82,8 @@ export async function listConnections(env: Env, user: User): Promise<Catalog> {
     adapters: catalog.map((d) => {
       if (d.state === "stub") return d;
       if (!mine.some((s) => s.paths.includes(d.id))) return { ...d, state: "disabled", reason: d.reason ?? "No configured source or missing credentials." };
-      const audio = d.id === "pocket-rest" ? mine.some((s) => s.audio) : d.capabilities.audio;
+      const audio = manifests[d.provider].audioHosts && cloudPath(d.provider, [d.id])
+        ? mine.some((s) => s.paths.includes(d.id) && s.audio) : d.capabilities.audio;
       return { ...d, state: "available", capabilities: { ...d.capabilities, audio }, reason: undefined };
     }) };
 }

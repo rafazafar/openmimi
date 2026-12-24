@@ -1,9 +1,9 @@
-import { descriptor } from "./catalog";
-import { https, page, pathId, rest } from "./http";
-import { mcp } from "./mcp";
-import { bytes, check, field, JSON_LIMIT, list, minutes, object, recording, transcript } from "./normalize";
-import type { Fields, HttpTransport, McpTransport } from "./ports";
-import type { NormalizedAudio, RecorderAdapter } from "./types";
+import { descriptor } from "../../catalog";
+import { https, page, pathId, rest } from "../../http";
+import { mcp } from "../../mcp";
+import { bytes, check, field, JSON_LIMIT, list, minutes, object, recording, transcript } from "../../normalize";
+import type { Fields, HttpTransport, McpTransport } from "../../ports";
+import type { NormalizedAudio, RecorderAdapter } from "../../types";
 
 export const plaudTools = ["list_files", "get_file", "get_transcript", "get_note"];
 export const PLAUD_MCP = "https://mcp.plaud.ai/mcp";

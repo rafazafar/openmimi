@@ -1,8 +1,8 @@
-import { descriptor } from "./catalog";
-import { bounded, decode, page, pathId, UpstreamError } from "./http";
-import { check, field, list, minutes, object, recording } from "./normalize";
-import type { Fields, HttpTransport } from "./ports";
-import type { RecorderAdapter } from "./types";
+import { descriptor } from "../../catalog";
+import { bounded, decode, page, pathId, UpstreamError } from "../../http";
+import { check, field, list, minutes, object, recording } from "../../normalize";
+import type { Fields, HttpTransport } from "../../ports";
+import type { RecorderAdapter } from "../../types";
 
 const base = "https://openapi-api.comu.com/api/kirby/v1/note/";
 export function comu(key: string, http: HttpTransport = fetch): RecorderAdapter {

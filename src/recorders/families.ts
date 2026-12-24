@@ -1,12 +1,10 @@
-import { catalog } from "../../shared/recorders/catalog";
+import { catalog, manifests } from "../../shared/recorders/catalog";
 import type { Catalog, Summary as Source } from "../../shared/recorders/connections";
 import { type Provider, PROVIDERS } from "../../shared/recorders/types";
 
 export type { Catalog, Source };
 
-export const names: Record<Provider, string> = {
-  storage: "USB / SD", comu: "Comu", plaud: "Plaud", omi: "Omi", pocket: "HeyPocket / Pocket", clip: "Seeed", essential: "Nothing", onemira: "OneMira", hidock: "HiDock",
-};
+export const names = Object.fromEntries(PROVIDERS.map(id=>[id,manifests[id].name])) as Record<Provider,string>;
 const features = ["audio", "transcript", "summary", "live", "webhooks"] as const;
 
 export function families(data?: Catalog | null) {
