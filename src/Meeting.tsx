@@ -16,6 +16,7 @@ import { languageChoices } from "./New";
 import { AttachmentsDialog, BookmarksPanel, CommentsPanel, type Target, useKinds } from "./Notes";
 import { needsAccounts } from "./people";
 import { Player } from "./Player";
+import { MicrophoneSetup } from "./MicrophoneSetup";
 import { length, message, said, spokenName, T, usePrefs, when, words } from "./prefs";
 import { Sidebar } from "./Shell";
 import { seenName, useApp } from "./store";
@@ -121,6 +122,7 @@ export function MeetingPage({ id }: { id: string }) {
             edits && { label: T("Delete", "削除"), icon: "trash", danger: true, run: () => actions.remove([m]) }]}><IconButton icon="more" label={T("More", "その他")} /></Menu>
         </div>}
       </header>
+      <MicrophoneSetup />
 
       {problem && <div className="notice bad" role="alert"><Icon n="alert" /><p>{problem}</p><button className="button" onClick={() => { setProblem(""); void load(); }}>{T("Try again", "再試行")}</button></div>}
       {m?.error && <div className="notice bad" role="alert"><Icon n="alert" /><p>{said(m.error)}</p></div>}

@@ -4,6 +4,7 @@ import { folderPath, type MeetingListItem } from "../shared/types";
 import { api } from "./api";
 import { useInstall } from "./install";
 import { Avatar } from "./people";
+import { MicrophoneSetup } from "./MicrophoneSetup";
 import { message, setPref, spokenName, T, usePrefs, when } from "./prefs";
 import type { Recorder } from "./recorder";
 import { useApp, useMeetings } from "./store";
@@ -22,7 +23,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <TopBar onMenu={() => setOpen(true)} />
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <Sidebar folded={folded} onFold={fold} />
-      <main>{children}</main>
+      <main><MicrophoneSetup />{children}</main>
     </div>
   );
 }
