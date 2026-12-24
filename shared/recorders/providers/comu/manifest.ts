@@ -1,5 +1,7 @@
 import type { Manifest } from "../contract";
 export const manifest: Manifest = {
+  featured: true,
+  audioUpload: true,
   name: "Comu",
   models: ["Action Pro", "Comulytic Note Pro"],
   tier: 1,

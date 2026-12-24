@@ -1,4 +1,4 @@
-import { catalog, manifests, cloudPath } from "../../shared/recorders/catalog";
+import { hasWebhook, catalog, manifests, cloudPath } from "../../shared/recorders/catalog";
 import {
   capabilities,
   credentialKeys,
@@ -298,7 +298,7 @@ export async function webhookSource(env: Env, provider: "omi" | "pocket", webhoo
     .first<Row & Encrypted>();
   if (!r || usesAccess(env) === (r.user_id === "everyone")) throw invalidHook();
   const s = asSource(r);
-  if (!s.paths.includes(provider + "-push")) throw invalidHook();
+  if (!hasWebhook(provider, s.paths)) throw invalidHook();
   s.webhook = { id: webhookId, revision: r.revision };
   const ring = await keyring(env);
   s.secrets[manifests[provider].webhookSecret!] = await decrypt(ring, r, "webhook_secret");
@@ -409,7 +409,9 @@ export async function save(env: Env, user: User, origin: string, input: unknown,
           env,
           row,
           values,
-          provider === "omi" && !!row.webhook_id && (!push || rebind || row.folder_id !== options.folderId),
+          manifests[provider].webhookMode === "live" &&
+            !!row.webhook_id &&
+            (!push || rebind || row.folder_id !== options.folderId),
         );
       } else {
         const now = Date.now(),
@@ -422,7 +424,7 @@ export async function save(env: Env, user: User, origin: string, input: unknown,
       }
     } catch (e) {
       if (
-        provider === "storage" &&
+        manifests[provider].storageFiles &&
         e instanceof Error &&
         e.message.includes("UNIQUE constraint failed: recorder_connections.user_id")
       )

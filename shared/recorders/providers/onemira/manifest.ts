@@ -1,5 +1,6 @@
 import type { Manifest } from "../contract";
 export const manifest: Manifest = {
+  bridgeExample: (_, local) => (local ? "onemira SESSION_ID" : "okf SESSION.md"),
   name: "OneMira",
   models: ["C1"],
   tier: 2,

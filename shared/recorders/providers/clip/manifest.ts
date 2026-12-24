@@ -1,5 +1,6 @@
 import type { Manifest } from "../contract";
 export const manifest: Manifest = {
+  bridgeExample: () => "clip FILE.opus",
   name: "Seeed",
   models: ["reSpeaker Clip"],
   tier: 2,

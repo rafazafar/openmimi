@@ -19,6 +19,9 @@ for (const provider of PROVIDERS) {
     );
     expect(Boolean(manifest.webhookSecret)).toBe(manifest.paths.some((p) => p.flags.includes("webhooks")));
     for (const path of manifest.paths) if (path.picker) expect(path.runtime).toBe("local");
+    expect(!!manifest.storageFiles).toBe(provider === "storage");
+    expect(!!manifest.bridgeExample).toBe(manifest.paths.some((path) => path.bridge));
+    expect(!!manifest.webhookMode).toBe(!!manifest.webhookSecret);
     const hosted = cloudPath(provider, paths);
     const source: Source = {
       provider,

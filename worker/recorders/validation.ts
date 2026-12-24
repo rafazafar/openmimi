@@ -1,4 +1,4 @@
-import { catalog, cloudPath, manifests } from "../../shared/recorders/catalog";
+import { hasWebhook, catalog, cloudPath, manifests } from "../../shared/recorders/catalog";
 import {
   credentialKeys,
   defaults,
@@ -173,8 +173,9 @@ export function validate(input: unknown, origins: (string | undefined)[], old?: 
     ((!path || !manifest.audioHosts) && o.audioHosts.length)
   )
     throw invalid();
-  const push = has(provider + "-push");
-  if (push !== !!o.uid || (o.organization && !has("pocket-push"))) throw invalid();
+  const push = hasWebhook(provider, paths);
+  if (push !== !!o.uid || (o.organization && (!push || manifest.webhookMode !== "organization")))
+    throw invalid();
   if (!!o.tools !== (!!path && !!manifest.toolMapping)) throw invalid();
   if (path && manifest.endpoint && saved) {
     if (!o.endpoint || (old && old.options.endpoint !== o.endpoint && !secret)) throw endpointError();

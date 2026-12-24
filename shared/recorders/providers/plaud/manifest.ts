@@ -1,5 +1,8 @@
 import type { Manifest } from "../contract";
 export const manifest: Manifest = {
+  featured: true,
+  audioUpload: true,
+  bridgeExample: (paths) => (paths.includes("plaud-cli") ? "plaud-audio FILE_ID" : "plaud FILE_ID"),
   name: "Plaud",
   models: ["Note", "Note Pro", "NotePin", "NotePin S"],
   tier: 1,

@@ -1,4 +1,4 @@
-import { manifests } from "../../shared/recorders/catalog";
+import { hasWebhook, manifests } from "../../shared/recorders/catalog";
 import { type Context, Hono } from "hono";
 import { bounded } from "../../shared/recorders/http";
 import { field, object } from "../../shared/recorders/normalize";
@@ -33,7 +33,7 @@ async function accept(c: Context<Hooks>, event: Event) {
   const candidates =
     canonical && id && id.length > 64
       ? [await webhookSource(c.env, provider, id)]
-      : sources(c.env).filter((s) => (!id || s.id === id) && s.paths.includes(provider + "-push"));
+      : sources(c.env).filter((s) => (!id || s.id === id) && hasWebhook(provider, s.paths));
   let s = candidates[0];
   if (candidates.length !== 1 || !s) throw denied();
   const verified = async (source: Source, check: (candidate: string) => Promise<boolean>) => {

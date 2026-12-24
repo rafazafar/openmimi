@@ -6,6 +6,10 @@ export type Manifest = {
   defaultKind: string;
   localKind?: string;
   webhookSecret?: string;
+  webhookMode?: "live" | "organization";
+  featured?: boolean;
+  audioUpload?: boolean;
+  bridgeExample?: (paths: readonly string[], local: boolean) => string;
   storageFiles?: boolean;
   extraKinds?: string[];
   dates?: string[];

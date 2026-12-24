@@ -1,3 +1,4 @@
+import { manifests } from "../../shared/recorders/catalog";
 import { useState } from "react";
 import { webhookAddress, type Connection } from "../../shared/recorders/connections";
 import { ApiError } from "../api/transport";
@@ -10,16 +11,8 @@ import { ConnectionDialog } from "./ConnectionDialog";
 import { Copy, feedback, Proof, useProofLifetime } from "./Proof";
 
 function bridgeCommand(s: Connection) {
-  const args =
-    s.provider === "clip"
-      ? "clip FILE.opus"
-      : s.provider === "plaud"
-        ? s.paths.includes("plaud-cli")
-          ? "plaud-audio FILE_ID"
-          : "plaud FILE_ID"
-        : s.options.local
-          ? "onemira SESSION_ID"
-          : "okf SESSION.md";
+  const args = manifests[s.provider].bridgeExample?.(s.paths, !!s.options.local);
+  if (!args) return "";
   return "node bridge/dist/main.js " + s.id + " " + args;
 }
 type Action = (active: () => boolean) => Promise<void>;
@@ -71,7 +64,7 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
     const { bridgeToken } = await issueBridge(s);
     if (active()) show(<Proof secret={bridgeToken} />);
   };
-  const omiUid = s.provider === "omi" ? s.options.uid : null;
+  const omiUid = manifests[s.provider].webhookMode === "live" ? s.options.uid : null;
   const replace = T("Rotate token", "トークンを再発行"),
     revoke = T("Revoke token", "トークンを無効化");
   const warning = T(
@@ -127,7 +120,7 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
                 ),
                 async () => {
                   await disconnect(s);
-                  if (s.provider === "storage") {
+                  if (manifests[s.provider].storageFiles) {
                     await forget(scope(session.me?.id ?? "everyone", s.id)).catch(() => {});
                   }
                 },
@@ -151,7 +144,7 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
                   label={T("Webhook URL", "ウェブフック URL")}
                   value={webhookAddress(s.webhookUrl, omiUid)}
                 />
-                {s.provider === "omi" &&
+                {manifests[s.provider].webhookMode === "live" &&
                   ["memory", "day", "transcript", "audio"].map((event) => (
                     <Copy
                       key={event}
@@ -167,7 +160,7 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
                     />
                   ))}
                 <p>
-                  {s.provider === "omi"
+                  {manifests[s.provider].webhookMode === "live"
                     ? T(
                         "Send the secret in X-OpenMimi-Webhook-Token. Arm live input first and replace SESSION with its session ID.",
                         "X-OpenMimi-Webhook-Token にシークレットを設定します。ライブ入力は先に開始し、SESSION をセッション ID に置き換えます。",

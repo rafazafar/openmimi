@@ -1,4 +1,4 @@
-import { cloudPath, manifests } from "../../shared/recorders/catalog";
+import { hasWebhook, cloudPath, manifests } from "../../shared/recorders/catalog";
 import {
   credentialKeys,
   defaults,
@@ -42,7 +42,7 @@ export function visible(d: Draft) {
     auth,
     hosted,
     endpoint: essential || (!!path && !!manifest.endpoint && (hosted || !d.options.local)),
-    push: has(d.provider + "-push"),
+    push: hasWebhook(d.provider, d.paths),
     pocket: !!path && !!manifest.audioHosts,
     libre: has("pocket-libre"),
     dock: has("hidock-jensen"),
@@ -78,7 +78,7 @@ export function payload(d: Draft): Create {
     folderId: o.folderId,
     local: v.dual && o.local,
     uid: v.push ? o.uid : null,
-    organization: v.push && d.provider === "pocket" ? o.organization : null,
+    organization: v.push && manifests[d.provider].webhookMode === "organization" ? o.organization : null,
     audioHosts: v.pocket ? d.hosts.split(/[,\s]+/).filter(Boolean) : [],
     tools: v.essential ? o.tools : null,
     endpoint: v.endpoint ? o.endpoint : null,

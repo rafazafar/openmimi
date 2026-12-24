@@ -1,3 +1,4 @@
+import { manifests } from "../../shared/recorders/catalog";
 import { UploadDialog } from "../New";
 import { useApp } from "../store";
 import type { Provider } from "../../shared/recorders/types";
@@ -216,7 +217,7 @@ export function MethodPicker({
       </div>
       <h2>{names[provider]}</h2>
       <p>{descriptions[provider]}</p>
-      {available(id) && (provider !== "comu" || preview) && (
+      {available(id) && (!manifests[provider].preview || preview) && (
         <button className="button primary" data-method={id} disabled={disabled} onClick={() => choose(id)}>
           <Icon
             n={
@@ -231,10 +232,8 @@ export function MethodPicker({
           {title}
         </button>
       )}
-      {(provider === "plaud" || provider === "comu") && (
-        <AudioUpload primary={provider === "comu" && !preview} />
-      )}
-      {provider === "omi" && bluetooth && (
+      {manifests[provider].audioUpload && <AudioUpload primary={!!manifests[provider].preview && !preview} />}
+      {id === "omi-gatt" && bluetooth && (
         <button
           className="button"
           disabled={disabled}
