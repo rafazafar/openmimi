@@ -40,3 +40,16 @@ The contracts in `shared/contracts/library.ts` define folder creation, folder ed
 - Send `PATCH /api/{folders|meetings}/:id/sharing` with `everyone`. Send `PUT /api/{folders|meetings}/:id/sharing/:person` with `level`. Use 0 to remove access, 1 to permit reading or 2 to permit editing.
 
 The library service checks ownership, moves and inherited permissions. The repository repeats the cycle check in the database write to protect concurrent moves.
+
+## Meeting edits
+
+The Worker checks access before it processes meeting edits. Use the schemas in `shared/contracts/meetings.ts` on both sides of the API. The client uses `endpoint` to encode the path parameters.
+
+| Method and path under /api | Input | Result |
+| --- | --- | --- |
+| PATCH /meetings/:id | Optional title and folderId | 204 |
+| PATCH /meetings/:id/segments/:idx | Optional text and speaker | 204 |
+| PUT /meetings/:id/speakers/:speaker | Name | 204 |
+| PUT /meetings/:id/summary | Summary, integer rev and optional language | New rev |
+
+A conflicting revision returns 409. Reload the current version before you apply another edit.

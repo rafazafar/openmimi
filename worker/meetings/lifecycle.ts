@@ -183,3 +183,7 @@ export async function saveTranscript(
   ]);
   return results.at(-1)!.meta.changes === 1;
 }
+
+export async function commitImport(db: D1Database, id: string, record: Imported) {
+  await db.batch(importStatements(db, id, record));
+}
