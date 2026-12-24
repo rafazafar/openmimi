@@ -1,3 +1,4 @@
+import { credentials, sources } from "./test/recorders/providers.ts";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 import { providers } from "./test/providers.ts";
@@ -14,8 +15,9 @@ export default defineConfig(async () => ({
       bindings: {
         // A developer's .dev.vars may point elsewhere.
         ELEVENLABS_BASE_URL: "https://api.elevenlabs.io", OPENAI_BASE_URL: "https://router.test/v1/", SUMMARY_MODEL: "house-model",
+        RECORDER_SOURCES: sources, RECORDER_CREDENTIALS: credentials,
         APP_PASSWORD: "correct horse", ELEVENLABS_API_KEY: "el-test", OPENAI_API_KEY: "oa-test", MIGRATIONS: await readD1Migrations("./migrations") },
     },
   })],
-  test: { setupFiles: ["./test/setup.ts"] },
+  test: { include: ["test/**/*.test.ts"], setupFiles: ["./test/setup.ts"] },
 }));

@@ -56,6 +56,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
           if (!segments.length) throw new NonRetryableError("No speech was found in this recording.");
           const mine = "EXISTS (SELECT 1 FROM meetings WHERE id = ?1 AND run_id = ?2)";
           await DB.batch([
+            DB.prepare(`UPDATE recorder_items SET imported_transcript = 0, timed = 1 WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
             DB.prepare(`DELETE FROM segments WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
             DB.prepare(`DELETE FROM speakers WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
             DB.prepare(`INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?3) WHERE ${mine}`).bind(id, run, JSON.stringify(segments)),
@@ -67,7 +68,9 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
         });
       } catch (e) {
         // Transcribing again must not hide a transcript that already worked.
-        const kept = await step.do("check for earlier transcript", async () => (await getSegments(DB, id)).length > 0);
+        const kept = await step.do("check for earlier transcript", async () => !!await DB.prepare(
+          "SELECT 1 FROM meetings WHERE id=?1 AND (summary IS NOT NULL OR EXISTS (SELECT 1 FROM segments WHERE meeting_id=?1))"
+        ).bind(id).first());
         await finish("mark failed", kept ? "ready" : "failed", reason(e));
         return;
       }

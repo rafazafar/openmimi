@@ -49,7 +49,7 @@ export type MeetingListItem = Access & {
   match: string | null;
 };
 export type Meeting = Omit<MeetingListItem, "match"> & {
-  error: string | null; /** The link it was made from. */ link: string | null; /** Its file is here. Otherwise it plays from the link. */ stored: boolean;
+  error: string | null; /** The link it was made from. */ link: string | null; /** Its file is here. A meeting without a link or a stored file is text only. */ stored: boolean; importedTranscript?: boolean; timed?: boolean;
   versions?: import("./summaryVersions").Versions; summary: Summary | null; /** Which version of the minutes this is. */ rev: number; /** Someone changed them by hand. */ edited: boolean; template: string | null; minutesLanguage: string | null;
   speakers: Record<string, string>; segments: Segment[]; /** What the AI noticed. null: not asked yet. */ insights: Insight[] | null; notes: Notes; translations: TranslationState[];
 };
@@ -66,7 +66,7 @@ export const LINK_DAYS = [7, 30, 90] as const;
 export type PublicLink = { path: string; transcript: boolean; /** The minutes. */ notes: boolean; /** The recording can be played too. */ media: boolean; expiresAt: number | null; /** It asks for a password. */ locked: boolean };
 export type LinkChange = { transcript?: boolean; notes?: boolean; media?: boolean; /** null: it never expires. */ days?: number | null; /** null: none. */ password?: string | null };
 /** What someone with a public link gets. Whatever the owner did not share is empty. */
-export type SharedRecord = { locked: true } | { locked: false; name: string; /** The workspace it comes from. */ by: string; createdAt: number; duration: number | null; contentType: string; transcript: boolean; notes: boolean; segments: Segment[]; speakers: Record<string, string>; summary: Summary | null; /** The recording can be played from here, or else from another site. */ stored: boolean; embed: { site: "youtube" | "tiktok"; video: string } | null };
+export type SharedRecord = { locked: true } | { locked: false; name: string; /** The workspace it comes from. */ by: string; createdAt: number; duration: number | null; contentType: string; transcript: boolean; notes: boolean; segments: Segment[]; speakers: Record<string, string>; summary: Summary | null; /** The recording can be played from here, or else from another site. */ stored: boolean; timed?: boolean; embed: { site: "youtube" | "tiktok"; video: string } | null };
 export const ENGINES = { elevenlabs: "ElevenLabs Scribe v3", cloudflare: "Deepgram Nova-3" } as const;
 export type SpeechEngine = keyof typeof ENGINES;
 /** `accounts` is false with a shared password, where nobody can be told apart. */

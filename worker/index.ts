@@ -19,11 +19,15 @@ import { people } from "./people";
 import { speechEngine } from "./providers";
 import { projects } from "./projects";
 import { publicLinks, publicPages } from "./public";
+import { hooks } from "./recorders/hooks";
+import { recorders } from "./recorders/routes";
+import { cleanup } from "./recorders/sync";
 import { resources } from "./resources";
 import { rules, sweep } from "./rules";
 import { vocabulary } from "./words";
 import { getWorkspace, workspace } from "./workspace";
 
+export { SyncRecorders } from "./recorders/sync";
 export { ProcessMeeting } from "./process";
 export { TranslateMeeting } from "./words";
 
@@ -37,6 +41,7 @@ const failed: ErrorHandler<App> = (e, c) => {
 };
 app.onError(failed);
 app.notFound((c) => c.json({ error: "Not found." }, 404));
+app.route("/", hooks);
 
 // Other sites cannot add this header without permission, so they cannot make a signed-in browser change anything here.
 app.use(async (c, next) => { if (c.req.method !== "GET" && !c.req.header("x-requested-with")) throw bad("Missing X-Requested-With header."); await next(); });
@@ -58,11 +63,11 @@ app.post("/logout", (c) => { deleteCookie(c, COOKIE, { path: "/" }); return c.bo
 
 // Everything from here on needs a signed-in person.
 app.use(async (c, next) => { const user = await whoIs(c); if (!user) throw bad("Sign in first.", 401); c.set("user", user); await next(); });
-app.route("/", people).route("/", publicLinks).route("/", library).route("/", projects).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary).route("/", rules).route("/", analytics).route("/", resources).route("/", events).route("/", calendar);
+app.route("/", recorders).route("/", people).route("/", publicLinks).route("/", library).route("/", projects).route("/", meetings).route("/", workspace).route("/", templates).route("/", ask).route("/", bookmarkKinds).route("/", vocabulary).route("/", rules).route("/", analytics).route("/", resources).route("/", events).route("/", calendar);
 
 /** The app, and the only pages that open without signing in. */
 const site = new Hono<App>();
 site.onError(failed as ErrorHandler);
 site.route("/", app).route("/p", publicPages);
 site.notFound((c) => c.json({ error: "Not found." }, 404));
-export default Object.assign(site, { scheduled: (_: ScheduledController, env: Env) => sweep(env) });
+export default Object.assign(site, { scheduled: (_: ScheduledController, env: Env) => Promise.all([sweep(env), cleanup(env)]).then(() => undefined) });
