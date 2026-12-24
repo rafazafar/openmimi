@@ -1,3 +1,4 @@
+import { RecorderError, bridgeHeader, hooks, recorders, cleanup, uploads } from "./recorders";
 import { type ErrorHandler, Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
@@ -19,18 +20,12 @@ import { people } from "./people";
 import { speechEngine } from "./providers";
 import { projects } from "./projects";
 import { publicLinks, publicPages } from "./public";
-import { RecorderError } from "./recorders/body";
-import { bridgeHeader } from "./recorders/bridge";
-import { hooks } from "./recorders/hooks";
-import { recorders } from "./recorders/routes";
-import { cleanup } from "./recorders/sync";
-import { uploads } from "./recorders/uploads";
 import { resources } from "./resources";
 import { rules, sweep } from "./rules";
 import { vocabulary } from "./words";
 import { getWorkspace, workspace } from "./workspace";
 
-export { SyncRecorders } from "./recorders/sync";
+export { SyncRecorders } from "./recorders";
 export { ProcessMeeting } from "./process";
 export { TranslateMeeting } from "./words";
 

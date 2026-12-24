@@ -1,3 +1,4 @@
+import {manifests} from "../../shared/recorders/catalog";
 import { type Context, Hono } from "hono";
 import { bounded } from "../../shared/recorders/http";
 import { field, object } from "../../shared/recorders/normalize";
@@ -30,7 +31,7 @@ async function accept(c: Context<Hooks>, event: Event) {
   let s = candidates[0];
   if (candidates.length !== 1 || !s) throw denied();
   const verified = async (source: Source, check: (candidate: string) => Promise<boolean>) => {
-    const secret = source.secrets[provider === "omi" ? "OMI_WEBHOOK_SECRET" : "POCKET_WEBHOOK_SECRET"]!;
+    const secret = source.secrets[manifests[provider].webhookSecret!]!;
     const old = source.secrets.PREVIOUS_WEBHOOK_SECRET, rotatedAt = Number(source.secrets.ROTATED_AT);
     const [valid, previous] = await Promise.all([check(secret), old && check(old)]);
     if (valid) return true;

@@ -1,3 +1,4 @@
+import {syncRequest,waitForImport,type Report} from "./model/sync";
 import { manifests } from "../../shared/recorders/catalog";
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import type { IngestResult, NormalizedRecording, Reference, RecorderDescriptor } from "../../shared/recorders/types";
@@ -13,8 +14,6 @@ import type { Source } from "./families";
 import { feedback } from "./Proof";
 
 const DeviceImport = lazy(async () => ({ default: (await import("./DeviceImport")).DeviceImport }));
-type Report = { state: string; result?: { items?: IngestResult[]; code?: string; next?: string } };
-
 export function RecorderPanel({ source, adapters, onWorking }: { source: Source; adapters: RecorderDescriptor[]; onWorking(id?: string): void }) {
   const { attempt, folders, session } = useApp(), [busy, setBusy] = useState(false), [audio, setAudio] = useState(false), [progress, setProgress] = useState("");
   const [items, setItems] = useState<IngestResult[]>([]), [more, setMore] = useState(false);
@@ -26,8 +25,9 @@ export function RecorderPanel({ source, adapters, onWorking }: { source: Source;
     onWorking(source.id);
     return () => onWorking();
   }, [busy, capturing, pending, source.id, onWorking]);
-  const device = source.paths.find((p) => ["omi-gatt", "pocket-libre", "hidock-jensen"].includes(p));
-  const okf = source.paths.includes("onemira-okf"), clip = source.paths.includes("clip-usb");
+  const available=manifests[source.provider].paths.filter(p=>source.paths.includes(p.id));
+ const device=available.find(p=>p.picker==="device")?.id;
+ const okf=available.some(p=>p.picker==="okf"),clip=available.some(p=>p.picker==="clip");
   const flags = source.managedBy === "user" ? source.options : adapters.find((d) => d.id === device);
   const captureSource = useRef<Source | null>(null);
   const picker = useRef<Source | null>(null);
@@ -75,15 +75,13 @@ export function RecorderPanel({ source, adapters, onWorking }: { source: Source;
     setBusy(false);
   }
   const sync = async (externalId?: string) => {
-    const { job } = await recorderRequest<{ job: string }>("/" + source.id + (externalId ? "/pull" : "/sync"), { externalId, ...(externalId ? {expectedFolderId: source.folderId ?? null} : {}), selection: { audio: !!source.audio && audio } });
-    for (let i = 0; i < 120; i++) {
-      await new Promise((done) => setTimeout(done, 1500));
-      const report = await recorderRequest<Report>("/jobs/" + job);
-      if (report.state === "failed") throw new Error(feedback(report.result?.code, T("Import failed. Check recorder settings.", "取り込みに失敗しました。設定を確認してください。")));
-      if (report.state === "done") {
-        setMore(!!report.result?.next);
-        return report.result?.items ?? [];
-      }
+    const {path,body}=syncRequest(source,audio,externalId);
+    const {job}=await recorderRequest<{job:string}>(path,body);
+    const report=await waitForImport(()=>recorderRequest<Report>("/jobs/"+job));
+    if(report.state==="failed")throw new Error(feedback(report.code,T("Import failed. Check recorder settings.", "取り込みに失敗しました。設定を確認してください。")));
+    if(report.state==="done"){
+       setMore(report.more);
+       return report.items;
     }
     throw new Error(T("Import continues in the background.", "バックグラウンドで取り込み中です。"));
   };

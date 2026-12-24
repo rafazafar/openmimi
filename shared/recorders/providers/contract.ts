@@ -4,6 +4,9 @@ export type Manifest = {
   models: string[];
   tier: RecorderDescriptor["tier"];
   defaultKind: string;
+  localKind?: string;
+  webhookSecret?: string;
+  storageFiles?: boolean;
   extraKinds?: string[];
   dates?: string[];
   preview?: boolean;
@@ -17,6 +20,7 @@ export type Manifest = {
   paths: {
     id: string;
     name: string;
+    picker?: "device" | "clip" | "okf";
     runtime: RecorderDescriptor["runtime"];
     flags: (keyof Capabilities)[];
     experimental?: boolean;

@@ -1,3 +1,4 @@
+import {manifests} from "../../shared/recorders/catalog";
 import { type Context, Hono } from "hono";
 import { localPaths } from "../../shared/recorders/connections";
 import { check, field, normalizeRecording, object } from "../../shared/recorders/normalize";
@@ -27,10 +28,11 @@ function manifest(s: Source, b: Fields) {
   if (raw.audio && !paths.some((p) => p.capabilities.audio)) throw bad("Local audio disabled.", 403);
   check(!raw.audio || raw.createdAt != null, "An audio manifest needs a stable creation time.");
   const m = normalizeRecording({ ...raw, provider: s.provider });
-  if (s.provider === "storage") check(m.audio && ["audio/wav", "audio/mpeg"].includes(m.audio.contentType)
+  const policy=manifests[s.provider];
+  if (policy.storageFiles) check(m.audio && ["audio/wav", "audio/mpeg"].includes(m.audio.contentType)
     && /^[0-9a-f]{64}$/.test(m.externalId) && !m.translation && !b.attach);
   // Only accept collections the configured local adapter produces.
-  const kind = s.provider === "onemira" ? "sessions" : s.provider === "omi" ? "live" : "files";
+  const kind = policy.localKind;
   check(m.kind === kind, "Unexpected recording kind.");
   check(!m.segments.length || paths.some((p) => p.capabilities.transcript), "Local transcripts disabled.");
   check(!m.summary || paths.some((p) => p.capabilities.summary), "Local minutes disabled.");

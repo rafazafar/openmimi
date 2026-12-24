@@ -10,7 +10,7 @@ import { Home, ProjectsPage, Records } from "./Library";
 import { MeetingPage } from "./Meeting";
 import { RecordingPage, UploadDialog } from "./New";
 import { message, T, usePrefs } from "./prefs";
-import { RecordersPage } from "./recorders/Recorders";
+import { RecordersPage } from "./recorders";
 import { Settings } from "./Settings";
 import { Corner, Logo, Shell } from "./Shell";
 import { Provider, useApp } from "./store";
