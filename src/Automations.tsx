@@ -4,11 +4,11 @@ import { acts, type Flow, MAX_RULE_WORDS, type Rule, type Sweep, SWEEP_DAYS } fr
 import { BUILT_IN } from "../shared/templates";
 import { type Folder, folderPath, type Language } from "../shared/types";
 import { api } from "./api";
-import { Confirm } from "./Library";
+import { Confirm } from "./Confirm";
 import { writtenChoices } from "./Minutes";
 import { inOrder, languageChoices } from "./New";
 import { message, N, spokenName, T, TT, when } from "./prefs";
-import { Toggle } from "./Settings";
+import { Toggle } from "./SettingsControls";
 import { useApp } from "./store";
 import { useTemplates } from "./Templates";
 import { Dialog, Empty, Icon, IconButton, type IconName, Menu, Off, Select, Tabs } from "./ui";

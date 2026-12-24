@@ -3,7 +3,7 @@ import { WRITTEN, type Written } from "../shared/languages";
 import type { Meeting } from "../shared/types";
 import type { Translation } from "../shared/words";
 import { api } from "./api";
-import { Confirm } from "./Library";
+import { Confirm } from "./Confirm";
 import { message, said, setPref, T, usePrefs, when } from "./prefs";
 import { useApp } from "./store";
 import { Dialog, Icon, IconButton, Menu, type MenuItem, Select } from "./ui";

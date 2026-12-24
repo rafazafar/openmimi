@@ -3,7 +3,7 @@ import { renderSVG } from "uqr";
 import { type LinkChange, LINK_DAYS, type PublicLink } from "../shared/types";
 import { api } from "./api";
 import { message, T, when } from "./prefs";
-import { Toggle } from "./Settings";
+import { Toggle } from "./SettingsControls";
 import { useApp } from "./store";
 import { Checkbox, Dialog, Icon, type IconName, Link, Select } from "./ui";
 

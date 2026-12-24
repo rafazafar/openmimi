@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { webhookAddress, type Connection } from "../../shared/recorders/connections";
 import { ApiError, disconnect, issueBridge, revokeBridge, rotateWebhook, testConnection } from "../api";
-import { Confirm } from "../Library";
+import { Confirm } from "../Confirm";
 import { T, when } from "../prefs";
 import { useApp } from "../store";
 import { forget, scope } from "./storage";
