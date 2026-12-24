@@ -1,3 +1,4 @@
+import * as queries from "./repositories/calendar";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { type CalendarAccount, type CalendarChoice, type CalendarEvent, type CalendarProvider, type CalendarView, findCall, isCalendar, MAX_CHOSEN, type Outcome, safeLink, serviceOf } from "../shared/calendar";
@@ -148,8 +149,7 @@ async function connect(c: Context<App>, provider: CalendarProvider, p: Provider)
   // Google lets people untick the calendar and continue.
   if (!got.refresh_token || !allows(got, p.needs)) return "incomplete";
   // Another account has other calendars, so the choice stays only with the same one.
-  await c.env.DB.prepare("INSERT INTO calendars (user_id, provider, email, token, connected_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, provider) DO UPDATE SET email = excluded.email, token = excluded.token, connected_at = excluded.connected_at, chosen = CASE WHEN email = excluded.email THEN chosen END")
-    .bind(c.var.user.id, provider, addressIn(got.id_token), await seal(client.secret, `${c.var.user.id}/${provider}`, got.refresh_token), Date.now()).run();
+  await queries.connect(c.env.DB,c.var.user.id,provider,addressIn(got.id_token),await seal(client.secret, `${c.var.user.id}/${provider}`, got.refresh_token),Date.now()).run();
   return "connected";
 }
 
@@ -160,7 +160,7 @@ async function open(env: Env, userId: string, row: Row, client: Client): Promise
   const refreshToken = await unseal(client.secret, owner, row.token).catch(() => { throw new Expired(); });
   const got = await requestTokens(env, PROVIDERS[row.provider], client, { grant_type: "refresh_token", refresh_token: refreshToken });
   // Only over the token that was just used, so connecting again meanwhile wins.
-  if (got.refresh_token && got.refresh_token !== refreshToken) await env.DB.prepare("UPDATE calendars SET token = ? WHERE user_id = ? AND provider = ? AND token = ?").bind(await seal(client.secret, owner, got.refresh_token), userId, row.provider, row.token).run();
+  if (got.refresh_token && got.refresh_token !== refreshToken) await queries.refresh(env.DB,await seal(client.secret, owner, got.refresh_token),userId,row.provider,row.token).run();
   return got;
 }
 const chosenIn = (row: Row) => (row.chosen === null ? null : (JSON.parse(row.chosen) as string[]));
@@ -181,7 +181,7 @@ async function readCalendar(env: Env, userId: string, row: Row, client: Client, 
 /** The calendars in a connected account, the main one first. null when the access does not cover seeing them, so only connecting again helps. */
 async function choices(c: Context<App>): Promise<CalendarChoice[] | null> {
   const { provider, p, user } = named(c), client = p.app(c.env);
-  const row = await c.env.DB.prepare("SELECT provider, email, token, chosen FROM calendars WHERE user_id = ? AND provider = ?").bind(user.id, provider).first<Row>();
+  const row = await queries.connection(c.env.DB,user.id,provider).first<Row>();
   if (!client || !row) throw bad("Not found.", 404);
   try {
     const got = await open(c.env, user.id, row, client);
@@ -203,7 +203,7 @@ export const calendar = new Hono<App>()
     const chosen = Array.isArray(ids) && all ? all.filter((x) => ids.includes(x.id)).map((x) => x.id) : [];
     if (!chosen.length) throw bad("Choose at least one calendar.");
     if (chosen.length > MAX_CHOSEN) throw bad(`Choose up to ${MAX_CHOSEN} calendars.`);
-    await c.env.DB.prepare("UPDATE calendars SET chosen = ? WHERE user_id = ? AND provider = ?").bind(JSON.stringify(chosen), c.var.user.id, c.req.param("provider")).run();
+    await queries.selectCalendars(c.env.DB,JSON.stringify(chosen),c.var.user.id,c.req.param("provider")).run();
     return c.body(null, 204);
   })
   .post("/calendar/:provider/connect", async (c) => {
@@ -223,7 +223,7 @@ export const calendar = new Hono<App>()
   })
   .delete("/calendar/:provider", async (c) => {
     const { provider, p, user } = named(c), client = p.app(c.env);
-    const sealed = await c.env.DB.prepare("DELETE FROM calendars WHERE user_id = ? AND provider = ? RETURNING token").bind(user.id, provider).first<string>("token");
+    const sealed = await queries.disconnect(c.env.DB,user.id,provider).first<string>("token");
     // Nobody should wait for the provider, and the row is gone whatever it answers.
     if (sealed && client && p.revoke) c.executionCtx.waitUntil(unseal(client.secret, `${user.id}/${provider}`, sealed).then(p.revoke).catch((e) => console.warn("A calendar was not revoked:", provider, e instanceof Error ? e.name : e)));
     return c.body(null, 204);
@@ -233,12 +233,11 @@ export const calendar = new Hono<App>()
     if (!personal) throw bad("Personal accounts need Cloudflare Access.", 403);
     const [from, to] = [c.req.query("from"), c.req.query("to")].map((v) => (/^\d{1,14}$/.test(v ?? "") ? Number(v) : NaN)) as [number, number];
     if (!(to > from && to - from <= 31 * 86_400_000)) throw bad("Unknown period.");
-    const { results } = await c.env.DB.prepare("SELECT provider, email, token, chosen FROM calendars WHERE user_id = ? ORDER BY provider").bind(id).all<Row>();
+    const { results } = await queries.list(c.env.DB,id).all<Row>();
     const read = await Promise.all(results.flatMap((row) => { const client = isCalendar(row.provider) && PROVIDERS[row.provider].app(c.env); return client ? [readCalendar(c.env, id, row, client, from, to)] : []; }));
     const events = read.flatMap((r) => r.events).sort((a, b) => a.start - b.start || a.end - b.end);
     // The latest comes last, so it wins.
-    const records = await c.env.DB.prepare("SELECT id, event_id AS event FROM meetings WHERE owner_id = ? AND event_id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL AND status <> 'uploading' ORDER BY created_at")
-      .bind(id, JSON.stringify(events.map((e) => e.id))).all<{ id: string; event: string }>();
+    const records = await queries.linkedMeetings(c.env.DB,id,JSON.stringify(events.map((e) => e.id))).all<{ id: string; event: string }>();
     const recorded = new Map(records.results.map((r) => [r.event, r.id]));
     return c.json<CalendarView>({ accounts: read.map((r) => r.account), events: events.map((e) => ({ ...e, record: recorded.get(e.id) ?? null })) });
   });

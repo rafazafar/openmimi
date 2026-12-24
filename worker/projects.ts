@@ -1,3 +1,4 @@
+import * as queries from "./repositories/projects";
 import { Hono } from "hono";
 import { areWords, distinct, MAX_BRIEF, MAX_PROJECT_WORDS, type Project } from "../shared/projects";
 import { folderPath } from "../shared/library";
@@ -8,7 +9,7 @@ import { getWords } from "./words";
 
 type Row = Omit<Project, "words"> & { words: string };
 async function getProject(db: D1Database, id: string): Promise<Project> {
-  const row = await db.prepare("SELECT brief, words, rev FROM projects WHERE folder_id = ?").bind(id).first<Row>();
+  const row = await queries.project(db,id).first<Row>();
   return row ? { ...row, words: JSON.parse(row.words) as string[] } : { brief: "", words: [], rev: 0 };
 }
 
@@ -21,7 +22,7 @@ export async function backgroundOf(db: D1Database, r: Reach, folderId: string | 
   return brief || words.length ? { name: project.name, brief, words } : null;
 }
 export async function backgroundFor(db: D1Database, r: Reach, meetingId: string) {
-  return backgroundOf(db, r, await db.prepare("SELECT folder_id FROM meetings WHERE id = ?").bind(meetingId).first<string | null>("folder_id"));
+  return backgroundOf(db, r, await queries.folder(db,meetingId).first<string | null>("folder_id"));
 }
 /** The words to listen for in a recording. Those of its project come first, because only so many are accepted. */
 export async function wordsFor(db: D1Database, r: Reach, meetingId: string): Promise<string[]> {
@@ -52,11 +53,10 @@ projects.put("/projects/:id", async (c) => {
   need(await reach(DB, c.var.user), id, 2);
   if (typeof brief !== "string" || brief.length > MAX_BRIEF) throw bad(`The brief can have up to ${MAX_BRIEF} characters.`);
   if (!areWords(words)) throw bad(`A project can have up to ${MAX_PROJECT_WORDS} words, each with up to 50 characters and 5 words, without brackets.`);
-  if (!Number.isInteger(rev)) throw bad("Unknown version.");
+  if (typeof rev !== "number" || !Number.isInteger(rev)) throw bad("Unknown version.");
   // The project may have moved into another one, or been saved by somebody else, since it was opened.
-  const { meta } = await DB.prepare(`INSERT INTO projects (folder_id, brief, words, rev) SELECT id, ?2, ?3, ?4 + 1 FROM folders WHERE id = ?1 AND parent_id IS NULL AND ?4 = COALESCE((SELECT rev FROM projects WHERE folder_id = ?1), 0)
-    ON CONFLICT DO UPDATE SET brief = excluded.brief, words = excluded.words, rev = excluded.rev`).bind(id, brief.trim(), JSON.stringify(distinct(words)), rev).run();
+  const { meta } = await queries.save(DB,id,brief.trim(),JSON.stringify(distinct(words)),rev).run();
   if (!meta.changes) throw bad("The project was changed elsewhere in the meantime. Reload the page to see the latest version.", 409);
-  await DB.prepare("UPDATE folders SET updated_at = ? WHERE id = ?").bind(Date.now(), id).run();
+  await queries.touch(DB,Date.now(),id).run();
   return c.json({ rev: (rev as number) + 1 });
 });

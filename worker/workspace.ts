@@ -1,3 +1,4 @@
+import * as queries from "./repositories/workspace";
 import { Hono } from "hono";
 import type { WorkspaceSettings } from "../shared/accounts";
 import { log } from "./events";
@@ -5,11 +6,11 @@ import { adminOnly, type App, bad, json, sendPicture, storePicture, text } from 
 
 const DEFAULTS: WorkspaceSettings = { name: "OpenMimi", logo: null, newRecords: "everyone", recordVideo: false, publicLinks: false };
 export async function getWorkspace(db: D1Database): Promise<WorkspaceSettings> {
-  const { results } = await db.prepare("SELECT key, value FROM workspace").all<{ key: string; value: string }>();
+  const { results } = await queries.settings(db).all<{ key: string; value: string }>();
   return { ...DEFAULTS, ...Object.fromEntries(results.map((r) => [r.key, JSON.parse(r.value)])) };
 }
 const setWorkspace = (db: D1Database, change: Partial<WorkspaceSettings>) =>
-  db.batch(Object.entries(change).map(([k, v]) => db.prepare("INSERT INTO workspace VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value").bind(k, JSON.stringify(v))));
+  db.batch(Object.entries(change).map(([k, v]) => queries.save(db,k,JSON.stringify(v))));
 
 export const workspace = new Hono<App>();
 workspace.patch("/workspace", adminOnly, async (c) => {

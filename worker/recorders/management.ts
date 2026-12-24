@@ -1,3 +1,4 @@
+import * as queries from "./management-repository";
 import { type Context, Hono } from "hono";
 import type { Failure } from "../../shared/recorders/connections";
 import { bounded } from "../../shared/recorders/http";
@@ -28,8 +29,7 @@ management.post(`${path}/test`, async (c) => {
   if (!(await env.RECORDER_LIMIT.limit({ key: "test/" + user.id })).success) throw limited();
   const connection = summary(env, row);
   async function status(error: Failure | null) {
-    const result = await env.DB.prepare("UPDATE recorder_connections SET status=?,last_error=? WHERE id=? AND user_id=? AND revision=?")
-      .bind(error ? "error" : "ready", error, row.id, row.user_id, row.revision).run();
+    const result = await queries.testResult(env.DB,error ? "error" : "ready",error,row.id,row.user_id,row.revision).run();
     if (!result.meta.changes) throw stale();
   }
   try {

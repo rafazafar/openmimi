@@ -1,3 +1,4 @@
+import * as queries from "./repositories/ask";
 import { Hono } from "hono";
 import { type AskEvent, type Chat, type ChatItem, type ChatMessage, CITE, MAX_QUESTION, type Source } from "../shared/ask";
 import { readSummary, summaryText } from "../shared/minutes";
@@ -20,7 +21,7 @@ const lines = (n: number, segments: { speaker: string; start: number; text: stri
 const head = (m: Found) => `# Record ${m.n}: ${m.name} (${new Date(m.createdAt).toISOString().slice(0, 10)})`;
 
 async function wholeRecord(db: D1Database, m: Found) {
-  const [segments, names, row] = await Promise.all([getSegments(db, m.id), getSpeakers(db, m.id), db.prepare("SELECT summary FROM meetings WHERE id = ?").bind(m.id).first<{ summary: string | null }>()]);
+  const [segments, names, row] = await Promise.all([getSegments(db, m.id), getSpeakers(db, m.id), queries.summary(db,m.id).first<{ summary: string | null }>()]);
   const summary = readSummary(row?.summary ?? null), minutes = summary ? `\n## Minutes\n${summaryText(summary)}` : "";
   return { short: `${head(m)}${minutes}`, full: `${head(m)}${minutes}\n## Transcript\n${lines(m.n, segments, names)}` };
 }
@@ -48,10 +49,7 @@ Do not answer the question itself. Records, newest first:\n${all.slice(0, 400).m
   }
   const words = plan.searches.map((s) => s.trim().toLowerCase()).filter((s) => s.length > 1).slice(0, 8), rest = all.filter((m) => !whole.has(m)), hit = new Set<string>();
   if (words.length && rest.length) {
-    const { results } = await env.DB.prepare(
-      `SELECT s.meeting_id AS id, s.speaker, s.start, s.text, (SELECT name FROM speakers p WHERE p.meeting_id = s.meeting_id AND p.id = s.speaker) AS name FROM segments s JOIN json_each(?1) m ON m.value = s.meeting_id JOIN meetings o ON o.id = s.meeting_id
-       WHERE EXISTS (SELECT 1 FROM json_each(?2) w WHERE instr(lower(s.text), w.value)) ORDER BY o.created_at DESC, s.idx LIMIT 120`)
-      .bind(JSON.stringify(rest.map((m) => m.id)), JSON.stringify(words)).all<{ id: string; speaker: string; start: number; text: string; name: string | null }>();
+    const { results } = await queries.search(env.DB,JSON.stringify(rest.map((m) => m.id)),JSON.stringify(words)).all<{ id: string; speaker: string; start: number; text: string; name: string | null }>();
     for (const m of rest) {
       const mine = results.filter((s) => s.id === m.id);
       if (!mine.length) continue;
@@ -64,17 +62,17 @@ Do not answer the question itself. Records, newest first:\n${all.slice(0, 400).m
 }
 
 export const ask = new Hono<App>();
-const ITEM = "id, title, updated_at AS updatedAt, (SELECT folder_id FROM chat_projects WHERE chat_id = chats.id) AS folderId";
+
 const mine = async (db: D1Database, user: string, id: string) => {
-  const chat = await db.prepare(`SELECT ${ITEM}, meeting_id AS meetingId FROM chats WHERE id = ? AND user_id = ?`).bind(id, user).first<Omit<Chat, "messages">>();
+  const chat = await queries.owned(db,id,user).first<Omit<Chat, "messages">>();
   if (!chat) throw bad("This chat no longer exists.", 404);
   return chat;
 };
-const messagesOf = async (db: D1Database, id: string) => (await db.prepare("SELECT role, content, sources FROM messages WHERE chat_id = ? ORDER BY id").bind(id).all<{ role: ChatMessage["role"]; content: string; sources: string | null }>()).results.map((m): ChatMessage => ({ ...m, sources: m.sources ? (JSON.parse(m.sources) as Source[]) : [] }));
+const messagesOf = async (db: D1Database, id: string) => (await queries.messages(db,id).all<{ role: ChatMessage["role"]; content: string; sources: string | null }>()).results.map((m): ChatMessage => ({ ...m, sources: m.sources ? (JSON.parse(m.sources) as Source[]) : [] }));
 
-ask.get("/chats", async (c) => c.json((await c.env.DB.prepare(`SELECT ${ITEM} FROM chats WHERE user_id = ? AND meeting_id IS ? ORDER BY updated_at DESC LIMIT 200`).bind(c.var.user.id, c.req.query("meeting") ?? null).all<ChatItem>()).results));
+ask.get("/chats", async (c) => c.json((await queries.list(c.env.DB,c.var.user.id,c.req.query("meeting") ?? null).all<ChatItem>()).results));
 ask.get("/chats/:id", async (c) => { const chat = await mine(c.env.DB, c.var.user.id, c.req.param("id")); return c.json<Chat>({ ...chat, messages: await messagesOf(c.env.DB, chat.id) }); });
-ask.delete("/chats/:id", async (c) => { changedOne(await c.env.DB.prepare("DELETE FROM chats WHERE id = ? AND user_id = ?").bind(c.req.param("id"), c.var.user.id).run()); return c.body(null, 204); });
+ask.delete("/chats/:id", async (c) => { changedOne(await queries.remove(c.env.DB,c.req.param("id"),c.var.user.id).run()); return c.body(null, 204); });
 
 /** Answers a question as a stream of AskEvents. Starts a new chat unless it continues one. */
 ask.post("/ask", async (c) => {
@@ -88,10 +86,10 @@ ask.post("/ask", async (c) => {
   if (folderId !== null && !folderLevel(r, folderId)) throw bad("This project no longer exists.", 404);
   const chat = old ?? { id: crypto.randomUUID(), title: question.replace(/\s+/g, " ").slice(0, 80) }, before = old ? await messagesOf(DB, old.id) : [], last = before.at(-1), again = last?.role === "user" && last.content === question, now = Date.now();
   await DB.batch([
-    old ? DB.prepare("UPDATE chats SET updated_at = ? WHERE id = ?").bind(now, chat.id) : DB.prepare("INSERT INTO chats VALUES (?, ?, ?, ?, ?)").bind(chat.id, user.id, meetingId, chat.title, now),
-    ...(old || folderId === null ? [] : [DB.prepare("INSERT INTO chat_projects VALUES (?, ?)").bind(chat.id, folderId)]),
+    old ? queries.touch(DB,now,chat.id) : queries.create(DB,chat.id,user.id,meetingId,chat.title,now),
+    ...(old || folderId === null ? [] : [queries.link(DB,chat.id,folderId)]),
     // Trying again after a failure asks the same thing, which is there already.
-    ...(again ? [] : [DB.prepare("INSERT INTO messages (chat_id, role, content) VALUES (?, 'user', ?)").bind(chat.id, question)]),
+    ...(again ? [] : [queries.question(DB,chat.id,question)]),
   ]);
   if (again) before.pop();
 
@@ -109,7 +107,7 @@ ask.post("/ask", async (c) => {
     if (!m) await send({ type: "reading", records: found.read });
     const reply = await streamed(c.env, purpose, { instructions: `${RULES}\nToday is ${today}.${user.personal ? ` You are talking to ${user.name}.` : ""}${explain(background)}\n\n${found.text}`, input: talk }, (t) => send({ type: "text", text: t }));
     const cited = new Set([...reply.matchAll(CITE)].map((x) => Number(x[1]))), sources = found.sources.filter((s) => cited.has(s.n)).map(({ n, id, name }): Source => ({ n, id, name }));
-    if (reply) await DB.prepare("INSERT INTO messages (chat_id, role, content, sources) SELECT ?1, 'assistant', ?2, ?3 WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?1)").bind(chat.id, reply, JSON.stringify(sources)).run();
+    if (reply) await queries.reply(DB,chat.id,reply,JSON.stringify(sources)).run();
     await send({ type: "done", sources });
   };
   // Writing fails once the browser is gone, which needs no answer.

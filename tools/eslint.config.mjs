@@ -18,11 +18,15 @@ export default [
     },
   },
   {
-    files: ["worker/library/index.ts", "worker/**/routes.ts"],
+    files: ["worker/**/*.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
-        { selector: "CallExpression[callee.property.name='prepare']", message: "Move SQL to a repository." },
+        {
+          selector:
+            "Program:has(NewExpression[callee.name='Hono']) CallExpression[callee.property.name='prepare']",
+          message: "Move SQL to a repository.",
+        },
       ],
     },
   },
