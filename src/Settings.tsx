@@ -9,6 +9,7 @@ import { writtenChoices } from "./Minutes";
 import { BookmarkSettings } from "./Notes";
 import { languageChoices } from "./New";
 import { Avatar, needsAccounts, squarePicture } from "./people";
+import { MicrophoneSetup } from "./MicrophoneSetup";
 import { length, message, type Prefs, setPref, size, T, usePrefs } from "./prefs";
 import { AccountBar, Logo, WorkspaceLogo } from "./Shell";
 import { Resources } from "./Resources";
@@ -147,6 +148,7 @@ export function Settings({ page }: { page: string }) {
         <Link to="/integrations" className="nav-item push"><Icon n="apps" /><span>{T("Integrations & Apps", "連携とアプリ")}</span></Link>
       </nav>
       <header><IconButton className="hamburger" icon="menu" label={T("Menu", "メニュー")} onClick={() => setOpen(true)} /><h1>{title}</h1><AccountBar /></header>
+      <MicrophoneSetup />
       <main>{Body ? <Body key={page} /> : <Empty art="gear" title={T("Page not found", "ページが見つかりません")} action={<Link className="button" to="/settings">{T("Open Settings", "設定を開く")}</Link>} />}</main>
     </div>
   );

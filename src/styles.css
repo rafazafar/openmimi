@@ -703,3 +703,26 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
   .script:has(.cinema.theater) .by { position: sticky; }
   .script:has(.cinema.theater) .minutes-bar { top: 40px; }
 }
+
+/* Microphone setup */
+.shell > main:has(> .mic-notice) { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+.settings:has(> .mic-notice) { grid-template-rows: 64px auto minmax(0, 1fr); }
+.settings > .mic-notice { margin: 12px 32px 0; }
+.meeting > .mic-notice { margin-bottom: 12px; }
+.mic-notice { display: flex; flex: none; align-items: center; gap: 12px; padding: 10px 15px 10px 18px; border: 1px solid light-dark(#f4daaa, #705234); border-radius: 9px; background: light-dark(#fff6e4, #372919); color: light-dark(#733b09, #ffdcaa); line-height: 20px; }
+.mic-notice > .icon { color: var(--orange); }
+.mic-notice strong { margin-right: 8px; font-weight: 620; }
+.mic-notice button { display: flex; align-items: center; gap: 6px; margin-left: auto; padding: 5px 12px; border: 1px solid light-dark(#e7bb78, #997042); border-radius: 7px; background: light-dark(#fffdf8, #453523); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.mic-notice button:hover { background: light-dark(#ffedca, #604726); }
+.mic-setup { width: 424px; padding: 0 32px 23px; text-align: center; border-radius: 22px; box-shadow: 0 28px 80px -14px #0d1b3959, 0 3px 16px #00194313; color: light-dark(#111c33, var(--ink)); }
+.mic-setup::backdrop { background: light-dark(rgb(18 31 55 / .4), rgb(0 0 0 / .6)); backdrop-filter: blur(2px); }
+.mic-art { margin: 0 -32px 21px; padding-top: 28px; background: linear-gradient(light-dark(#eaf5ff, #183657), var(--raised)); }
+.mic-art img { display: block; margin: auto; height: clamp(110px, 24dvh, 180px); width: auto; }
+.mic-setup h2 { font-size: 24px; font-weight: 680; line-height: 1.22; letter-spacing: -.025em; text-wrap: balance; outline: none; }
+.mic-setup p { margin-top: 10px; font-size: 15px; text-wrap: balance; }
+.mic-setup p:not(.problem) { color: var(--body); }
+.mic-setup small { display: flex; gap: 6px; justify-content: center; align-items: center; margin-top: 12px; font-size: 13px; }
+.mic-setup .button { width: 100%; gap: 8px; border-radius: 11px; }
+.mic-setup .primary { min-height: 46px; margin-top: 23px; font-size: 15px; font-weight: 550; }
+.mic-setup .plain { min-height: 42px; margin-top: 6px; font-weight: 500; color: var(--body); }
+@media (max-height: 540px) { .mic-art { display: none; } .mic-setup { padding-top: 24px; } }
