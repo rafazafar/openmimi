@@ -7,7 +7,7 @@ import type { App } from "./http";
 export const COOKIE = "openmimi";
 const MONTH = 60 * 60 * 24 * 30;
 /** The one account everybody uses with a shared password. */
-const EVERYONE = "everyone";
+export const EVERYONE = "everyone";
 
 /** With Cloudflare Access set up, it decides who gets in and the shared password is switched off. */
 export const usesAccess = (env: Env) => Boolean(env.ACCESS_TEAM_DOMAIN || env.ACCESS_AUD);

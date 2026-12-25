@@ -1,3 +1,4 @@
+import { Assistants } from "./Assistants";
 import { Discord } from "./Discord";
 import { sendRecorder } from "./Runners";
 import { meetLink } from "../shared/runner";
@@ -742,6 +743,7 @@ export function IntegrationsPage() {
           {T("View recorders", "レコーダーを見る")}
         </Link>
       </Row>
+      <Assistants />
       {session.admin && <Discord />}
       {["Slack", "Notion", "Google Drive", "Zapier"].map((name) => (
         <Row key={name} name={name} off>

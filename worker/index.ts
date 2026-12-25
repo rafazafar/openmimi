@@ -1,3 +1,4 @@
+import { assistantKeys, mcp } from "./mcp";
 import { commands, discord } from "./discord";
 import { runnerApi, runners } from "./runners";
 export { Dispatch } from "./dispatch";
@@ -107,6 +108,7 @@ app.post("/logout", (c) => {
 // Everything from here on needs a signed-in person.
 app.use(signedIn);
 app
+  .route("/", assistantKeys)
   .route("/", discord)
   .route("/", runners)
   .route("/", recorders)
@@ -129,6 +131,7 @@ app
 /** The app, and the only pages that open without signing in. */
 const site = new Hono<App>();
 site.onError(failed as ErrorHandler);
+site.all("/mcp", mcp);
 site.route("/p/discord", commands).route("/p/runner", runnerApi).route("/", app).route("/p", publicPages);
 site.notFound((c) => c.json({ error: "Not found." }, 404));
 export default Object.assign(site, {

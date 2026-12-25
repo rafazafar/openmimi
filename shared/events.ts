@@ -3,7 +3,7 @@ import type { Level } from "./library";
 import type { Role, WorkspaceSettings } from "./accounts";
 
 /** `map` is the mind map as a picture, `file` an attachment, `media` the recording itself. */
-export type Copied = ExportFormat | "copy" | "map" | "file" | "media";
+export type Copied = ExportFormat | "copy" | "map" | "file" | "media" | "mcp";
 /** One thing that happened. `visit` is somebody without an account opening a public link. */
 export type Happening =
   | { action: "view" | "visit" | "trash" | "restore" }
@@ -17,6 +17,7 @@ export type Happening =
     }
   | { action: "role"; role: Role }
   | { action: "transfer"; to: string; records: number; folders: number; kept: boolean }
+  | { action: "assistant"; enabled: boolean }
   | { action: "setting"; key: keyof WorkspaceSettings; value: string | number | boolean | null };
 export type Action = Happening["action"];
 /** What a happening is about. A setting is about nothing in particular. */
@@ -36,7 +37,7 @@ export const GROUPS = {
   export: ["export"],
   share: ["share", "link"],
   delete: ["trash", "restore", "delete"],
-  admin: ["role", "transfer", "setting"],
+  admin: ["role", "transfer", "setting", "assistant"],
 } as const satisfies Record<string, readonly Action[]>;
 export type Group = keyof typeof GROUPS;
 export const isGroup = (v: unknown): v is Group => typeof v === "string" && Object.hasOwn(GROUPS, v);

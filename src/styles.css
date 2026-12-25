@@ -418,7 +418,7 @@ span.folder-icon { display: flex; }
 .file-icon { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 5px; background: light-dark(#e3f0ff, #1b3552); color: var(--blue); }
 .file-icon.video { background: light-dark(#ffeedd, #46301a); color: var(--orange); }
 .file-icon.live { background: light-dark(#e0f5ea, #17392a); color: var(--green); }
-.picked { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; margin-bottom: 8px; border-radius: 6px; background: var(--blue-pale); }
+.picked { flex-wrap: wrap; position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; margin-bottom: 8px; border-radius: 6px; background: var(--blue-pale); }
 .picked b { flex: 1; color: var(--blue); }
 table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 th { height: 36px; padding: 0 8px; text-align: left; font-size: 12px; line-height: 18px; color: var(--muted); font-weight: 400; white-space: nowrap; }

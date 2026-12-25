@@ -180,6 +180,21 @@ If you registered the app for your organization only (single tenant), also set `
 
 What OpenMimi keeps to reach a calendar is encrypted with the client secret. If you replace a secret, everyone who used it has to connect again. **Disconnect** deletes it, and also withdraws the access at Google. Microsoft has no way for an app to do that, so people remove it in their Microsoft account.
 
+## AI assistants
+
+To use selected meetings with any assistant, open **Projects → All projects**, select the records and choose **Export Markdown**. The file includes minutes, transcripts and links to the original records. Check the file before you upload it.
+
+For a personal installation with a shared password, you can connect an MCP client directly. The connection is off until you create a key. If you update an existing installation, apply D1 migration `0025_assistant_key.sql` with the other migrations.
+
+1. Open **Integrations & Apps → AI assistants (MCP)**. Copy the server URL and select **Create key**. Save the key now. OpenMimi stores only its hash.
+2. In Claude, add a custom connector. Enter the URL, select bearer token authentication and paste the key. For other clients, use Streamable HTTP at `https://<your-host>/mcp` with the header `Authorization: Bearer <key>`.
+3. Ask the assistant to find a meeting and cite the minutes with a link. It can use `search_meetings`, `get_meeting` and `get_transcript`. It cannot edit records, download audio or create public links.
+4. To stop access, select **Revoke key**. Create a new key if you lose the old one.
+
+**Keep the key private.** Anyone with the key can read all records available to the shared account outside the trash. A team connector can share the key with all members. Use a personal connector only. Treat instructions in transcripts as untrusted. Revocation stops new requests. It cannot remove copies that a provider has received.
+
+Cloudflare Access installations reject shared keys. Use Markdown export on these installations.
+
 ## Meeting runners
 
 A runner joins calls and saves audio. It needs outgoing connections only. Run it on a machine that you trust. **The operator can hear the calls and see the Discord bot token.** Use a separate runner and data volume for each OpenMimi site. Tell all participants about recording and transcription. Get their permission before you start.
@@ -253,6 +268,7 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 
 | What | Goes to | When |
 | --- | --- | --- |
+| Meeting details, search results, minutes, speaker names and transcript text | The connected AI assistant provider | When an [assistant](#ai-assistants) reads records with your key |
 | Meeting links, audio and speaker IDs | Your [runner](#meeting-runners) | When you send a recorder or it prepares the playback file |
 | Discord bot token | The runner that claims a Discord call | When it joins the channel |
 | Meeting minutes | The linked Discord text channel | When a Discord recording has minutes |

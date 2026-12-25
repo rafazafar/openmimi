@@ -104,7 +104,11 @@ const VIEW: Record<View, string> = {
 export async function listMeetings(
   db: D1Database,
   r: Reach,
-  what: { view: View } | { folder: string | null } | { under: string } | { find: string },
+  what:
+    | { view: View }
+    | { folder: string | null }
+    | { under: string }
+    | { find: string; from?: number; before?: number; offset?: number },
 ): Promise<MeetingListItem[]> {
   const run = async (sql: string, ...more: unknown[]) =>
     (
@@ -128,10 +132,16 @@ export async function listMeetings(
       JSON.stringify(folderAndInside(r, what.under)),
     );
   // instr, not LIKE: D1 caps LIKE patterns at 50 bytes, which is only 16 Japanese characters.
+  const snippet =
+    what.offset === undefined ? "text" : "substr(text, max(1, instr(lower(text), ?3) - 100), 500)";
   return run(
-    `SELECT * FROM (SELECT ${COLS}, (SELECT text FROM segments WHERE meeting_id = m.id AND instr(lower(text), ?3) ORDER BY idx LIMIT 1) AS match FROM ${FROM} WHERE m.deleted_at IS NULL AND ${LEVEL} > 0)
-    WHERE match IS NOT NULL OR instr(lower(name), ?3) ORDER BY createdAt DESC LIMIT 100`,
+    `SELECT * FROM (SELECT ${COLS}, CASE WHEN ?3 <> '' THEN (SELECT ${snippet} FROM segments WHERE meeting_id = m.id AND instr(lower(text), ?3) ORDER BY idx LIMIT 1) END AS match FROM ${FROM} WHERE m.deleted_at IS NULL AND ${LEVEL} > 0)
+    WHERE (match IS NOT NULL OR instr(lower(name), ?3)) AND createdAt >= ?4 AND createdAt < ?5 ORDER BY createdAt DESC, id LIMIT ?6 OFFSET ?7`,
     what.find.replace(/[A-Z]/g, (c) => c.toLowerCase()),
+    what.from ?? Number.MIN_SAFE_INTEGER,
+    what.before ?? Number.MAX_SAFE_INTEGER,
+    what.offset === undefined ? 100 : 21,
+    what.offset ?? 0,
   );
 }
 
