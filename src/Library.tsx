@@ -446,6 +446,17 @@ export function useActions() {
           }
         />,
       ),
+    downloadMarkdown: (list: Named[]) =>
+      attempt(async () => {
+        const parts: string[] = [];
+        for (const item of list) {
+          const m = await meetingsApi.get(item.id);
+          const link = `${location.origin}/m/${encodeURIComponent(item.id)}`;
+          parts.push(`${exportMeeting(m, "md", words())}\n<${link}>\n`);
+        }
+        save("OpenMimi", "md", parts.join("\n---\n\n"));
+        for (const item of list) reportsApi.exported(item.id, "md");
+      }),
     download: (m: Named, format: ExportFormat) =>
       attempt(async () => {
         const content = exportMeeting(await meetingsApi.get(m.id), format, words());
@@ -605,6 +616,7 @@ function Table({
 }) {
   const actions = useActions(),
     accounts = useApp().session.accounts,
+    [exporting, setExporting] = useState(false),
     [only, setOnly] = useState<Kind>("all"),
     [oldest, setOldest] = useState(false),
     [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -641,6 +653,16 @@ function Table({
           {!mayChange && (
             <small>{T("Some of these are view only.", "閲覧のみの記録が含まれています。")}</small>
           )}
+          <button
+            className="button"
+            disabled={exporting}
+            onClick={() => {
+              setExporting(true);
+              void actions.downloadMarkdown(chosen).finally(() => setExporting(false));
+            }}
+          >
+            {exporting ? T("Exporting…", "書き出し中…") : T("Export Markdown", "Markdown で書き出す")}
+          </button>
           <button className="button" disabled={!mayChange} onClick={() => actions.askMove(chosen)}>
             <Icon n="folderMove" />
             {T("Move", "移動")}

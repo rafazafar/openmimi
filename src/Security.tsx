@@ -31,7 +31,12 @@ function what({ what: w, target }: Event, name: Named): string {
       return T("Opened", "閲覧");
     case "visit":
       return T("Opened with the public link", "公開リンクから閲覧");
+    case "assistant":
+      return w.enabled
+        ? T("Created an assistant key", "AI アシスタント用のキーを作成")
+        : T("Revoked the assistant key", "AI アシスタント用のキーを無効化");
     case "export":
+      if (w.format === "mcp") return T("Read by an AI assistant", "AI アシスタントが閲覧");
       return w.format === "copy"
         ? T("Copied the text", "テキストをコピー")
         : w.format === "map"
