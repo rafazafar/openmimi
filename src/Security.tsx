@@ -333,18 +333,16 @@ export function Security() {
       </Row>
       <Row
         name={T("Public links", "公開リンク")}
-        off={!session.accounts}
-        why={needsAccounts()}
         hint={T(
-          "Owners can share a record with people outside the workspace by link. Turning this off closes every link.",
-          "オーナーは、リンクを使ってワークスペース外のユーザーに記録を共有できます。オフにすると、すべてのリンクが無効になります。",
+          "Allow public links for individual recordings. Turning this off closes every link.",
+          "記録ごとに公開リンクを作成できます。オフにすると、すべての公開リンクが無効になります。",
         )}
       >
         <Toggle
           on={space.publicLinks}
           label={T("Public links", "公開リンク")}
-          why={session.accounts ? adminsOnly() : needsAccounts()}
-          onChange={session.accounts && session.admin ? (publicLinks) => change({ publicLinks }) : undefined}
+          why={adminsOnly()}
+          onChange={session.admin ? (publicLinks) => change({ publicLinks }) : undefined}
         />
       </Row>
       <h2>{T("Activity log", "操作ログ")}</h2>

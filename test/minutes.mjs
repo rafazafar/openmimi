@@ -10,6 +10,7 @@ await withBrowser(async (browser) => {
   });
   page.setDefaultTimeout(6000);
   const fixtures = homeFixtures();
+  fixtures["/api/events"] = { events: [], more: false };
   const errors = [],
     writes = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -33,6 +34,7 @@ await withBrowser(async (browser) => {
   await page.route("**/*", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + path });
+    if (path === "/api/meetings/0/public") return route.fulfill({ json: null });
     if (path === "/api/meetings/0/summary") {
       writes.push(route.request().postDataJSON());
       return route.fulfill({ json: { rev: 1 + writes.length } });
@@ -63,6 +65,25 @@ await withBrowser(async (browser) => {
   await flushed;
   assert.equal(writes[1].rev, 2);
   assert.equal(writes[1].summary.sections[0].blocks[1].text, "Final");
+  const session = fixtures["/api/session"];
+  session.accounts = false;
+  session.admin = true;
+  for (const enabled of [false, true]) {
+    session.workspace.publicLinks = enabled;
+    await page.reload();
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    const toggle = page.getByRole("switch", { name: "Public sharing" });
+    await page.locator('.public-share[aria-busy="false"]').waitFor();
+    assert.equal(await toggle.isEnabled(), enabled);
+    assert.equal(await page.getByText("Share with members").count(), 0);
+    if (!enabled) {
+      await page.getByText("Open security settings").click();
+      const links = page.getByRole("switch", { name: "Public links", exact: true });
+      await links.waitFor();
+      assert(await links.isEnabled());
+      await page.goto("https://workspace.test/m/0");
+    }
+  }
   assert.deepEqual(errors, []);
   console.log("Minutes editing, keyboard focus, autosave and flush passed.");
 });

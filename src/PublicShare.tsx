@@ -136,7 +136,10 @@ export function PublicShare({
             <b>{T("Public sharing", "公開共有")}</b>
             <small>
               {!allowed
-                ? T("Turned off for this workspace.", "このワークスペースでは無効です。")
+                ? T(
+                    "Public links are off. An admin can enable them in Workspace settings > Security.",
+                    "公開リンクは無効です。管理者は「ワークスペース設定」の「セキュリティ」で有効にできます。",
+                  )
                 : over
                   ? T(
                       "The link has expired. Choose a new expiration below.",

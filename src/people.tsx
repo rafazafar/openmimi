@@ -68,10 +68,10 @@ type Shared = {
 export function ShareDialog(p: Shared) {
   const { session } = useApp(),
     [tab, setTab] = useState<"public" | "people">(
-      p.kind === "meetings" && session.workspace?.publicLinks ? "public" : "people",
+      p.kind === "meetings" && (!session.accounts || session.workspace?.publicLinks) ? "public" : "people",
     );
   const tabs =
-    p.kind === "meetings" ? (
+    p.kind === "meetings" && session.accounts ? (
       <Tabs
         value={tab}
         onChange={setTab}
@@ -87,7 +87,7 @@ export function ShareDialog(p: Shared) {
       textOnly={p.contentType === "text/plain"}
       id={p.id}
       video={p.contentType?.startsWith("video/") ?? false}
-      tabs={tabs!}
+      tabs={tabs}
       at={p.at}
     />
   ) : (

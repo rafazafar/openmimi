@@ -29,7 +29,6 @@ import { FindPanel } from "./Find";
 import { MinutesPane } from "./minutes";
 import { languageChoices } from "./New";
 import { AttachmentsDialog, BookmarksPanel, CommentsPanel, type Target, useKinds } from "./Notes";
-import { needsAccounts } from "./people";
 import { Player } from "./Player";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { length, message, said, spokenName, T, usePrefs, when, words } from "./prefs";
@@ -47,7 +46,6 @@ import {
   Link,
   Menu,
   type MenuItem,
-  Off,
   Select,
   SharedTag,
   Star,
@@ -403,21 +401,14 @@ export function MeetingPage({ id }: { id: string }) {
               className="wide-only"
               onChange={(on) => void change(sharingApi.star("meetings", id, on))}
             />
-            {actions.share ? (
-              <button
-                type="button"
-                className="button wide-only"
-                onClick={(e) => actions.share!("meetings", m, e.currentTarget)}
-              >
-                <Icon n="share" />
-                {T("Share", "共有")}
-              </button>
-            ) : (
-              <Off className="button wide-only" label={T("Share", "共有")} why={needsAccounts()}>
-                <Icon n="share" />
-                {T("Share", "共有")}
-              </Off>
-            )}
+            <button
+              type="button"
+              className="button wide-only"
+              onClick={(e) => actions.share("meetings", m, e.currentTarget)}
+            >
+              <Icon n="share" />
+              {T("Share", "共有")}
+            </button>
             <button
               type="button"
               className="button wide-only roomy"

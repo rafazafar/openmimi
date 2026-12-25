@@ -343,14 +343,12 @@ export function useActions() {
       ),
     star: (kind: "folders" | "meetings", id: string, on: boolean) =>
       void attempt(() => sharingApi.star(kind, id, on)),
-    /** Left out of menus as unavailable, with the reason, while nobody can be told apart. */
-    share: session.accounts
-      ? (
-          kind: "folders" | "meetings",
-          x: { id: string; name: string; contentType?: string },
-          at?: Element | null,
-        ) => show(<ShareDialog kind={kind} id={x.id} name={x.name} contentType={x.contentType} at={at} />)
-      : undefined,
+    canShareFolders: session.accounts,
+    share: (
+      kind: "folders" | "meetings",
+      x: { id: string; name: string; contentType?: string },
+      at?: Element | null,
+    ) => show(<ShareDialog kind={kind} id={x.id} name={x.name} contentType={x.contentType} at={at} />),
     renameFolder: (f: Folder) =>
       show(
         <NameDialog
@@ -474,7 +472,7 @@ export const shareItem = (
     ? { label: T("Members", "メンバー"), icon: "people" as const }
     : { label: T("Share", "共有"), icon: "share" as const }),
   why: needsAccounts(),
-  run: a.share && (() => a.share!(kind, x)),
+  run: kind === "meetings" || a.canShareFolders ? () => a.share(kind, x) : undefined,
 });
 export const exportItems = (
   run: (f: ExportFormat) => void,
@@ -1575,8 +1573,8 @@ export function Records({ where, about = false }: { where: Where | "all"; about?
               <span>{T("Ask AI", "AIに質問")}</span>
             </Link>
           )}
-          {here && a.share && (
-            <button type="button" className="button" onClick={() => a.share!("folders", here)}>
+          {here && a.canShareFolders && (
+            <button type="button" className="button" onClick={() => a.share("folders", here)}>
               <Icon n={here.root ? "people" : "share"} />
               <span>{here.root ? T("Members", "メンバー") : T("Share", "共有")}</span>
             </button>

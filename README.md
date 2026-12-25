@@ -107,6 +107,8 @@ npx wrangler secret put OPENAI_API_KEY        # optional
 | **Permissions** | Everyone can read, edit and delete everything | Projects have members. Folders and recordings can be shared with more people |
 | **Set up with** | `APP_PASSWORD`, set to something long | The steps below |
 
+Both sign-in methods support public links. Under **Workspace settings > Security**, enable **Public links**. Open a recording, select **Share**, then turn on **Public sharing**. Send the link and keep the workspace password private.
+
 With a shared password, all password holders act as `everyone` and can use, edit, rotate and disconnect shared recorder connections. With Access each verified identity manages only its own connections, including admins. Setting either Access variable disables password login. Verification requires both. Switching modes never transfers connections.
 
 ### Set up Cloudflare Access
