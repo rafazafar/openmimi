@@ -25,7 +25,8 @@
     "format:check": "node tools/format.mjs --check",
     "test:browser": "node test/home.mjs && node test/runners.mjs && node test/microphone.mjs && node test/recorders/browser.mjs && node test/recorders/storage.mjs && node test/minutes.mjs && node test/knowledge.mjs && node test/project-info.mjs && node test/ai-settings.mjs",
     "eval": "node evals/run.mjs",
-    "test:eval": "node --test evals/score.test.mjs && node evals/run.mjs --suite all"
+    "test:eval": "node --test evals/*.test.mjs && node evals/run.mjs --suite all",
+    "eval:functions": "node evals/run-functions.mjs"
   },
   "cloudflare": {
     "bindings": {

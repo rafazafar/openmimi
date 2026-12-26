@@ -56,3 +56,48 @@ The scorer matches a subject expression and type, then checks the owner, date, s
 A failed request stops the affected project. HTTP 401, 403 and 429 stop the remaining cases for that model. Failed calls count separately. The runner exits with an error for incomplete runs and offline mismatches. Live scores require review. Never rank an incomplete run.
 
 Initial review targets are 95% action precision, 90% action recall, 97% deadline accuracy, 97% decision precision and 98% citation support. Check for zero invented confirmed commitments and zero access leaks. Inspect any drop above five percentage points in the long replay. These are proposed targets. Automated evidence matching alone cannot establish citation support.
+
+## Evaluate the other functions
+
+Use a disposable local OpenMimi instance with its own Wrangler persistence directory and no automations or private records. Apply the database migrations there. Select the candidate in **Settings → AI models**. The runner uses the effective function route, including server defaults. It refuses remote app URLs. It sends real provider requests and removes the synthetic meetings and chats after each case. Provider charges can apply.
+
+Set `OPENMIMI_EVAL_PASSWORD` in your shell for the test instance. Use Node 24.
+
+```sh
+npm run eval:functions -- --instance http://127.0.0.1:8792 \
+  --feature minutes --feature ask --feature insights --feature translation --repeat 3
+```
+
+Use `--case release-en` for a smoke run. Supply a separate cases JSON file with `--fixtures` for a holdout set. Use the fields in `function-cases.mjs` and keep them fixed across candidates. Use `--out` to keep each candidate in a separate directory. To compare, pass the paths to two reports for the same feature and fixtures.
+
+```sh
+npm run eval:functions -- --compare baseline/minutes.json --compare candidate/minutes.json
+```
+
+### Speech
+
+Use reference WAV clips and a JSON manifest. On macOS with Samantha, Daniel and Kyoko installed, generate three synthetic smoke clips with `node evals/make-speech-fixtures.mjs`. FFmpeg is required. Keep the same WAV files for every candidate.
+
+```sh
+npm run eval:functions -- --instance http://127.0.0.1:8792 \
+  --feature transcription --feature live --audio evals/reports/speech-fixtures/manifest.json
+```
+
+Run either speech feature on its own to compare a single candidate. The live suite needs an ElevenLabs connection for real-time transcription. A manifest is an array of objects with `id`, a relative `wav` path, `language` (`en`, `ja`, `ja+en`, or `auto`), a verbatim `reference`, and `unit` (`word` for English or `character` for Japanese and mixed speech). You can add a per-clip `maxError` fraction. For speaker checks in recorded transcription, add `turns` with `start` and `end` in seconds and a reference `speaker`. Use non-overlapping turns. Midpoint coverage and pairwise speaker errors check separation without depending on the provider's speaker names. This measure does not assess overlap or replace diarization error rate.
+
+The live runner sends 16 kHz PCM in 100 ms chunks at playback speed. It records time to first partial text, time to the last committed text, and the delay after the last audio chunk. Recorded transcription completion time includes the recording workflow, including minutes if enabled. Use the same minutes settings for each speech candidate.
+
+### Review the results
+
+The initial text suite has four synthetic meetings with English, Japanese and mixed speech. It checks facts and citations against separate reference fields. Reports include raw outputs and explain which checks failed. These checks can miss false claims and reject valid paraphrases. Before selecting a default, have a reviewer score each output against its source without showing which model produced it.
+
+| Function | What the reviewer checks |
+| --- | --- |
+| Minutes | Required decisions, actions, owners and dates. Proposed or cancelled work stays separate from commitments. |
+| Ask AI | Correct answers and citations, clear abstention when the record has no answer, and no unsupported claims. |
+| Insights | Each insight follows from its source, adds value beyond the minutes, and gives uncertainty as appropriate. |
+| Translation | Meaning, negation, names, numbers and deadlines remain intact in each line. |
+| Recorded transcription | Word or character error rate, speaker separation, and timing on real reference clips. |
+| Live transcription | Committed text accuracy, missing words, first partial latency and the delay after speech stops. |
+
+Freeze the cases, audio, route and run count before comparing models. Add independent holdout cases before selecting defaults. For speech, include consented real recordings with varied microphones, accents, background noise and overlapping speech. For text, include long meetings, project-wide questions and a human check for unsupported claims. Keep reports private when evaluating real material.

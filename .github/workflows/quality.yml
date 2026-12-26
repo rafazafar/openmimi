@@ -31,6 +31,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: CHROMIUM=$(which google-chrome) npm --prefix runner test
       - run: npm test
+      - run: npm run test:eval
       - run: npm run build
       - run: npm run build:extension
       - run: npm ci --prefix bridge
