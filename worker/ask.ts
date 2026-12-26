@@ -1,3 +1,4 @@
+import { configured } from "./aiConfig";
 import * as queries from "./repositories/ask";
 import { Hono } from "hono";
 import {
@@ -12,7 +13,7 @@ import {
 import { readSummary, summaryText } from "../shared/minutes";
 import { clock, speakerName } from "../shared/transcript";
 import { folderLevel, listMeetings, oneMeeting, reach } from "./access";
-import { hasAi, type Message, object, type Purpose, roomFor, streamed, structured } from "./ai";
+import { type Message, object, type Purpose, roomFor, streamed, structured } from "./ai";
 import { ownerOf } from "./auth";
 import { getSegments, getSpeakers } from "./db";
 import { type App, bad, changedOne, json, text } from "./http";
@@ -151,7 +152,7 @@ ask.delete("/chats/:id", async (c) => {
 
 /** Answers a question as a stream of AskEvents. Starts a new chat unless it continues one. */
 ask.post("/ask", async (c) => {
-  if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
+  const runtime = await configured(c.env, "ask");
   const b = await json(c),
     question = text(b.question, "Question", MAX_QUESTION),
     { DB } = c.env,
@@ -209,14 +210,15 @@ ask.post("/ask", async (c) => {
     ];
     const found = m
       ? { text: (await wholeRecord(DB, all[0]!)).full, sources: all, read: 1 }
-      : await library(c.env, purpose, all, talk, today);
-    const background = m ? await backgroundFor(DB, r, m.id) : await backgroundOf(DB, r, folderId);
+      : await library(runtime, purpose, all, talk, today);
+    const background = m ? await backgroundFor(DB, r, m.id) : await backgroundOf(DB, r, folderId, true);
+    const notes = background?.notes ?? "";
     if (!m) await send({ type: "reading", records: found.read });
     const reply = await streamed(
-      c.env,
+      runtime,
       purpose,
       {
-        instructions: `${RULES}\nToday is ${today}.${user.personal ? ` You are talking to ${user.name}.` : ""}${explain(background)}\n\n${found.text}`,
+        instructions: `${RULES}\nToday is ${today}.${user.personal ? ` You are talking to ${user.name}.` : ""}${explain(background)}${notes}\n\n${found.text}`,
         input: talk,
       },
       (t) => send({ type: "text", text: t }),

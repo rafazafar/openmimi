@@ -134,6 +134,43 @@ export async function providers(request: Request): Promise<Response> {
         { headers: { "content-type": "text/event-stream" } },
       );
     }
+    if (body.text?.format.name === "project_changes") {
+      const { transcript } = JSON.parse(body.input) as { transcript: { text: string }[] };
+      const line = transcript[0]!.text;
+      if (line === "Define PRA" || line === "Dispute PRA") {
+        const conflict = line === "Dispute PRA";
+        return json({
+          changes: [
+            {
+              kind: "term",
+              title: "PRA",
+              detail: conflict ? "Post-release audit" : "Pre-release audit",
+              owner: "",
+              due: "",
+              status: "open",
+              relation: conflict ? "conflict" : "update",
+              target: conflict ? "1" : "",
+              segment: 0,
+            },
+          ],
+        });
+      }
+      return json({
+        changes: [
+          {
+            kind: "action",
+            title: "Draft",
+            detail: line,
+            owner: "Ada",
+            relation: line === "Conflict" ? "conflict" : "update",
+            due: ["Moved", "Conflict", "Proposal"].includes(line) ? "2027-01-17" : "2027-01-10",
+            status: line === "Proposal" ? "proposed" : line === "Complete" ? "resolved" : "open",
+            target: line === "Conflict" ? "1" : "",
+            segment: line === "Invalid" ? 99 : 0,
+          },
+        ],
+      });
+    }
     if (body.text?.format.name === "translation")
       return body.input.includes("UNTRANSLATABLE")
         ? Response.json({ error: { message: "Too hard" } }, { status: 400 })

@@ -1,3 +1,4 @@
+import type { Runtime } from "../../aiConfig";
 import { NonRetryableError } from "cloudflare:workflows";
 import type { Language } from "../../../shared/meetings";
 import { failure } from "../failure";
@@ -8,14 +9,14 @@ const MAX_SENT = 99 * 1024 ** 2;
 
 /** Streams the recording from storage to ElevenLabs without holding it in memory, or tells it which link to read. A recording too large to send is read from its address. Returns the raw JSON text. */
 async function transcribeElevenLabs(
-  env: Env,
+  env: Runtime,
   ...[from, filename, language, words = [], diarize = true]: AudioInput
 ): Promise<string> {
   const link = typeof from === "string" ? from : from.size > MAX_SENT ? from.address : null;
   const audio = link === null ? await (from as Stored).open() : null;
   const boundary = `openmimi-${crypto.randomUUID()}`;
   const fields: [string, string][] = [
-    ["model_id", "scribe_v3"],
+    ["model_id", env.speechModel ?? "scribe_v3"],
     ["diarize", String(diarize)],
     ["timestamps_granularity", "word"],
     ["tag_audio_events", "false"],
@@ -51,6 +52,7 @@ async function transcribeElevenLabs(
   })();
   const request = fetch(`${env.ELEVENLABS_BASE_URL}/v1/speech-to-text`, {
     method: "POST",
+    redirect: "manual",
     body: readable,
     headers: {
       "xi-api-key": env.ELEVENLABS_API_KEY!,
@@ -64,7 +66,7 @@ async function transcribeElevenLabs(
     const e = await failure("ElevenLabs", res);
     // One word it cannot take must not cost the whole transcript.
     if (words.length && /keyterm|keyword/i.test(e.message)) {
-      console.warn("Transcribing without the vocabulary:", e.message);
+      console.warn("Transcribing without the vocabulary.");
       return transcribeElevenLabs(env, from, filename, language, [], diarize);
     }
     if (link !== null && /download the file/i.test(e.message)) {
@@ -77,23 +79,28 @@ async function transcribeElevenLabs(
         "No audio or video was found behind this link. Check that anyone can open it without signing in.";
       throw readLink(from)?.kind === "file" ? new NonRetryableError(why) : new Error(why);
     }
+    if (env.managedAI) throw new Error("Transcription provider returned HTTP " + res.status);
     throw e;
   }
   return res.text();
 }
 
 /** Lets one browser open one live transcription. The address holds a token that works once and expires after 15 minutes. */
-export async function liveAddress(env: Env, language: Language): Promise<string> {
+export async function liveAddress(env: Runtime, language: Language): Promise<string> {
   if (!env.ELEVENLABS_API_KEY)
-    throw new Error("Live transcription needs an ElevenLabs API key on the server.");
+    throw new Error("Select an ElevenLabs connection for real-time transcription in AI settings.");
   const res = await fetch(`${env.ELEVENLABS_BASE_URL}/v1/single-use-token/realtime_scribe`, {
     method: "POST",
+    redirect: "manual",
     headers: { "xi-api-key": env.ELEVENLABS_API_KEY },
   });
-  if (!res.ok) throw await failure("ElevenLabs", res);
+  if (!res.ok) {
+    if (env.managedAI) throw new Error("Live provider returned HTTP " + res.status);
+    throw await failure("ElevenLabs", res);
+  }
   const { token } = (await res.json()) as { token: string },
     q = new URLSearchParams({
-      model_id: "scribe_v3_live",
+      model_id: env.speechModel ?? "scribe_v3_live",
       audio_format: "pcm_16000",
       commit_strategy: "vad",
       token,

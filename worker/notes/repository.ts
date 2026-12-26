@@ -117,10 +117,10 @@ export function deleteAttachment(db: D1Database, item: string, id: string) {
 export function editLines(db: D1Database, lines: string, id: string) {
   return db
     .prepare(
-      "UPDATE segments SET text = v.value->>'text' FROM json_each(?) v WHERE meeting_id = ? AND idx = v.value->>'idx' AND segments.text = v.value->>'was'",
+      "UPDATE segments SET text = v.value->>'text' FROM json_each(?) v WHERE meeting_id = ? AND idx = v.value->>'idx' AND segments.text = v.value->>'was' RETURNING idx",
     )
     .bind(lines, id)
-    .run();
+    .all();
 }
 export function kinds(db: D1Database) {
   return db.prepare("SELECT id, name, color FROM bookmark_kinds ORDER BY created_at").all<BookmarkKind>();

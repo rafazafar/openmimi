@@ -150,12 +150,36 @@ const JA: Record<string, string> = {
   "That word is already on the list.": "その単語はすでに登録されています。",
   "Translation stopped unexpectedly. Try again.": "翻訳が予期せず停止しました。もう一度お試しください。",
   "There is no transcript yet.": "文字起こしはまだありません。",
+  "YouTube and TikTok links require ElevenLabs transcription. Download the video and upload the file instead.":
+    "YouTube と TikTok のリンクには、ElevenLabs の文字起こしが必要です。動画をダウンロードして、ファイルをアップロードしてください。",
+  "Links to web pages and videos require ElevenLabs transcription. Download the video and upload the file instead.":
+    "ウェブページや動画のリンクには、ElevenLabs の文字起こしが必要です。動画をダウンロードして、ファイルをアップロードしてください。",
   "YouTube and TikTok links need an ElevenLabs API key on the server. Download the video and upload the file instead.":
     "YouTube と TikTok のリンクには、サーバーに ElevenLabs の API キーが必要です。動画をダウンロードして、ファイルをアップロードしてください。",
   "Links to web pages and videos need an ElevenLabs API key on the server. Download the video and upload the file instead.":
     "ウェブページや動画のリンクには、サーバーに ElevenLabs の API キーが必要です。動画をダウンロードして、ファイルをアップロードしてください。",
   "Today's free Cloudflare Workers AI allowance is used up. Try again after 00:00 UTC, or upgrade to the Workers Paid plan.":
     "Cloudflare Workers AI の本日の無料枠を使い切りました。日本時間の午前9時以降にもう一度試すか、Workers の有料プランに切り替えてください。",
+  "Set up this function in AI settings.": "設定の「AI モデル」でこの機能を設定してください。",
+  "Configure a minutes model in AI settings.": "設定の「AI モデル」で議事録のモデルを設定してください。",
+  "Set up transcription in AI settings.": "設定の「AI モデル」で文字起こしを設定してください。",
+  "Select an ElevenLabs connection for real-time transcription in AI settings.":
+    "設定の「AI モデル」でリアルタイム文字起こしの接続先に ElevenLabs を選択してください。",
+  "AI settings changed. Reload the page and try again.":
+    "AI 設定が変更されました。ページを再読み込みして、もう一度操作してください。",
+  "The model test failed. Check the endpoint, key, model and reasoning effort.":
+    "テストに失敗しました。接続先、API キー、モデル、推論の強度を確認してください。",
+  "Cannot open the saved API key. Check the server encryption key or replace the API key.":
+    "保存した API キーを復号できません。サーバーの暗号鍵を確認するか、API キーを入れ替えてください。",
+  "Choose a different connection name.": "別の接続名を入力してください。",
+  "Enter the API key for this endpoint.": "この接続先の API キーを入力してください。",
+  "Use the public HTTPS hostname of your AI provider.":
+    "AI プロバイダーの公開 HTTPS ホスト名を指定してください。",
+  "Reassign the functions that use this connection first.":
+    "先にこの接続を使う機能の接続先を変更してください。",
+  "The AI provider could not complete the request.": "AI プロバイダーが処理を完了できませんでした。",
+  "The AI provider is unavailable. Check AI settings.":
+    "AI プロバイダーを使用できません。設定の「AI モデル」を確認してください。",
   "Set OPENAI_API_KEY on the server to use AI features.":
     "AI機能を使うには、サーバーに OPENAI_API_KEY を設定してください。",
   "This is not a link that can be opened. Paste the full address, starting with https://.":

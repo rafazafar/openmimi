@@ -27,6 +27,7 @@ export const routes = {
     "/workspace/logo",
   ],
   GET: [
+    "/ai-settings",
     "/assistant-key",
     "/runners",
     "/discord",
@@ -51,6 +52,7 @@ export const routes = {
     "/people",
     "/people/:id/picture",
     "/projects/:id",
+    "/projects/:id/knowledge",
     "/recorders",
     "/recorders/jobs/:id",
     "/resources",
@@ -76,6 +78,8 @@ export const routes = {
     "/workspace",
   ],
   POST: [
+    "/ai-settings",
+    "/projects/:id/knowledge",
     "/assistant-key",
     "/runners",
     "/bots",

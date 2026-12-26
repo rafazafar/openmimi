@@ -3,10 +3,11 @@ import { Row, Toggle, adminsOnly } from "./SettingsControls";
 import { speechCapabilities } from "../shared/speech";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Written } from "../shared/languages";
-import { ENGINES, type Session } from "../shared/accounts";
+import type { Session } from "../shared/accounts";
 import { type Language } from "../shared/meetings";
 import { type Usage } from "../shared/library";
 import { Analytics } from "./Analytics";
+import { AISettings } from "./AISettings";
 import { accountApi } from "./api/account";
 import { reportsApi } from "./api/reports";
 import { Automations } from "./Automations";
@@ -27,7 +28,9 @@ import { Empty, Icon, IconButton, type IconName, Link, Off, Select, useEscape } 
 
 const LOCKED = () => T("Set by OpenMimi", "OpenMimi の固定設定");
 const needsElevenLabs = () =>
-  T("Needs an ElevenLabs API key on the server.", "サーバーに ElevenLabs の API キーが必要です。");
+  T("Needs an ElevenLabs connection in AI models.", "「AI モデル」で ElevenLabs の接続を設定してください。");
+const aiName = () => T("AI models", "AI モデル");
+const aiAccess = (session: Session) => session.admin && (!session.accounts || session.firstAdmin);
 const OffButton = ({ children }: { children: string }) => (
   <Off className="button" label={children}>
     {children}
@@ -239,7 +242,8 @@ function Preferences() {
     prefs = usePrefs(),
     spoken = useId(),
     lang = useId(),
-    theme = useId();
+    theme = useId(),
+    liveAvailable = session.liveSpeech ?? speechCapabilities[session.speech].live;
   return (
     <>
       <div className="panel">
@@ -293,7 +297,7 @@ function Preferences() {
       </Row>
       <Row
         name={T("Real-time transcription", "リアルタイム文字起こし")}
-        off={!speechCapabilities[session.speech].live}
+        off={!liveAvailable}
         why={needsElevenLabs()}
         hint={T(
           "Shows the words while you record. ElevenLabs bills this on top of the full transcript made afterwards.",
@@ -301,11 +305,11 @@ function Preferences() {
         )}
       >
         <Toggle
-          on={speechCapabilities[session.speech].live && (session.me?.settings.live ?? false)}
+          on={liveAvailable && (session.me?.settings.live ?? false)}
           why={needsElevenLabs()}
           label={T("Real-time transcription", "リアルタイム文字起こし")}
           onChange={
-            !speechCapabilities[session.speech].live
+            !liveAvailable
               ? undefined
               : (live) =>
                   void attempt(async () => {
@@ -560,43 +564,28 @@ function WorkspacePreferences() {
   return (
     <>
       <Row
-        name={T("Speech-to-text engine", "音声認識エンジン")}
-        hint={
-          session.speech === "elevenlabs"
-            ? T(
-                "Recordings are sent to ElevenLabs to be transcribed.",
-                "録音は文字起こしのため ElevenLabs に送信されます。",
-              )
-            : T(
-                "Recordings are transcribed on Cloudflare. Add ELEVENLABS_API_KEY on the server to use ElevenLabs.",
-                "録音は Cloudflare 上で文字起こしされます。ElevenLabs を使うには、サーバーに ELEVENLABS_API_KEY を追加してください。",
-              )
-        }
+        name={aiName()}
+        hint={T(
+          "Choose providers and models for AI features and transcription.",
+          "AI 機能と文字起こしで使うプロバイダーやモデルを設定します。",
+        )}
       >
-        <span>{ENGINES[session.speech]}</span>
+        {aiAccess(session) ? (
+          <Link className="button" to="/settings/ai">
+            {T("Open AI models", "AI モデルを開く")}
+          </Link>
+        ) : (
+          <Off
+            className="button"
+            label={T("Open AI models", "AI モデルを開く")}
+            why={session.accounts && !session.firstAdmin ? needsFirstAdmin() : adminsOnly()}
+          >
+            {T("Open AI models", "AI モデルを開く")}
+          </Off>
+        )}
       </Row>
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}>
         <Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} />
-      </Row>
-      <Row
-        name={T("Generate minutes automatically", "議事録を自動生成")}
-        hint={
-          session.summaries
-            ? T(
-                "On. Transcripts are sent to the AI server set by your administrator.",
-                "オンです。文字起こしは、管理者が設定した AI サーバーに送信されます。",
-              )
-            : T(
-                "Off. Add OPENAI_API_KEY on the server to turn it on.",
-                "オフです。サーバーに OPENAI_API_KEY を追加するとオンになります。",
-              )
-        }
-      >
-        <Toggle
-          on={session.summaries}
-          label={T("Generate minutes automatically", "議事録を自動生成")}
-          why={T("Set on the server", "サーバーで設定します")}
-        />
       </Row>
       <Row
         name={T("Video recording for online meetings", "オンライン会議の録画")}
@@ -703,6 +692,14 @@ const shared = (s: Session): Page[] => [
     body: WorkspacePreferences,
   },
   {
+    id: "ai",
+    icon: "spark",
+    name: aiName(),
+    ...(aiAccess(s)
+      ? { body: AISettings }
+      : { why: s.accounts && !s.firstAdmin ? needsFirstAdmin() : adminsOnly() }),
+  },
+  {
     id: "members",
     icon: "people",
     name: T("Members", "メンバー"),
@@ -803,13 +800,19 @@ export function Settings({ page }: { page: string }) {
         ) : (
           <Empty
             art="gear"
-            title={T("Page not found", "ページが見つかりません")}
+            title={
+              page === "ai"
+                ? T("AI settings are restricted", "AI 設定を開けません")
+                : T("Page not found", "ページが見つかりません")
+            }
             action={
               <Link className="button" to="/settings">
                 {T("Open Settings", "設定を開く")}
               </Link>
             }
-          />
+          >
+            {page === "ai" && (session.accounts && !session.firstAdmin ? needsFirstAdmin() : adminsOnly())}
+          </Empty>
         )}
       </main>
     </div>

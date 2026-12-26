@@ -129,7 +129,7 @@ export function InsightsPanel({
       <section>
         <h3>
           {T("AI insights", "AIによる気づき")}
-          {m.insights && edits && session.summaries && (
+          {m.insights && edits && (session.aiFeatures?.insights ?? session.summaries) && (
             <button type="button" className="link" disabled={busy} onClick={() => void generate()}>
               {busy ? <span className="spin" aria-hidden="true" /> : <Icon n="redo" size={14} />}
               {T("Regenerate", "再生成")}
@@ -174,17 +174,17 @@ export function InsightsPanel({
         ) : (
           <>
             <p className="hint">
-              {!session.summaries
+              {!(session.aiFeatures?.insights ?? session.summaries)
                 ? T(
-                    "Add OPENAI_API_KEY on the server to generate insights.",
-                    "サーバーに OPENAI_API_KEY を設定すると生成できます。",
+                    "An admin can set up insights in AI settings.",
+                    "管理者が AI 設定でインサイトを設定できます。",
                   )
                 : T(
                     "Open questions, risks and suggestions that the minutes leave out.",
                     "議事録には載らない、未回答の質問、リスク、提案をまとめます。",
                   )}
             </p>
-            {edits && session.summaries && (
+            {edits && (session.aiFeatures?.insights ?? session.summaries) && (
               <button type="button" className="button" disabled={busy} onClick={() => void generate()}>
                 {busy ? <span className="spin" aria-hidden="true" /> : <Icon n="spark" />}
                 {busy ? T("Generating…", "生成しています…") : T("Generate insights", "気づきを生成")}

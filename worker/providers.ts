@@ -9,6 +9,7 @@ export const speechEngine = (env: Env) => provider(env).id;
 export const transcribe = (env: Env, ...input: AudioInput) => provider(env).transcribe(env, ...input);
 export async function liveAddress(env: Env, language: Language) {
   const speech = provider(env);
-  if (!speech.liveAddress) throw new Error("Live transcription needs an ElevenLabs API key on the server.");
+  if (!speech.liveAddress)
+    throw new Error("Select an ElevenLabs connection for real-time transcription in AI settings.");
   return speech.liveAddress(env, language);
 }

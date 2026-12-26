@@ -1,3 +1,4 @@
+import type { Runtime } from "../../aiConfig";
 import type { Message, Heard, Usage, Purpose, LanguageProvider, StructuredPrompt } from "./contract";
 import { listen } from "./stream";
 /** Runs on Cloudflare without a key. Gemma 4 26B has a larger context, but took over a minute to write minutes and was cut off. */
@@ -8,17 +9,19 @@ const LONGEST_REPLY = 16_000;
 const cloudflareModel = (env: Env) =>
   (env.SUMMARY_MODEL?.startsWith("@cf/") ? env.SUMMARY_MODEL : CLOUDFLARE_MODEL) as typeof CLOUDFLARE_MODEL;
 const requestCloudflare = (
-  env: Env,
+  env: Runtime,
   ask: { instructions: string; input: string | Message[] },
   extra: Record<string, unknown> = {},
 ) => {
   const input: Message[] = typeof ask.input === "string" ? [{ role: "user", content: ask.input }] : ask.input;
+  const effort = env.aiProtocol ? env.aiEffort : "medium";
+  const reasoning: Record<string, unknown> = effort ? { reasoning_effort: effort } : {};
   return env.AI.run(
     cloudflareModel(env),
     {
       messages: [{ role: "system", content: ask.instructions }, ...input],
       max_completion_tokens: LONGEST_REPLY,
-      reasoning_effort: "medium",
+      ...reasoning,
       stream: true,
       stream_options: { include_usage: true },
       ...extra,

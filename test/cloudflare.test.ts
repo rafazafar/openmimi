@@ -207,7 +207,7 @@ test("a server without keys is complete, and says what it cannot do", async () =
   });
   const link = await call("/links", "POST", { url: "https://youtu.be/jNQXAC9IVRw", language: "en" }, cookie);
   expect(link.status).toBe(503);
-  expect(((await link.json()) as { error: string }).error).toContain("ElevenLabs API key");
+  expect(((await link.json()) as { error: string }).error).toContain("ElevenLabs transcription");
   expect((await call("/live", "POST", { language: "en" }, cookie)).status).toBe(502);
 });
 

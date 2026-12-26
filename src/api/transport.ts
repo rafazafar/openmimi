@@ -25,7 +25,9 @@ export async function call<M extends Method = "GET">(
   const raw = body instanceof Blob;
   const res = await fetch(`${server}/api${path}`, {
     method,
-    ...(path === "/recorders" || path.startsWith("/recorders/") ? { redirect: "error" } : {}),
+    ...(path === "/ai-settings" || path === "/recorders" || path.startsWith("/recorders/")
+      ? { redirect: "error" }
+      : {}),
     credentials: server ? "include" : "same-origin",
     body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     // Also tells Cloudflare Access to answer an expired sign-in with 401 instead of a redirect fetch cannot follow.

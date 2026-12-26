@@ -262,11 +262,8 @@ export function Conversation({
     ? (folders?.find((f) => f.id === scope)?.name ??
       T("a project that is gone or closed to you", "削除済みまたはアクセスできないプロジェクト"))
     : all;
-  const why = !session.summaries
-    ? T(
-        "Add OPENAI_API_KEY on the server to use Ask AI.",
-        "Ask AI を使うには、サーバーに OPENAI_API_KEY を設定してください。",
-      )
+  const why = !(session.aiFeatures?.ask ?? session.summaries)
+    ? T("An admin can set up Ask AI in AI settings.", "管理者が AI 設定で Ask AI を設定できます。")
     : about && !about.meeting.segments.length
       ? T("You can ask once the transcript is ready.", "文字起こしが完了すると質問できます。")
       : null;
@@ -419,7 +416,7 @@ export function Conversation({
               <span>{about ? about.meeting.name : scopeName}</span>
             </span>
           )}
-          {session.summaries && session.model && (
+          {(session.aiFeatures?.ask ?? session.summaries) && session.model && (
             <span className="model" title={session.model}>
               {session.model}
             </span>

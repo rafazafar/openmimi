@@ -8,3 +8,4 @@ dist/
 .env*
 .cloudflare/
 *.zip
+evals/reports/

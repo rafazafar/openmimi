@@ -1,3 +1,4 @@
+import { configured, enabled } from "../aiConfig";
 import { beginUpload } from "../../shared/contracts/upload";
 import { meetingEdit, minutesEdit, segmentEdit, speakerEdit } from "../../shared/contracts/meetings";
 import { input } from "../contracts";
@@ -22,7 +23,6 @@ import { audioKey, playbackKey } from "../db";
 import { log } from "../events";
 import { type App, bad, changedOne, fileName, json, sendRecording, text } from "../http";
 
-import { hasAi } from "../ai";
 import { endingOf, linkTitle, typeByName } from "../links";
 import { notice, pickTemplate } from "../minutes";
 import { backgroundFor } from "../projects";
@@ -85,7 +85,7 @@ meetings.post("/live", async (c) => {
   const { language } = await json(c);
   if (!isLanguage(language)) throw bad("Unknown language.");
   return c.json({
-    url: await liveAddress(c.env, language).catch((e: Error) => {
+    url: await liveAddress(await configured(c.env, "live"), language).catch((e: Error) => {
       throw bad(e.message, 502);
     }),
   });
@@ -98,9 +98,9 @@ meetings.post("/links", async (c) => {
   if (!isLanguage(b.language)) throw bad("Unknown language.");
   if (!link)
     throw bad("This is not a link that can be opened. Paste the full address, starting with https://.");
-  if (link.kind !== "file" && !speechCapabilities[speechEngine(c.env)].videoLinks)
+  if (link.kind !== "file" && !speechCapabilities[speechEngine(await configured(c.env, "speech"))].videoLinks)
     throw bad(
-      "YouTube and TikTok links need an ElevenLabs API key on the server. Download the video and upload the file instead.",
+      "YouTube and TikTok links require ElevenLabs transcription. Download the video and upload the file instead.",
       503,
     );
   await (
@@ -179,7 +179,7 @@ meetings.post("/meetings/:id/transcribe", async (c) => {
 });
 meetings.post("/meetings/:id/summarize", async (c) => {
   if (await repo.needsTranscript(c.env.DB, c.req.param("id"))) throw bad("There is no transcript.", 409);
-  if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to generate minutes.", 503);
+  if (!(await enabled(c.env, "minutes"))) throw bad("Configure a minutes model in AI settings.", 503);
   const b = await json(c),
     id = c.req.param("id"),
     { DB } = c.env;
@@ -206,11 +206,11 @@ meetings.patch(meetingEdit.path, async (c) => {
   return c.body(null, 204);
 });
 meetings.post("/meetings/:id/insights", async (c) => {
-  if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
+  const runtime = await configured(c.env, "insights");
   const m = (await getMeeting(c.env.DB, c.var.reach, c.req.param("id")))!;
   if (!m.segments.length) throw bad("There is no transcript yet.", 409);
   const insights = await notice(
-    c.env,
+    runtime,
     { kind: "insights", user: ownerOf(c.var.user) },
     m,
     await backgroundFor(c.env.DB, c.var.reach, m.id),

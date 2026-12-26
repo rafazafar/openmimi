@@ -13,7 +13,7 @@ import {
 } from "../shared/rules";
 import { isLanguage, type Language } from "../shared/meetings";
 import { folderLevel, oneMeeting, reach } from "./access";
-import { hasAi } from "./ai";
+import { enabled } from "./aiConfig";
 import { ownerOf, type User } from "./auth";
 import { getSegments } from "./db";
 import { forgetOld, log, logTrashed } from "./events";
@@ -161,7 +161,7 @@ async function watching(db: D1Database, id: string, folder: string): Promise<Hit
 /** Each language once, paid for by whoever asked for it first. */
 async function translateFor(env: Env, id: string, spoken: Language, hits: Hit[], done: string[] = []) {
   const seen = new Set<string>([spoken, ...done]);
-  if (hasAi(env))
+  if (await enabled(env, "translate"))
     for (const f of hits)
       if (f.translate && !seen.has(f.translate)) {
         seen.add(f.translate);
@@ -214,7 +214,8 @@ export async function applyFolderRules(env: Env, id: string) {
     (await getTranslations(DB, id)).map((t) => t.language),
   );
   // Minutes somebody corrected are never written over, and the same minutes are not paid for twice.
-  if (!hasAi(env) || m.status !== "ready" || m.edited || !hits.some((f) => f.minutes)) return;
+  if (!(await enabled(env, "minutes")) || m.status !== "ready" || m.edited || !hits.some((f) => f.minutes))
+    return;
   const template = first(hits, "template") ?? m.template,
     language = first(hits, "minutesLanguage") ?? m.minutesLanguage;
   if (m.written && template === m.template && language === m.minutesLanguage) return;

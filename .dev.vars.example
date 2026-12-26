@@ -10,6 +10,13 @@ APP_PASSWORD=
 # OPENAI_BASE_URL=
 # SUMMARY_MODEL=
 
+# Optional. Use a separate Chat Completions provider for project knowledge. Set both credentials.
+# KNOWLEDGE_BASE_URL=
+# KNOWLEDGE_API_KEY=
+# Optional overrides. The defaults below apply to OmniRouter.
+# KNOWLEDGE_MODEL=cx/gpt-6.2-sol
+# KNOWLEDGE_EFFORT=medium
+
 # Optional. Sign in through Cloudflare Access instead of a shared password. See "Who can sign in" in README.md.
 # ACCESS_TEAM_DOMAIN=
 # ACCESS_AUD=
@@ -31,7 +38,7 @@ APP_URL=
 # The tenant ID, if the Microsoft app is for your organization only.
 # MICROSOFT_TENANT=
 
-# Optional for local devices. Hosted credentials and webhooks need a separate ring per environment.
+# Optional for local devices. AI keys saved in Settings, hosted recorder credentials and webhooks need a separate ring per environment.
 # First key writes, e.g. k2:<base64 of 32 random bytes>,k1:<previous base64>
 # ENCRYPTION_KEY=
 # Deprecated read-only server sources (JSON). See docs/voice-recorder-adapters.md.

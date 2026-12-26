@@ -69,7 +69,7 @@ export function Shell({ children }: { children: ReactNode }) {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <Sidebar folded={folded} onFold={fold} />
       <main>
-        <MicrophoneSetup />
+        {!/^\/folders\/[^/]+\/(?:knowledge|about)$/.test(path) && <MicrophoneSetup />}
         {children}
       </main>
     </div>

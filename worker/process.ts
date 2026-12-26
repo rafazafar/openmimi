@@ -7,7 +7,7 @@ import { readLink } from "../shared/links";
 import type { Language } from "../shared/meetings";
 import { reach } from "./access";
 import { mailReady } from "./mail";
-import { hasAi } from "./ai";
+import { configured, enabled } from "./aiConfig";
 import { audioKey, getSegments, getSpeakers, rawKey } from "./db";
 import { copyLink } from "./links";
 import { summarize, templateSections } from "./minutes";
@@ -69,11 +69,12 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
           )
             .bind(id, run)
             .first<{ filename: string; language: Language; url: string | null; size: number }>();
+          const speech = await configured(this.env, "speech");
           const words = await wordsFor(DB, await reach(DB, { id: by }), id);
           if (m?.url && !m.size)
             return void (await FILES.put(
               rawKey(id, run),
-              await transcribe(this.env, m.url, m.filename, m.language, words),
+              await transcribe(speech, m.url, m.filename, m.language, words),
             ));
           if (!m) return;
           const manifest = await DB.prepare(
@@ -90,7 +91,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
                 const file = await FILES.head(track.file);
                 if (!file) throw new NonRetryableError("Missing speaker track.");
                 const reply = await transcribe(
-                  this.env,
+                  speech,
                   { size: file.size, open: async () => (await FILES.get(track.file))!, address: null },
                   "speaker.mp3",
                   m.language,
@@ -111,7 +112,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
           await FILES.put(
             rawKey(id, run),
             await transcribe(
-              this.env,
+              speech,
               { size: m.size, open: async () => (await FILES.get(audioKey(id)))!, address },
               m.filename,
               m.language,
@@ -158,7 +159,8 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
         .do("apply automations", RETRY, () => applyRules(this.env, id, run))
         .catch((e) => console.error("Automations failed", id, e));
 
-    if (!hasAi(this.env)) return finish("finish without summary", "ready", null);
+    if (!(await step.do("minutes configured", RETRY, () => enabled(this.env, "minutes"))))
+      return finish("finish without summary", "ready", null);
     try {
       await step.do("summarize", RETRY, async () => {
         const [segments, names, m] = await Promise.all([
@@ -170,7 +172,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
           throw new NonRetryableError("There is no transcript to generate minutes from.");
         const { template = m.template, language = m.minutesLanguage } = event.payload.minutes ?? {};
         const summary = await summarize(
-          this.env,
+          await configured(this.env, "minutes"),
           { kind: "minutes", user: m?.owner ?? null },
           segments,
           names,

@@ -48,7 +48,7 @@ async function transcribeCloudflare(
 ): Promise<string> {
   if (typeof from === "string")
     throw new NonRetryableError(
-      "Links to web pages and videos need an ElevenLabs API key on the server. Download the video and upload the file instead.",
+      "Links to web pages and videos require ElevenLabs transcription. Download the video and upload the file instead.",
     );
   const audio = await from.open();
   const res = await env.AI.run(

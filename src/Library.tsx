@@ -1,6 +1,6 @@
 import { botPhase } from "./Runners";
 import { Confirm } from "./Confirm";
-import { type DragEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, type DragEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { type ExportFormat, exportMeeting, EXPORTS } from "../shared/transcript";
 import {
   type Folder,
@@ -39,8 +39,11 @@ import {
   Select,
   SharedTag,
   Star,
-  Tabs,
 } from "./ui";
+
+const ProjectKnowledge = lazy(() =>
+  import("./ProjectKnowledge").then(({ ProjectKnowledge }) => ({ default: ProjectKnowledge })),
+);
 
 /* ---------- dialogs ---------- */
 function NameDialog({
@@ -196,8 +199,8 @@ const membersOf = (p: Folder) =>
   );
 const becomesFolder = () =>
   T(
-    "The project becomes a folder there. Its brief and terms are deleted.",
-    "移動先ではフォルダになります。プロジェクトの概要と用語は削除されます。",
+    "The project becomes a folder there. Its brief, terms and project knowledge are deleted.",
+    "移動先ではフォルダになります。プロジェクトの概要、用語、ナレッジは削除されます。",
   );
 function MoveDialog({
   title,
@@ -1523,8 +1526,14 @@ export function ProjectsPage() {
     </div>
   );
 }
-/** The records of a project or folder, where null is those without a project, of one of the views, or all of them. `about` shows what a project says about itself. */
-export function Records({ where, about = false }: { where: Where | "all"; about?: boolean }) {
+/** The records of a project or folder, one of the library views, or a project tab. */
+export function Records({
+  where,
+  projectTab = "records",
+}: {
+  where: Where | "all";
+  projectTab?: "records" | "knowledge" | "about";
+}) {
   const { list, problem, retry } = useMeetings(where === "all" ? { view: "recent" } : where),
     { folders, session } = useApp(),
     a = useActions(),
@@ -1539,13 +1548,16 @@ export function Records({ where, about = false }: { where: Where | "all"; about?
         ? folders!.filter((f) => f.parentId === here.id)
         : [];
   const title = here?.name ?? v?.name ?? (all ? allProjects() : noProject()),
-    path = here ? folderPath(folders!, here.parentId) : [];
+    path = here ? folderPath(folders!, here.parentId) : [],
+    knowledge = here?.root && projectTab === "knowledge",
+    compact = here?.root && projectTab !== "records",
+    projectButton = compact ? "button knowledge-project-shortcut" : "button";
   useTitle(title);
   return (
     <div className="card records">
       <Tree where={where} />
       <div className="listing">
-        <header>
+        <header className={compact ? "knowledge-project-head" : undefined}>
           <div className="heading">
             {!v && (
               <p className="crumbs">
@@ -1590,18 +1602,29 @@ export function Records({ where, about = false }: { where: Where | "all"; about?
             </h1>
           </div>
           {here?.root && (
-            <Link className="button" to={`/ask/project/${here.id}`}>
+            <Link
+              className={projectButton}
+              to={`/ask/project/${here.id}`}
+              aria-label={T("Ask AI", "AIに質問")}
+              title={T("Ask AI", "AIに質問")}
+            >
               <Icon n="spark" />
               <span>{T("Ask AI", "AIに質問")}</span>
             </Link>
           )}
           {here && a.canShareFolders && (
-            <button type="button" className="button" onClick={() => a.share("folders", here)}>
+            <button
+              type="button"
+              className={projectButton}
+              aria-label={here.root ? T("Members", "メンバー") : T("Share", "共有")}
+              title={here.root ? T("Members", "メンバー") : T("Share", "共有")}
+              onClick={() => a.share("folders", here)}
+            >
               <Icon n={here.root ? "people" : "share"} />
               <span>{here.root ? T("Members", "メンバー") : T("Share", "共有")}</span>
             </button>
           )}
-          {here?.level === 2 && (
+          {here?.level === 2 && !compact && (
             <button type="button" className="button" onClick={() => a.newFolder(here.id)}>
               <Icon n="folderPlus" />
               <span>{T("New folder", "新しいフォルダ")}</span>
@@ -1610,18 +1633,30 @@ export function Records({ where, about = false }: { where: Where | "all"; about?
           {view !== "trash" && <NewRecording folder={here && here.level < 2 ? null : (folder ?? null)} />}
         </header>
         {here?.root && (
-          <Tabs
-            value={about ? "about" : "records"}
-            label={here.name}
-            options={[
-              ["records", T("Records", "記録")],
-              ["about", T("Project info", "プロジェクト情報")],
-            ]}
-            onChange={(t) => go(`/folders/${here.id}${t === "about" ? "/about" : ""}`)}
-          />
+          <nav className="tabs project-tabs" aria-label={T("Project views", "プロジェクトの表示")}>
+            {(
+              [
+                ["records", T("Records", "記録")],
+                ["knowledge", T("Knowledge", "ナレッジ")],
+                ["about", T("Project info", "プロジェクト情報")],
+              ] as const
+            ).map(([tab, label]) => (
+              <Link
+                key={tab}
+                to={`/folders/${here.id}${tab === "records" ? "" : `/${tab}`}`}
+                aria-current={projectTab === tab ? "page" : undefined}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
         )}
-        {here && about ? (
-          <ProjectInfo project={here} />
+        {here && knowledge ? (
+          <Suspense fallback={<Loading />}>
+            <ProjectKnowledge project={here} />
+          </Suspense>
+        ) : here?.root && projectTab === "about" ? (
+          <ProjectInfo key={here.id} project={here} />
         ) : (
           <>
             {view !== "trash" && <Rescued />}

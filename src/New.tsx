@@ -116,7 +116,9 @@ export function RecordDialog({
           picture: picture && from !== "mic",
           camera: false,
           screen: false,
-          live: speechCapabilities[session.speech].live && (session.me?.settings.live ?? false),
+          live:
+            (session.liveSpeech ?? speechCapabilities[session.speech].live) &&
+            (session.me?.settings.live ?? false),
           ...place,
           event,
         });
@@ -287,7 +289,9 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
       tab: shares,
       picture: true,
       screen: shares,
-      live: speechCapabilities[session.speech].live && (session.me?.settings.live ?? false),
+      live:
+        (session.liveSpeech ?? speechCapabilities[session.speech].live) &&
+        (session.me?.settings.live ?? false),
       ready: slow ? count : undefined,
       ...place,
     });
@@ -822,7 +826,7 @@ export function RecordingPage({ recorder }: { recorder: Recorder }) {
           <Icon n={paused ? "mic" : "pause"} />
           {paused ? T("Resume", "再開") : T("Pause", "一時停止")}
         </button>
-        {speechCapabilities[session.speech].live && !recorder.listener && (
+        {(session.liveSpeech ?? speechCapabilities[session.speech].live) && !recorder.listener && (
           <button className="button" disabled={ending || opening || paused} onClick={() => void listen()}>
             {opening ? <span className="spin" aria-hidden="true" /> : <Icon n="text" />}
             {T("Live transcript", "リアルタイム文字起こし")}

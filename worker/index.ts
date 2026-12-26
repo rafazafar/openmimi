@@ -1,3 +1,4 @@
+import { knowledge, syncKnowledge } from "./knowledge";
 import { assistantKeys, mcp } from "./mcp";
 import { commands, discord } from "./discord";
 import { runnerApi, runners } from "./runners";
@@ -8,7 +9,10 @@ import { deleteCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import type { Session } from "../shared/accounts";
-import { hasAi, modelName } from "./ai";
+import { hasAi } from "./ai";
+import { aiSettings } from "./aiSettings";
+import { describe, loadConfig } from "./aiConfig";
+import { effectiveRoute, languageFeatures, type Feature, type LanguageFeature } from "../shared/aiSettings";
 import { analytics } from "./analytics";
 import { ask } from "./ask";
 import { COOKIE, missingSettings, passwordMatches, startSession, usesAccess, whoIs } from "./auth";
@@ -74,6 +78,16 @@ app.get("/session", async (c) => {
       picture: user.picture,
       settings: user.settings,
     };
+  const settings = user ? describe(c.env, await loadConfig(c.env)) : null;
+  const active = (f: Feature) => {
+    if (!settings) return undefined;
+    const route = effectiveRoute(settings, f);
+    return route && settings.connections.some((conn) => conn.id === route.connection) ? route : undefined;
+  };
+  const aiFeatures = user
+    ? (Object.fromEntries(languageFeatures.map((f) => [f, !!active(f)])) as Record<LanguageFeature, boolean>)
+    : undefined;
+  const speech = active("speech");
   return c.json<Session>({
     signedIn: user !== null,
     missing: missingSettings(c.env),
@@ -81,9 +95,12 @@ app.get("/session", async (c) => {
     accounts: access,
     admin: user?.admin ?? false,
     firstAdmin: Boolean(c.env.ADMIN_EMAIL),
-    summaries: hasAi(c.env),
-    model: user && modelName(c.env),
-    speech: speechEngine(c.env),
+    summaries: aiFeatures?.minutes ?? hasAi(c.env),
+    aiFeatures,
+    model: active("ask")?.model.split("/").pop() ?? null,
+    speech: speech ? (speech.connection === "workers" ? "cloudflare" : "elevenlabs") : speechEngine(c.env),
+    liveSpeech: user ? !!active("live") : undefined,
+    speechModel: speech?.model,
     mail: access && usesMail(c.env),
     calendars: user?.personal ? calendarApps(c.env) : [],
     me,
@@ -108,6 +125,7 @@ app.post("/logout", (c) => {
 // Everything from here on needs a signed-in person.
 app.use(signedIn);
 app
+  .route("/", aiSettings)
   .route("/", assistantKeys)
   .route("/", discord)
   .route("/", runners)
@@ -116,6 +134,7 @@ app
   .route("/", publicLinks)
   .route("/", library)
   .route("/", projects)
+  .route("/", knowledge)
   .route("/", meetings)
   .route("/", workspace)
   .route("/", templates)
@@ -135,6 +154,8 @@ site.all("/mcp", mcp);
 site.route("/p/discord", commands).route("/p/runner", runnerApi).route("/", app).route("/p", publicPages);
 site.notFound((c) => c.json({ error: "Not found." }, 404));
 export default Object.assign(site, {
-  scheduled: (_: ScheduledController, env: Env) =>
-    Promise.all([sweep(env), cleanup(env)]).then(() => undefined),
+  scheduled: (event: ScheduledController, env: Env) =>
+    event.cron === "*/5 * * * *"
+      ? syncKnowledge(env)
+      : Promise.all([sweep(env), cleanup(env)]).then(() => undefined),
 });

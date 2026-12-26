@@ -1,10 +1,11 @@
+import { configured, enabled } from "./aiConfig";
 import * as queries from "./repositories/words";
 import { getTranslation } from "./meetings/translations";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { Hono } from "hono";
 import { isWritten, WRITTEN } from "../shared/languages";
 import { isWord, MAX_WORDS, type Translation, type VocabularyWord } from "../shared/words";
-import { hasAi, object, structured } from "./ai";
+import { object, structured } from "./ai";
 import { ownerOf } from "./auth";
 import { type App, bad, changedOne, json, text } from "./http";
 import type { Record1 } from "./meetings";
@@ -86,7 +87,7 @@ translate.get("/meetings/:id/translations/:language", async (c) => {
 });
 /** Translates what is not translated yet or, with `again`, everything. */
 translate.post("/meetings/:id/translations/:language", async (c) => {
-  if (!hasAi(c.env)) throw bad("Set OPENAI_API_KEY on the server to use AI features.", 503);
+  if (!(await enabled(c.env, "translate"))) throw bad("Set up this function in AI settings.", 503);
   const { id } = c.req.param(),
     language = asked(c.req.param("language"));
   if (!(await queries.hasSegments(c.env.DB, id).first())) throw bad("There is no transcript yet.", 409);
@@ -161,7 +162,7 @@ export class TranslateMeeting extends WorkflowEntrypoint<Env, TranslateParams> {
               ]);
               if (!lines.results.length) return;
               const reply = await structured<{ lines: Line[] }>(
-                this.env,
+                await configured(this.env, "translate"),
                 { kind: "translate", user },
                 {
                   name: "translation",

@@ -1,3 +1,4 @@
+import type { Runtime } from "../../aiConfig";
 import type { Heard, Usage, Purpose, LanguageProvider, StructuredPrompt } from "./contract";
 import { NonRetryableError } from "cloudflare:workflows";
 import { failure } from "../failure";
@@ -14,12 +15,18 @@ type Reply = {
   output: { type: string; content?: { type: string; text?: string; refusal?: string }[] }[];
 };
 
-const request = (env: Env, body: Record<string, unknown>) => {
+const request = (env: Runtime, body: Record<string, unknown>) => {
   const { url, model } = aiServer(env);
   return fetch(`${url}/responses`, {
     method: "POST",
+    redirect: "manual",
     headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ model, store: false, ...body }),
+    body: JSON.stringify({
+      model,
+      store: false,
+      reasoning: env.aiEffort ? { effort: env.aiEffort } : undefined,
+      ...body,
+    }),
   });
 };
 /** The same request to Workers AI, which speaks Chat Completions. Always streams, because a reply that takes a minute to arrive whole is cut off. */

@@ -7,14 +7,15 @@ import { dropTranslated } from "../words";
 import * as repo from "./repository";
 import { settleHighlights } from "./highlights";
 export async function editLines(db: D1Database, id: string, lines: LineChange[]) {
-  const { meta } = await repo.editLines(db, JSON.stringify(lines), id);
+  // Count transcript rows only. D1 also counts trigger writes in meta.changes.
+  const { results } = await repo.editLines(db, JSON.stringify(lines), id);
   await settleHighlights(db, id);
   await dropTranslated(
     db,
     id,
     lines.map((l) => l.idx),
   ).run();
-  return { changed: meta.changes };
+  return { changed: results.length };
 }
 export async function merge(DB: D1Database, id: string, idx?: number) {
   const before = await getSegments(DB, id);

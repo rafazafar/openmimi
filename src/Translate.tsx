@@ -79,7 +79,7 @@ export function useTranslation(m: Meeting | null, edits: boolean, reload: () => 
         onRun={(l) => void run(l)}
       />,
     );
-  const may = edits && session.summaries && Boolean(m?.segments.length),
+  const may = edits && (session.aiFeatures?.translate ?? session.summaries) && Boolean(m?.segments.length),
     shown: Shown | null = language && got?.language === language ? { lines: got.lines, only } : null;
   const remove = () =>
     show(
@@ -123,11 +123,8 @@ export function useTranslation(m: Meeting | null, edits: boolean, reload: () => 
       setPref({ bilingual });
       setLanguage(near);
     };
-  const why = !session.summaries
-    ? T(
-        "Add OPENAI_API_KEY on the server to translate.",
-        "翻訳するには、サーバーに OPENAI_API_KEY を設定してください。",
-      )
+  const why = !(session.aiFeatures?.translate ?? session.summaries)
+    ? T("An admin can set up translation in AI settings.", "管理者が AI 設定で翻訳を設定できます。")
     : !edits
       ? T("You can view this record but not change it.", "この記録は閲覧のみ可能で、変更はできません。")
       : T("You can translate once the transcript is ready.", "文字起こしが完了すると翻訳できます。");

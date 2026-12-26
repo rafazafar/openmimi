@@ -43,6 +43,8 @@ Record a meeting, get the transcript and minutes, find anything later, and share
 
 **Work from your calendar.** With [Cloudflare Access](#who-can-sign-in), each person can [connect Google Calendar or Outlook](#calendars), see what is coming up, join a call and record it from its event, and open the record from there later.
 
+**Catch up on a project.** Open **Knowledge** to see actions, deadlines, decisions, open questions, risks, people and terms. Select a status count to filter work. Open **Project info** to edit the same people and terms, including aliases and pronunciations. Follow an entry to its transcript. Compare sources when they disagree. Editors can correct an entry or enable automatic updates. See [Project knowledge](docs/project-knowledge.md).
+
 **Mark what matters.** Add bookmarks, highlights, comments and attachments.
 
 **Keep it organized.** Give each client or piece of work its own project, with its folders and members, and search every title and transcript with <kbd>⌘</kbd> <kbd>K</kbd>. Deleted recordings go to the trash first. Rules can sort, translate and prepare recordings, or clear out old ones.
@@ -58,7 +60,7 @@ You need:
 
 - A Cloudflare account on the Workers Paid plan. The free plan allows 10 ms of processing per step, which long transcripts are likely to exceed.
 - Optional: an [ElevenLabs API key](https://elevenlabs.io/app/settings/api-keys), to transcribe with Scribe v3.
-- Optional: an OpenAI API key, or a key for [another server](#settings) that supports OpenAI's Responses API, for minutes, Ask AI, insights and translation.
+- Optional: an OpenAI API key, or a key for [another server](#settings) that supports OpenAI Responses or Chat Completions, for minutes, Ask AI, insights, translation and project knowledge.
 
 Without these keys, OpenMimi uses Cloudflare Workers AI: Deepgram Nova-3 for transcription and gpt-oss-120b for the rest. Cloudflare bills this to your account after a free daily allowance. Live transcription, YouTube and TikTok links, and My Vocabulary work only with ElevenLabs.
 
@@ -70,7 +72,7 @@ Without these keys, OpenMimi uses Cloudflare Workers AI: Deepgram Nova-3 for tra
 2. Enter a password for signing in. Keep the suggested names, then deploy.
 3. Open the address Cloudflare shows you, and sign in.
 
-To use ElevenLabs or OpenAI, open **Workers & Pages** in the Cloudflare dashboard, select your Worker, then **Settings > Variables and Secrets**. Add `ELEVENLABS_API_KEY` or `OPENAI_API_KEY` as a secret. To turn off the AI features completely, set `ELEVENLABS_API_KEY`, leave out `OPENAI_API_KEY`, and remove `ai` from `wrangler.jsonc`.
+To manage providers in the app, see [AI models](#settings). To supply server defaults, open **Workers & Pages** in the Cloudflare dashboard, select your Worker, then **Settings > Variables and Secrets**. Add `ELEVENLABS_API_KEY` or `OPENAI_API_KEY` as a secret. To use only ElevenLabs for transcription, remove language model overrides, omit OpenAI and Knowledge secrets, and remove `ai` from `wrangler.jsonc`.
 
 Changes you push to your copy deploy automatically. For a new installation, confirm migrations and set the optional recorder key after provisioning. **Before updating an existing installation**, follow the [recorder rollout and recovery steps](docs/voice-recorder-adapters.md#operator-rollout-and-recovery). Back up D1, provision the key for hosted secrets, check `npx wrangler d1 migrations list DB --remote` and run `npx wrangler d1 migrations apply DB --remote` through 0021 before merging to an auto-deployed branch.
 
@@ -272,29 +274,47 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 | Meeting links, audio and speaker IDs | Your [runner](#meeting-runners) | When you send a recorder or it prepares the playback file |
 | Discord bot token | The runner that claims a Discord call | When it joins the channel |
 | Meeting minutes | The linked Discord text channel | When a Discord recording has minutes |
-| Audio, and the words in My Vocabulary | ElevenLabs | For every transcription, if you set `ELEVENLABS_API_KEY`. It fetches recordings over 99 MB from your address |
-| Live sound from the browser | ElevenLabs | While you record with real-time transcription on |
-| A YouTube or TikTok link | ElevenLabs, which fetches the video itself | When you paste one |
+| Audio, My Vocabulary and eligible project names, terms, aliases and pronunciation hints | The selected ElevenLabs server | When you use ElevenLabs for transcription. It fetches recordings over 99 MB from your address |
+| Live sound from the browser | The selected live transcription server | While you record with real-time transcription on |
+| A YouTube or TikTok link | The selected ElevenLabs server, which fetches the video itself | When you paste one |
 | Names of records, projects and folders, comments, and the address of the person notified | Resend | If you set up emails |
 | Your sign-in address, and requests for your list of calendars and the events of a period | Google or Microsoft | If you connect your calendar |
 | Vendor bearer and a one-item recordings or conversations list request, or MCP initialization and read tool discovery | The chosen recorder service | On Test connection for hosted access. Test discards results. Local and push-only tests make no external requests. |
 | Vendor bearer, selected recording IDs and filters | The configured recorder service | When you list or import [voice recordings](#voice-recorders) |
-| Transcript text | OpenAI, or the server in `OPENAI_BASE_URL` | If you set `OPENAI_API_KEY` |
+| Project transcripts, speaker names, brief, terms and existing entries | The project knowledge provider | When an editor starts an update or enables automatic updates |
+| Current project notes without unresolved conflicts | The Ask AI provider | When someone asks AI about the project |
+| Transcript text and relevant project background, including names, roles and definitions | The provider for the selected function | For minutes, insights, translation and Ask AI |
 
-Without those keys, audio and transcript text are processed by Workers AI in your Cloudflare account. OpenMimi asks the AI server not to store its responses. Each provider's own data policy applies.
+For functions that use Workers AI, Cloudflare processes the data in your account. OpenMimi requests no storage when it uses the Responses API. Each provider's own data policy applies.
 
 ## Settings
 
+Workspace administrators can open **Settings → AI models**. Changes apply to new requests for everyone in the workspace, including automatic updates. With a shared password, everyone who can sign in has administrator access. Use personal accounts to restrict access.
+
+1. Under **Connections**, add a provider. Enter its API type, HTTPS base URL and API key. Include the API version for OpenAI Responses and Chat Completions if required. For ElevenLabs, enter the server address without `/v1`. Use only providers that can receive your meeting data.
+2. Edit **Workspace default** to set one language model. You can select a different connection, model ID and reasoning effort for each function. A function setting takes priority over the workspace default. Without either setting, the function uses its server default.
+3. Select **Test** to send a short sample to a language model before you save. This test uses no meeting data. Provider charges can apply. Ask AI tests streaming. The other tests check JSON output.
+4. Set transcription separately. Workers AI uses Nova-3. Real-time transcription requires ElevenLabs. It follows your transcription connection unless you select a separate connection.
+
+The app can use server connections but cannot edit server secrets. To replace one, add a connection and assign it to the applicable functions. The app never displays saved API keys. Edit a connection to replace its key. Enter the key again if you change its URL or API type.
+
+Apply D1 migrations through `0027_ai_settings.sql`. To save provider keys in D1, set the Worker secret `ENCRYPTION_KEY`. For a new keyring, generate 32 random bytes with `openssl rand -base64 32` and enter `k1:<output>` with `npx wrangler secret put ENCRYPTION_KEY`. Keep existing keys in the ring until you replace each saved API key and rotate other encrypted credentials.
+
+### Server defaults
+
 | Name | Set it in | Purpose |
 | --- | --- | --- |
-| `ENCRYPTION_KEY` | A Worker secret | Application keyring. OpenMimi derives separate keys for recorder credentials and webhook secrets. The first entry encrypts new data. See [key rotation](docs/voice-recorder-adapters.md#key-rotation). |
+| `ENCRYPTION_KEY` | A Worker secret | Application keyring. OpenMimi derives separate keys for AI providers, recorder credentials and webhook secrets. The first entry encrypts new data. See [key rotation](docs/voice-recorder-adapters.md#key-rotation). |
 | `RECORDER_SOURCES`, `RECORDER_CREDENTIALS` | Secrets | Deprecated [server-managed recorder profiles and credentials](docs/voice-recorder-adapters.md#deprecated-server-configuration). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secrets | The app for connecting [Google Calendar](#calendars). |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Secrets | The app for connecting [Outlook](#calendars). |
 | `MICROSOFT_TENANT` | A secret | The tenant ID, if the Microsoft app is for your organization only. Default: `common`. |
 | `ELEVENLABS_BASE_URL` | `vars` in `wrangler.jsonc` | A regional ElevenLabs server, for example `https://api.eu.residency.elevenlabs.io`. |
 | `OPENAI_BASE_URL` | A secret | Another server that supports OpenAI's Responses API, for example `https://router.example.com/v1`. It must be reachable from the internet over HTTPS. |
-| `SUMMARY_MODEL` | A secret | The model for all AI features. It must support structured output. Without `OPENAI_API_KEY`, it can name a Workers AI model that starts with `@cf/`. |
+| `SUMMARY_MODEL` | A secret | The default model for AI features. It must support structured output. Without `OPENAI_API_KEY`, it can name a Workers AI model that starts with `@cf/`. |
+| `KNOWLEDGE_BASE_URL`, `KNOWLEDGE_API_KEY` | Secrets | Optional Chat Completions provider for project knowledge. Set both together. |
+| `KNOWLEDGE_MODEL` | A secret | Optional model override for project knowledge. The separate provider defaults to `cx/gpt-6.2-sol`. |
+| `KNOWLEDGE_EFFORT` | A secret | Optional reasoning effort for Chat Completions or OpenAI Responses. Sol defaults to `medium`. |
 
 Setting `OPENAI_BASE_URL` and `SUMMARY_MODEL` as secrets keeps the address of a private server out of the repository.
 
@@ -307,9 +327,9 @@ npm run dev                      # http://localhost:8787
 npm test
 ```
 
-Workers AI has no local version, so `npm run dev` needs both API keys to transcribe and write minutes. To use Workers AI instead, run `npm run dev:cloudflare`. It signs in to your Cloudflare account and uses its allowance. If you have several accounts, set `CLOUDFLARE_ACCOUNT_ID` first.
+Workers AI has no local version, so `npm run dev` needs external providers to transcribe and write minutes. You can add these in **Settings → AI models**. To use Workers AI instead, run `npm run dev:cloudflare`. It signs in to your Cloudflare account and uses its allowance. If you have several accounts, set `CLOUDFLARE_ACCOUNT_ID` first.
 
-For hosted recorder setup, use an independent development `ENCRYPTION_KEY` in ignored `.dev.vars`. Keep production keys separate. For the optional Node 22+ [local bridge](docs/voice-recorder-adapters.md#local-bridge), run `npm --prefix bridge ci && npm --prefix bridge run build`.
+To save AI or recorder credentials, use an independent development `ENCRYPTION_KEY` in ignored `.dev.vars`. Keep production keys separate. For the optional Node 22+ [local bridge](docs/voice-recorder-adapters.md#local-bridge), run `npm --prefix bridge ci && npm --prefix bridge run build`.
 
 To test the extension, install Chrome for Testing with `npx playwright-core install chromium`, then run `npm run build:extension && npm run test:extension`.
 

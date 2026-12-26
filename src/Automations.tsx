@@ -452,6 +452,7 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
   const { show, folders, session } = useApp(),
     { custom } = useTemplates(),
     ai = session.summaries,
+    translation = session.aiFeatures?.translate ?? ai,
     was = r?.body;
   const [name, setName] = useState(r?.name ?? T("New automation", "新しい自動化")),
     [trigger, setTrigger] = useState<"" | "done" | "inside">(was ? (was.inside ? "inside" : "done") : ""),
@@ -500,9 +501,9 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
     if (f === "spoken") set({ spoken: null });
   };
   // Moving on from the folder that sets the rule off could send a record around in circles.
-  const usable = (a: Act) => (a === "folder" ? !inside : ai),
+  const usable = (a: Act) => (a === "folder" ? !inside : a === "translate" ? translation : ai),
     free = ACTS.filter((a) => usable(a) && !acting.includes(a)),
-    whyNot = T("Needs OPENAI_API_KEY on the server.", "サーバーに OPENAI_API_KEY の設定が必要です。");
+    whyNot = T("Set up this function in AI settings.", "AI 設定でこの機能を設定してください。");
   const swap = (i: number, a: Act) => setActing(acting.map((x, j) => (j === i ? a : x))),
     change = (t: typeof trigger) => {
       setTrigger(t);
@@ -768,11 +769,11 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
                 </div>
               </section>
             ))}
-            {!ai && (
+            {!ai && !translation && (
               <p className="hint part">
                 {T(
-                  "Minutes and translation need OPENAI_API_KEY on the server.",
-                  "議事録と翻訳には、サーバーの OPENAI_API_KEY が必要です。",
+                  "An admin can set up minutes and translation in AI settings.",
+                  "管理者が AI 設定で議事録と翻訳を設定できます。",
                 )}
               </p>
             )}

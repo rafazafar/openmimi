@@ -40,6 +40,9 @@ export type Session = {
   signedIn: boolean;
   missing: string[];
   summaries: boolean;
+  aiFeatures?: Record<import("./aiSettings").LanguageFeature, boolean>;
+  liveSpeech?: boolean;
+  speechModel?: string;
   /** What the AI features run on. null until someone signs in. */ model: string | null;
   /** Who transcribes. Only ElevenLabs reads video pages, My Vocabulary and live sound. */ speech: SpeechEngine;
   /** The server can send emails. */ mail: boolean;

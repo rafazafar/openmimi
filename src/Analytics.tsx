@@ -214,6 +214,7 @@ const KINDS = (): Record<AiKind, string> => ({
   minutes: T("Minutes", "議事録"),
   ask: T("Ask AI", "AIに質問"),
   translate: T("Translation", "翻訳"),
+  knowledge: T("Knowledge", "ナレッジ"),
   insights: T("Insights", "分析"),
 });
 export function Analytics() {

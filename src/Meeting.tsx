@@ -67,6 +67,9 @@ export function MeetingPage({ id }: { id: string }) {
   const { changed, folders, show, version, say, session } = useApp(),
     actions = useActions(),
     { lang } = usePrefs();
+  const fromKnowledge = new URLSearchParams(location.search),
+    knowledgeProject = folders?.find((folder) => folder.root && folder.id === fromKnowledge.get("knowledge")),
+    knowledgeEntry = fromKnowledge.get("entry");
   const [record, setM] = useState<Meeting | null>(null),
     [problem, setProblem] = useState(""),
     [side, setSide] = useState<Side>("minutes"),
@@ -366,6 +369,14 @@ export function MeetingPage({ id }: { id: string }) {
               </span>
             ))}
           </p>
+          {knowledgeProject && knowledgeEntry && (
+            <Link
+              className="link knowledge-return"
+              to={`/folders/${encodeURIComponent(knowledgeProject.id)}/knowledge#${new URLSearchParams({ entry: knowledgeEntry })}`}
+            >
+              {T("Back to project knowledge", "プロジェクトのナレッジに戻る")}
+            </Link>
+          )}
           <div className="title">
             {m && edits ? (
               <Title name={m.name} onSave={(t) => change(meetingsApi.rename(id, t))} />
@@ -588,7 +599,13 @@ export function MeetingPage({ id }: { id: string }) {
                       T("Imported transcript", "取り込んだ文字起こし")
                     ) : (
                       <>
-                        {T("Transcript by", "文字起こし:")} <b>{ENGINES[session.speech]}</b>
+                        {T("Transcript by", "文字起こし:")}{" "}
+                        <b>
+                          {session.speechModel &&
+                          !["scribe_v3", "@cf/deepgram/nova-3"].includes(session.speechModel)
+                            ? session.speechModel
+                            : ENGINES[session.speech]}
+                        </b>
                       </>
                     )}
                   </span>

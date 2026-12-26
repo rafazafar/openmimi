@@ -169,6 +169,10 @@ function Platform() {
     { busy, show, dialog, folders, recorder, session } = useApp(),
     [dragging, setDragging] = useState(false);
   const [, area = "", rest = "", more = ""] = path.split("/");
+  const projectTab =
+    (more === "about" || more === "knowledge") && folders?.some((f) => f.id === rest && f.root)
+      ? more
+      : "records";
   const lost = area === "recording" && !recorder;
   useEffect(() => {
     if (lost) go("/", true);
@@ -219,11 +223,7 @@ function Platform() {
       </Shell>
     ) : where ? (
       <Shell>
-        <Records
-          key={path}
-          where={where}
-          about={more === "about" && (folders?.some((f) => f.id === rest && f.root) ?? false)}
-        />
+        <Records key={path} where={where} projectTab={projectTab} />
       </Shell>
     ) : area === "folders" && !folders ? (
       <Shell>

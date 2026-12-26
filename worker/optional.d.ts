@@ -17,3 +17,9 @@ interface __BaseEnv_Env {
   MICROSOFT_CLIENT_SECRET?: string;
   MICROSOFT_TENANT?: string;
 }
+interface __BaseEnv_Env {
+  KNOWLEDGE_API_KEY?: string;
+  KNOWLEDGE_BASE_URL?: string;
+  KNOWLEDGE_MODEL?: string;
+  KNOWLEDGE_EFFORT?: string;
+}

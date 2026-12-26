@@ -1,6 +1,10 @@
 export type Message = { role: "user" | "assistant"; content: string };
 /** Who asked and what for, so the usage page can add it up. */
-export type Purpose = { kind: "minutes" | "ask" | "translate" | "insights"; user: string | null };
+export type Purpose = {
+  kind: "minutes" | "ask" | "translate" | "insights" | "knowledge";
+  user: string | null;
+  meter?: { input: number; output: number };
+};
 export type Usage = { input_tokens?: number; output_tokens?: number } | null | undefined;
 /** What one event of a stream says, whoever sent it. */
 export type Heard = {

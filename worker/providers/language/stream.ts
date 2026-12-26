@@ -1,7 +1,11 @@
 import { failure } from "../failure";
 import type { Heard, Usage, Purpose } from "./contract";
-export const logUsage = (env: Env, p: Purpose, u: Usage) =>
-  env.DB.prepare(
+export const logUsage = (env: Env, p: Purpose, u: Usage) => {
+  if (p.meter) {
+    p.meter.input += u?.input_tokens ?? 0;
+    p.meter.output += u?.output_tokens ?? 0;
+  }
+  return env.DB.prepare(
     "INSERT INTO ai_usage (user_id, kind, input_tokens, output_tokens, created_at) VALUES (?, ?, ?, ?, ?)",
   )
     .bind(p.user, p.kind, u?.input_tokens ?? 0, u?.output_tokens ?? 0, Date.now())
@@ -10,6 +14,7 @@ export const logUsage = (env: Env, p: Purpose, u: Usage) =>
       () => undefined,
       (e) => console.error("AI usage was not saved", e),
     );
+};
 /** Reads a streamed reply to its end. Stops early, keeping what there is, once `onText` fails because nobody is reading. */
 export async function listen(
   env: Env,

@@ -22,6 +22,23 @@ export function Avatar({ person, size = 20 }: { person: Person | null | undefine
     </span>
   );
 }
+/** A project contact has no associated workspace account. */
+export function NameAvatar({ name, size = 24 }: { name: string; size?: number }) {
+  const parts = name.normalize("NFKC").trim().split(/\s+/);
+  const initials = [parts[0], parts.length > 1 ? parts.at(-1) : undefined]
+    .map((part) => [...(part ?? "")][0])
+    .join("")
+    .toUpperCase();
+  return (
+    <span
+      className={`avatar name-avatar tone-${tone(parts.join(" ").toLowerCase())}`}
+      style={{ width: size, height: size, fontSize: size * (initials.length > 1 ? 0.4 : 0.48) }}
+      aria-hidden="true"
+    >
+      {initials}
+    </span>
+  );
+}
 export function Creator({ id }: { id: string | null }) {
   const { person } = useApp(),
     p = person(id);

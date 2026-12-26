@@ -323,8 +323,8 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
             (!session.summaries ? (
               <p className="hint">
                 {T(
-                  "Add OPENAI_API_KEY on the server to generate minutes with decisions and action items.",
-                  "サーバーに OPENAI_API_KEY を設定すると、決定事項とアクションアイテムつきの議事録を生成できます。",
+                  "An admin can set up minutes in AI settings.",
+                  "管理者が AI 設定で議事録の生成を設定できます。",
                 )}
               </p>
             ) : can ? (
