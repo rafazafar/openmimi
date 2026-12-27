@@ -1656,7 +1656,7 @@ export function Records({
         )}
         {here && knowledge ? (
           <Suspense fallback={<Loading />}>
-            <ProjectKnowledge project={here} />
+            <ProjectKnowledge key={here.id} project={here} />
           </Suspense>
         ) : here?.root && projectTab === "about" ? (
           <ProjectInfo key={here.id} project={here} />

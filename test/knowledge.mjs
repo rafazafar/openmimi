@@ -153,7 +153,7 @@ const entries = [
   })),
 ];
 
-async function fixture(page, editable = true) {
+async function fixture(page, editable = true, extra = []) {
   const data = {
     rev: 0,
     auto: false,
@@ -161,7 +161,7 @@ async function fixture(page, editable = true) {
     error: null,
     total: 5,
     processed: 4,
-    entries: structuredClone(entries),
+    entries: structuredClone([...entries, ...extra]),
     runs: [
       {
         at: now,
@@ -354,6 +354,9 @@ await withBrowser(async (browser) => {
   await launch.locator('.knowledge-entry-line time[datetime="2027-01-17"]').waitFor();
   assert.equal(writes[0], "accept");
   assert.equal(await launch.locator(".knowledge-conflict").count(), 0);
+  await page
+    .getByRole("button", { name: "Actions for SLO" })
+    .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await page.getByRole("button", { name: "Actions for SLO" }).click();
   assert.equal(await page.getByRole("menuitem", { name: "Add to project vocabulary" }).count(), 0);
   await page.getByRole("menuitem", { name: "Edit" }).click();
@@ -367,6 +370,9 @@ await withBrowser(async (browser) => {
   await edit.waitFor({ state: "hidden" });
   assert.deepEqual(saves[0].aliases, ["Service Level Objective", "target"]);
   assert.equal(saves[0].pronunciation, "ess el oh");
+  await page
+    .getByRole("button", { name: "Actions for Confirm support availability" })
+    .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await page.getByRole("button", { name: "Actions for Confirm support availability" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   await edit.getByText("Progress", { exact: true }).waitFor();
@@ -416,6 +422,99 @@ await withBrowser(async (browser) => {
   assert.equal(saves.at(-1).status, "resolved");
   assert.equal(saves.at(-1).owner, "Céline Moreau");
   assert.equal(await overdue.count(), 0);
+
+  const large = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    locale: "en-US",
+    timezoneId: "UTC",
+  });
+  large.setDefaultTimeout(5000);
+  const extra = [
+    ...Array.from({ length: 180 }, (_, n) => ({
+      id: "record-" + n,
+      title: "Release " + n,
+      detail: "Release schedule",
+    })),
+    {
+      id: "agreed",
+      title: "Orion registration",
+      detail: "Keep the approved wording.",
+      locked: true,
+      history: [{ ...entries[1], title: "Original wording" }],
+    },
+    { id: "draft", kind: "scope", title: "Ｏｒｉｏｎ import", status: "proposed" },
+    { id: "orion-risk", kind: "risk", title: "Transfer timeout", detail: "Orion batch import" },
+    { id: "glossary", kind: "term", title: "配信管理", aliases: ["通知登録"] },
+    { id: "test-ja", title: "配信管理の試験" },
+    { id: "test-alias", kind: "question", title: "通知登録の期限" },
+    { id: "archived", kind: "action", title: "Orion archived", status: "resolved" },
+    { id: "paused", kind: "action", title: "Orion paused", pausedAt: now },
+    { id: "deferred", kind: "action", title: "Orion deferred", deferredUntil: offsetDate(2) },
+    { id: "hidden", title: "Orion hidden", dismissed: true },
+  ].map((fields) => ({ ...entries.find((e) => e.kind === "decision"), ...fields }));
+  const installed = await fixture(large, true, extra);
+  const url = "https://workspace.test/folders/project/knowledge";
+  await large.goto(url);
+  const directory = large.locator(".knowledge-directory");
+  const see = async (name) => {
+    if (process.env.SHOTS) await large.screenshot({ path: process.env.SHOTS + "/" + name + ".png" });
+  };
+  await directory.getByRole("button", { name: "Orion 3 entries" }).waitFor();
+  assert.equal(await large.locator(".knowledge-entry:visible").count(), 1);
+  await see("topics");
+  await directory.getByRole("button", { name: "配信管理 2 entries" }).click();
+  await large.getByText("通知登録の期限").waitFor();
+  await large.getByRole("button", { name: "Topics", exact: true }).click();
+  await directory.getByRole("button", { name: "Orion 3 entries" }).click();
+  await large.getByRole("region", { name: "Proposals" }).getByText("Ｏｒｉｏｎ import").waitFor();
+  await large.getByRole("region", { name: "Decisions" }).getByText("Keep the approved wording.").waitFor();
+  await large.getByRole("region", { name: "Risks" }).getByText("Transfer timeout").waitFor();
+  await see("topic");
+  await large.getByRole("button", { name: "Explore all" }).click();
+  const results = large.locator(".knowledge-result");
+  assert.equal(await results.count(), 25);
+  await large.getByRole("button", { name: "Show more", exact: true }).click();
+  assert.equal(await results.count(), 50);
+  const search = large.getByRole("searchbox", { name: "Search knowledge" });
+  await search.fill("orion");
+  assert.equal(await results.count(), 3);
+  await see("explorer");
+  const status = large.getByRole("combobox", { name: "All statuses" });
+  await status.selectOption("tentative");
+  assert.equal(await results.count(), 1);
+  await status.selectOption("resolved");
+  await results.getByText("Orion archived").waitFor();
+  await status.selectOption("current");
+  await large.getByRole("combobox", { name: "All types" }).selectOption("decision");
+  await results.click();
+  const drawer = large.getByRole("dialog", { name: "Decision", exact: true });
+  await drawer.getByText("Keep the approved wording.").waitFor();
+  await drawer.getByText(source.quote).waitFor();
+  await drawer.getByRole("button", { name: /Actions for Orion/ }).click();
+  await large.getByRole("menuitem", { name: "Allow updates from meetings" }).waitFor();
+  await large.getByRole("menuitem", { name: "View history" }).click();
+  await large.getByText("Original wording").waitFor();
+  await large.keyboard.press("Escape");
+  await large.keyboard.press("Escape");
+  await search.waitFor();
+  await large.getByRole("button", { name: "Clear filters" }).click();
+  for (const width of [390, 320]) {
+    await large.setViewportSize({ width, height: 820 });
+    assert(await large.locator(".listing").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  }
+  await large.getByRole("button", { name: "Topics", exact: true }).click();
+  await large.getByText("Paused and deferred (2)").click();
+  await large.getByText("Orion deferred").waitFor();
+  await large.getByText("Orion paused").waitFor();
+  await large.getByRole("button", { name: "Knowledge settings" }).click();
+  await large.getByText("Hidden entries").click();
+  await large.getByText("Orion hidden").waitFor();
+  await large.getByRole("button", { name: "Close", exact: true }).click();
+  await large.goto(url + "#entry=record-169");
+  await large.reload();
+  await large.getByRole("dialog").getByText("Release 169", { exact: true }).waitFor();
+  assert.deepEqual(installed.writes, []);
+  await large.close();
 
   const mobile = await browser.newPage({
     viewport: { width: 360, height: 820 },

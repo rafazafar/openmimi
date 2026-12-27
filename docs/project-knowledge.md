@@ -15,6 +15,25 @@ Read the current situation, tasks and deadlines directly on the page. Use the ge
 - Restore hidden entries in the settings. Project actions are separate from checkboxes in meeting minutes.
 - Project Ask AI receives current entries as context. It excludes proposals and unresolved conflicts. The transcript remains the source for answers.
 
+## Topics and Explorer
+
+Select **Topics** to see up to 12 subjects. Open a subject to read its actions, decisions, scope, proposals, risks and questions. The same entry can appear under more than one topic. An edit applies to the entry everywhere.
+
+The browser uses recurring words in titles and terms from the project glossary. It checks titles and details for those words and aliases. A topic needs at least two matching entries. This step sends no data to an AI service. The index can change as the project changes. A subject can be missing if people use different words. Use **Project info** to add alternative spellings to a glossary term.
+
+For projects with more than 20 current entries, select a topic or a type to see its entries. Smaller projects also show sections below the topics. Use **Show more** to see the next entries in a long section.
+
+Select **Explore all** to search across topics, including entries that have no topic. Filter by type, status, owner or month. The month comes from the recording date when available. Otherwise it comes from the entry date. Select a result to open its details and transcript source. Use the entry menu to see any earlier versions.
+
+## Upgrade an existing project
+
+1. Refresh **Knowledge** after the update. The browser builds the index from existing entries. There is no database migration, import or change to entry IDs. Do not select **Rebuild** or **Update from records** for this upgrade.
+2. Select **Done** to check completed actions and deadlines. For other resolved items, open **Resolved entries** on the Topics page or select **Resolved** in Explorer. Explorer initially shows current entries.
+3. Open **Paused and deferred** on the Topics page to check paused tasks and deferred dates. Open **Knowledge settings → Hidden entries** to check hidden entries if you have edit access. Leave the entries there to keep their current state.
+4. Select a previously edited entry. The saved wording, update lock, conflict choices, history and source links remain on the same entry. Select **View history** in its menu if it has earlier versions.
+
+If you roll back this display change, deploy the previous web app. No data restore is necessary.
+
 ## People and terminology
 
 Open **Project info** to add a person, role, term, definition, alternative spelling or pronunciation. Knowledge and Project info use the same entries. A contact has no effect on project access. Hide an entry in either tab to remove it from both. Use Knowledge settings to restore it.

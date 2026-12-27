@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   kinds,
   type Command,
@@ -12,6 +12,7 @@ import type { Folder } from "../shared/library";
 import { clock } from "../shared/transcript";
 import { knowledgeApi } from "./api/knowledge";
 import { ApiError } from "./api/transport";
+import { fold, knowledgeTopics, searchable } from "./knowledgeTopics";
 import { NameAvatar } from "./people";
 import { message, T, TT, when } from "./prefs";
 import { ReferenceFields } from "./ReferenceFields";
@@ -213,13 +214,14 @@ type Change = (command: Command) => Promise<void>;
 const entryElementId = (id: string) => `knowledge-entry-${encodeURIComponent(id)}`;
 function focusEntry(id: string) {
   const target = document.getElementById(entryElementId(id));
-  if (!target) return;
+  if (!target) return false;
   const archive = target.closest<HTMLDetailsElement>(".knowledge-archive");
   const conflict = target.querySelector<HTMLDetailsElement>(".knowledge-conflict");
   if (archive) archive.open = true;
   if (conflict) conflict.open = true;
   target.focus({ preventScroll: true });
   target.scrollIntoView({ block: "nearest" });
+  return true;
 }
 
 function FactMeta({ fact }: { fact: Fact }) {
@@ -843,9 +845,185 @@ function EntryRow({
   );
 }
 
+const conflict = (e: Entry) => Boolean(e.pending && e.pending.status !== "proposed");
+const tentative = (e: Entry) => e.status === "proposed";
+const complete = (e: Entry) =>
+  e.status === "resolved" && !e.pending && ["action", "deadline", "question", "risk"].includes(e.kind);
+
+function Explorer({
+  entries,
+  open,
+  lastVisit,
+  today,
+}: {
+  entries: Entry[];
+  open: (entry: Entry) => void;
+  lastVisit: number;
+  today: number;
+}) {
+  const [query, setQuery] = useState(""),
+    [kind, setKind] = useState(""),
+    [status, setStatus] = useState("current"),
+    [owner, setOwner] = useState(""),
+    [month, setMonth] = useState(""),
+    [limit, setLimit] = useState(25);
+  const options = (values: string[]) =>
+    [...new Set(values.filter(Boolean))].sort().map((v) => [v, v] as const);
+  const period = (entry: Entry) => {
+    const date = new Date(entry.source?.recordedAt ?? entry.at);
+    return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
+  };
+  const keyword = fold(query);
+  const matches = entries
+    .filter(
+      (e) =>
+        (!kind || e.kind === kind) &&
+        (!owner || e.owner === owner) &&
+        (!month || period(e) === month) &&
+        (!status ||
+          (status === "current"
+            ? !complete(e)
+            : status === "conflict"
+              ? conflict(e)
+              : status === "tentative"
+                ? tentative(e) || e.proposal || e.pending?.status === "proposed"
+                : e.status === "resolved" && !conflict(e))) &&
+        (!keyword || searchable(e).includes(keyword)),
+    )
+    .sort((a, b) => changeTime(b) - changeTime(a));
+  const labels = {
+    search: T("Search knowledge", "ナレッジを検索"),
+    kind: T("All types", "すべての種類"),
+    status: T("All statuses", "すべての状態"),
+    owner: T("All owners", "すべての担当者"),
+    month: T("Recorded or added", "記録月・追加月"),
+  };
+  return (
+    <section className="knowledge-explorer" aria-label={T("Explorer", "一覧")}>
+      <div className="knowledge-query" onChange={() => setLimit(25)}>
+        <label>
+          <Icon n="search" size={18} />
+          <input
+            type="search"
+            aria-label={labels.search}
+            placeholder={T("Search titles, details and owners", "タイトル、内容、担当者を検索")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <Select<string>
+          aria-label={labels.kind}
+          value={kind}
+          onChange={setKind}
+          options={[
+            ["", labels.kind],
+            ...kinds
+              .filter((k) => entries.some((e) => e.kind === k))
+              .map((k) => [k, TT(KIND_NAMES[k])] as const),
+          ]}
+        />
+        <Select<string>
+          aria-label={labels.status}
+          value={status}
+          onChange={setStatus}
+          options={[
+            ["current", T("Current", "現在の項目")],
+            ["", labels.status],
+            ["tentative", T("Tentative", "未確定")],
+            ["conflict", T("Conflicting entries", "記録の不一致")],
+            ["resolved", T("Resolved", "解決済み")],
+          ]}
+        />
+        <Select<string>
+          aria-label={labels.owner}
+          value={owner}
+          onChange={setOwner}
+          options={[["", labels.owner], ...options(entries.map((e) => e.owner))]}
+        />
+        <Select<string>
+          aria-label={labels.month}
+          value={month}
+          onChange={setMonth}
+          options={[["", T("All months", "すべての月")], ...options(entries.map(period)).reverse()]}
+        />
+      </div>
+      <div className="knowledge-section-head">
+        <span role="status" className="meta">
+          {matches.length
+            ? T(
+                `${matches.length} of ${entries.length} entries`,
+                `${entries.length} 件中 ${matches.length} 件`,
+              )
+            : T("No matches.", "一致する項目がありません。")}
+        </span>
+        {(query || owner || kind || month || status !== "current") && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setQuery("");
+              setOwner("");
+              setKind("");
+              setMonth("");
+              setStatus("current");
+              setLimit(25);
+            }}
+          >
+            {T("Clear filters", "絞り込みを解除")}
+          </button>
+        )}
+      </div>
+      <ul>
+        {matches.slice(0, limit).map((e) => {
+          const state = isWork(e.kind) ? workState(e, today) : null;
+          const note = conflict(e)
+            ? T("Conflict", "不一致")
+            : tentative(e)
+              ? T("Tentative", "未確定")
+              : e.proposal || e.pending?.status === "proposed"
+                ? T("Proposed change", "変更案")
+                : e.status === "resolved"
+                  ? T("Resolved", "解決済み")
+                  : state && state !== "active"
+                    ? TT(WORK_STYLE[state].label)
+                    : "";
+          const date = new Date(e.source?.recordedAt ?? e.at);
+          return (
+            <li key={e.id}>
+              <button className="knowledge-result" type="button" onClick={() => open(e)}>
+                <small>{TT(KIND_NAMES[e.kind])}</small>
+                <span>
+                  {e.title}
+                  {lastVisit > 0 && changeTime(e) > lastVisit && (
+                    <i
+                      className="knowledge-change-dot"
+                      title={T("Changed since last visit", "前回の表示以降に変更")}
+                    />
+                  )}
+                  {note && <small>{note}</small>}
+                </span>
+                <small>{e.owner}</small>
+                <small title={e.source?.recordedAt ? T("Recorded", "記録日") : T("Added", "追加日")}>
+                  {date.toLocaleDateString(T("en-US", "ja-JP"), { dateStyle: "medium" })}
+                </small>
+                <Icon n="right" size={15} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {matches.length > limit && (
+        <button className="button" type="button" onClick={() => setLimit(limit + 25)}>
+          {T("Show more", "さらに表示")}
+        </button>
+      )}
+    </section>
+  );
+}
+
 type Group = { label: string; entries: Entry[]; search?: string; anchor?: string; filter?: WorkState };
+const byDate = (a: Entry, b: Entry) => (a.due || "9999").localeCompare(b.due || "9999") || b.at - a.at;
 function organize(entries: Entry[]) {
-  const byDate = (a: Entry, b: Entry) => (a.due || "9999").localeCompare(b.due || "9999") || b.at - a.at;
   const byName = (a: Entry, b: Entry) => a.title.localeCompare(b.title, T("en", "ja"));
   const recent = (a: Entry, b: Entry) => b.at - a.at;
   const overview = entries.filter((entry) => entry.kind === "overview").sort(recent)[0];
@@ -856,12 +1034,28 @@ function organize(entries: Entry[]) {
       entries: entries.filter((e) => e.kind === "action" || e.kind === "deadline").sort(byDate),
     },
     {
-      label: T("Decisions and changes", "決定事項と変更"),
+      label: T("Decisions", "決定事項"),
+      entries: entries.filter((e) => e.kind === "decision" && !tentative(e) && !conflict(e)).sort(recent),
+    },
+    {
+      label: T("Scope", "対象範囲"),
+      entries: entries.filter((e) => e.kind === "scope" && !tentative(e) && !conflict(e)).sort(recent),
+    },
+    {
+      label: T("Proposals", "提案"),
       entries: entries
-        .filter(
-          (e) => e !== overview && (e.kind === "overview" || e.kind === "decision" || e.kind === "scope"),
-        )
+        .filter((e) => (e.kind === "decision" || e.kind === "scope") && tentative(e) && !conflict(e))
         .sort(recent),
+    },
+    {
+      label: T("Conflicting entries", "記録の不一致"),
+      entries: entries
+        .filter((e) => (e.kind === "decision" || e.kind === "scope") && conflict(e))
+        .sort(recent),
+    },
+    {
+      label: T("Earlier updates", "過去の状況"),
+      entries: entries.filter((e) => e.kind === "overview" && e !== overview).sort(recent),
     },
     {
       label: T("Risks", "リスク"),
@@ -902,13 +1096,11 @@ function GroupSection({
   controls?: ReactNode;
 }) {
   const id = useId(),
-    [query, setQuery] = useState("");
-  const normalize = (value: string) => value.normalize("NFKC").toLowerCase();
-  const keyword = normalize(query.trim());
+    [query, setQuery] = useState(""),
+    [limit, setLimit] = useState(10);
+  const keyword = fold(query);
   const entries = keyword
-    ? group.entries.filter((entry) =>
-        normalize(`${entry.title} ${entry.owner} ${entry.detail}`).includes(keyword),
-      )
+    ? group.entries.filter((entry) => searchable(entry).includes(keyword))
     : group.entries;
   return (
     <section
@@ -935,7 +1127,15 @@ function GroupSection({
           />
         )}
       </header>
-      <ul>{entries.map(render)}</ul>
+      <ul>{entries.slice(0, limit).map(render)}</ul>
+      {entries.length > limit && (
+        <button className="link knowledge-more" type="button" onClick={() => setLimit(limit + 10)}>
+          {T(
+            `Show more (${entries.length - limit} remaining)`,
+            `さらに表示（残り ${entries.length - limit} 件）`,
+          )}
+        </button>
+      )}
       {entries.length === 0 && (
         <p className="hint" role="status">
           {T("No matches.", "一致する項目がありません。")}
@@ -960,7 +1160,7 @@ function WorkFilters({
         `Filtered by ${TT(WORK_STYLE[selected].label)}. Select again to clear.`,
         `「${TT(WORK_STYLE[selected].label)}」で絞り込み中です。再度選ぶと解除します。`,
       )
-    : T("All open actions are shown.", "未完了の対応事項をすべて表示しています。");
+    : T("Select a count to see the entries.", "件数を選択すると項目を表示します。");
   return (
     <div
       className="knowledge-filters"
@@ -1128,6 +1328,10 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     [settingsOpen, setSettingsOpen] = useState(false),
     [recentOpen, setRecentOpen] = useState(false),
     [selectedStatus, setSelectedStatus] = useState<WorkFilter>(),
+    [exploring, setExploring] = useState(false),
+    [subject, setSubject] = useState(""),
+    [section, setSection] = useState(""),
+    [detailId, setDetailId] = useState<string>(),
     [lastVisit] = useState(() => {
       try {
         const saved = history.state?.knowledgeLastVisit;
@@ -1152,7 +1356,13 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
   useEffect(() => {
     if (!loaded) return;
     const returnTo = new URLSearchParams(location.hash.slice(1)).get("entry");
-    if (returnTo) focusEntry(returnTo);
+    const reveal = () => {
+      const target = new URLSearchParams(location.hash.slice(1)).get("entry");
+      setDetailId(target && !focusEntry(target) ? target : undefined);
+    };
+    reveal();
+    addEventListener("moved", reveal);
+    addEventListener("popstate", reveal);
     try {
       if (!returnTo) localStorage.setItem(visitKey, String(Date.now()));
       if (history.state?.knowledgeLastVisit === undefined)
@@ -1160,6 +1370,10 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     } catch {
       /* Knowledge remains usable when browser storage is unavailable. */
     }
+    return () => {
+      removeEventListener("moved", reveal);
+      removeEventListener("popstate", reveal);
+    };
   }, [loaded, lastVisit, visitKey]);
   useEffect(() => {
     let stale = false;
@@ -1208,6 +1422,12 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     };
   }, [running, auto, id, busy]);
 
+  const active = useMemo(
+    () => data?.entries.filter((e) => !e.dismissed && !parked(e, today)) ?? [],
+    [data, today],
+  );
+  const current = useMemo(() => active.filter((e) => !complete(e)), [active]);
+  const topics = useMemo(() => knowledgeTopics(current), [current]);
   if (!data)
     return problem ? (
       <div className="knowledge-panel">
@@ -1238,13 +1458,11 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     );
 
   const editable = level === 2,
-    active = data.entries.filter((entry) => !entry.dismissed && !parked(entry, today)),
     inactive = data.entries.filter((entry) => !entry.dismissed && parked(entry, today)),
-    dismissed = data.entries.filter((entry) => entry.dismissed),
-    complete = (entry: Entry) =>
-      entry.status === "resolved" &&
-      !entry.pending &&
-      ["action", "deadline", "question", "risk"].includes(entry.kind);
+    dismissed = data.entries.filter((entry) => entry.dismissed);
+  const topic = topics.find((t) => t.label === subject);
+  const detail = data.entries.find((e) => e.id === detailId && !e.dismissed);
+
   const ownerTitle = ownerLookup(active);
   const actions = active.filter((entry) => isWork(entry.kind));
   const counts: { state: WorkFilter; count: number }[] = workStates
@@ -1254,17 +1472,33 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
   if (riskCount) counts.push({ state: "risk", count: riskCount });
   const selected = counts.some(({ state }) => state === selectedStatus) ? selectedStatus : undefined;
   const filter = selected === "risk" ? undefined : selected;
-  const finished = active.filter((entry) => complete(entry) && (!filter || !isWork(entry.kind)));
-  const {
-    overview,
-    work: groups,
-    context,
-  } = organize(
-    active.filter((entry) =>
-      filter && isWork(entry.kind) ? workMatches(entry, filter, today) : !complete(entry),
-    ),
-  );
-  const work = selected === "risk" ? groups.filter((group) => group.anchor === "knowledge-risks") : groups;
+  const finished = active.filter((entry) => complete(entry) && (filter !== "done" || !isWork(entry.kind)));
+  const { overview, work: groups, context: references } = organize(current);
+  const chosen = [...groups, ...references].find((g) => g.label === section);
+  const directory = !topic && !chosen && !exploring && current.length > 20;
+  const context = chosen || directory || topic || exploring ? [] : references;
+  let work = directory || exploring ? [] : groups;
+  if (chosen) work = [chosen];
+  if (topic) work = organize(topic.entries).work;
+  if (selected === "risk") work = groups.filter((g) => g.anchor === "knowledge-risks");
+  if (filter) {
+    work = [
+      {
+        label: T("Actions and deadlines", "対応事項と期限"),
+        anchor: "knowledge-actions",
+        filter,
+        entries: actions.filter((e) => workMatches(e, filter, today)).sort(byDate),
+      },
+    ];
+  }
+  const showDirectory = !chosen && !topic && !selected && !exploring && topics.length > 0;
+  const showExplorer = (value: boolean) => {
+    setSelectedStatus(undefined);
+    setSubject("");
+    setSection("");
+    setExploring(value);
+    setDetailId(undefined);
+  };
   const recent = lastVisit
     ? active.filter((entry) => changeTime(entry) > lastVisit).sort((a, b) => changeTime(b) - changeTime(a))
     : [];
@@ -1293,6 +1527,13 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
       mutating.current = false;
       setBusy(false);
     }
+    if (
+      command.op === "dismiss" ||
+      command.op === "defer" ||
+      command.op === "pause" ||
+      (command.op === "save" && command.fact.status === "resolved")
+    )
+      setDetailId(undefined);
     if (command.op === "dismiss" || command.op === "restore") {
       say(
         command.op === "dismiss"
@@ -1355,7 +1596,7 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
       )}
     </div>
   );
-  const hasCurrent = Boolean(overview || work.length || context.length);
+  const hasCurrent = current.length > 0 || !!selected || exploring;
   return (
     <div
       className="knowledge-panel"
@@ -1363,14 +1604,100 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
       tabIndex={-1}
       aria-label={T("Knowledge entries", "ナレッジの項目")}
     >
-      {overview && (
+      {overview && !exploring && !topic && (
         <GroupSection
           controls={controls}
           group={{ label: T("Where things stand", "現在の状況"), entries: [overview] }}
           render={renderEntry}
         />
       )}
-      <WorkFilters counts={counts} selected={selected} change={setSelectedStatus} />
+      {hasCurrent && (!overview || exploring || topic) && (
+        <header className="knowledge-section-head">
+          <h2>{exploring ? T("Explorer", "ナレッジ一覧") : T("Knowledge", "ナレッジ")}</h2>
+          {controls}
+        </header>
+      )}
+      {(hasCurrent || finished.length > 0) && (
+        <>
+          {!exploring && (
+            <WorkFilters
+              counts={counts}
+              selected={selected}
+              change={(value) => {
+                setSelectedStatus(value);
+                setSubject("");
+                setSection("");
+              }}
+            />
+          )}
+          <div className="knowledge-switch">
+            <button
+              type="button"
+              aria-pressed={!exploring && !topic && !selected && !chosen}
+              onClick={() => showExplorer(false)}
+            >
+              <Icon n="book" size={16} />
+              {T("Topics", "トピック")}
+            </button>
+            {topic && (
+              <>
+                <Icon n="right" size={14} />
+                <h2>{topic.label}</h2>
+              </>
+            )}
+            <button type="button" aria-pressed={exploring} onClick={() => showExplorer(true)}>
+              <Icon n="search" size={16} />
+              {T("Explore all", "すべて検索")}
+            </button>
+          </div>
+        </>
+      )}
+      {exploring && (
+        <Explorer entries={active} open={(e) => setDetailId(e.id)} today={today} lastVisit={lastVisit} />
+      )}
+      {showDirectory && (
+        <ul className="knowledge-directory">
+          {topics.map((t) => (
+            <li key={t.label}>
+              <button type="button" onClick={() => setSubject(t.label)}>
+                <span>{t.label}</span>
+                <small>{T(`${t.entries.length} entries`, `${t.entries.length} 件`)}</small>
+                <Icon n="right" size={15} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {directory && !selected && (
+        <div className="knowledge-index" id="knowledge-results">
+          <h2>{T("Browse by type", "種類別に表示")}</h2>
+          {[...groups, ...references]
+            .filter((g) => g.anchor !== "knowledge-risks")
+            .map((g) => (
+              <button
+                className="knowledge-filter"
+                type="button"
+                key={g.label}
+                onClick={() => setSection(g.label)}
+              >
+                {g.label} <b>{g.entries.length}</b>
+              </button>
+            ))}
+        </div>
+      )}
+      {detail && (
+        <Dialog
+          key={detail.id}
+          side
+          title={TT(KIND_NAMES[detail.kind])}
+          onClose={() => setDetailId(undefined)}
+        >
+          <div className="knowledge-panel knowledge-drawer">
+            <ul>{renderEntry(detail)}</ul>
+            {detail.source && <Evidence version={detail} project={id} entry={detail.id} />}
+          </div>
+        </Dialog>
+      )}
       {(work.length > 0 || context.length > 0) && (
         <div
           id="knowledge-results"
@@ -1378,25 +1705,15 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
         >
           {work.length > 0 && (
             <div className="knowledge-column">
-              {work.map((group, index) => (
-                <GroupSection
-                  key={group.label}
-                  group={group.anchor === "knowledge-actions" ? { ...group, filter } : group}
-                  render={renderEntry}
-                  controls={!overview && index === 0 && controls}
-                />
+              {work.map((group) => (
+                <GroupSection key={subject + group.label + selected} group={group} render={renderEntry} />
               ))}
             </div>
           )}
           {context.length > 0 && (
             <div className="knowledge-column knowledge-context">
-              {context.map((group, index) => (
-                <GroupSection
-                  key={group.label}
-                  group={group}
-                  render={renderEntry}
-                  controls={!overview && work.length === 0 && index === 0 && controls}
-                />
+              {context.map((group) => (
+                <GroupSection key={subject + group.label + selected} group={group} render={renderEntry} />
               ))}
             </div>
           )}
@@ -1446,7 +1763,7 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
           )}
         </div>
       )}
-      {inactive.length > 0 && (
+      {!exploring && inactive.length > 0 && (
         <details className="knowledge-archive">
           <summary>
             {T("Paused and deferred", "一時停止中・延期中")} ({inactive.length})
@@ -1454,9 +1771,11 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
           <ul>{inactive.map(renderEntry)}</ul>
         </details>
       )}
-      {finished.length > 0 && (
+      {!exploring && finished.length > 0 && (
         <details className="knowledge-archive">
-          <summary>{T("Resolved entries", "解決済みの項目")}</summary>
+          <summary>
+            {T("Resolved entries", "解決済みの項目")} ({finished.length})
+          </summary>
           <ul>{finished.map(renderEntry)}</ul>
         </details>
       )}
@@ -1471,7 +1790,9 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
                     className="link"
                     onClick={() => {
                       setRecentOpen(false);
-                      requestAnimationFrame(() => focusEntry(entry.id));
+                      requestAnimationFrame(() => {
+                        if (!focusEntry(entry.id)) setDetailId(entry.id);
+                      });
                     }}
                   >
                     {entry.title}
