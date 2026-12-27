@@ -33,6 +33,7 @@ export const routes = {
     "/assistant-key",
     "/runners",
     "/runners/meet",
+    "/runners/:key/:instance/google",
     "/discord",
     "/analytics",
     "/bookmarks",
