@@ -122,6 +122,7 @@ const entries = [
     detail: id === "overdue" ? "Check each login flow. ".repeat(8).trim() : "",
     status,
     progress,
+    ...(id === "waiting" ? { lastMentionedAt: now - 86_400_000 } : {}),
     at: now - 4000,
     source,
     history: [],
@@ -285,7 +286,12 @@ await withBrowser(async (browser) => {
   assert.equal(await panel.getByRole("searchbox").count(), 0);
   assert.equal(await panel.getByRole("combobox").count(), 0);
   assert.equal(await page.getByRole("button", { name: "Update from records" }).count(), 0);
-  assert.equal(await launch.locator(".knowledge-entry-line time").count(), 0);
+  const mentionedDay = new Date(source.recordedAt).toISOString().slice(0, 10);
+  for (const id of ["launch", "waiting", "risk", "question"]) {
+    const date = panel.locator(`#knowledge-entry-${id} .knowledge-entry-line time`);
+    assert.equal(await date.getAttribute("datetime"), id === "waiting" ? offsetDate(-1) : mentionedDay);
+    assert.match(await date.innerText(), /^Last mentioned /);
+  }
   await page.locator("#knowledge-entry-soon").getByText("Tomorrow", { exact: true }).waitFor();
   await page.locator("#knowledge-entry-overdue").getByText("2 days overdue", { exact: true }).waitFor();
   const avatarOf = (id) => panel.locator(`#knowledge-entry-${id} .avatar`);
@@ -592,6 +598,7 @@ await withBrowser(async (browser) => {
   assert.match(await ranked.first().innerText(), /Delivery date agreed/);
   await sortBy(cleanup, "Most recent");
   assert.match(await ranked.first().innerText(), /Still active/);
+  assert.equal(await ranked.first().locator("time").getAttribute("datetime"), offsetDate(0));
   await sortBy(cleanup, "Urgency");
   assert.match(await ranked.first().innerText(), /Verify the acceptance script/);
   await cleanup.getByRole("button", { name: "Topics", exact: true }).click();

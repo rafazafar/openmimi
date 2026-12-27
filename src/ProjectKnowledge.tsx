@@ -229,12 +229,40 @@ function focusEntry(id: string) {
   return true;
 }
 
-function FactMeta({ fact }: { fact: Fact }) {
-  if (!fact.owner && !fact.due && fact.status === "open") return null;
+function MentionDate({ entry, compact = false }: { entry: Entry; compact?: boolean }) {
+  const mentioned = Math.max(
+    entry.lastMentionedAt ?? 0,
+    entry.source?.recordedAt ?? 0,
+    entry.pending?.source?.recordedAt ?? 0,
+    entry.proposal?.source?.recordedAt ?? 0,
+    ...entry.history.map((v) => v.source?.recordedAt ?? 0),
+  );
+  // An imported entry's processing time can be years after the meeting.
+  if (!mentioned && entry.source) return null;
+  const day = new Date(dayStart(new Date(mentioned || entry.at))).toISOString().slice(0, 10);
+  const date = dateLabel(day);
+  const label = mentioned
+    ? T(`Last mentioned ${date}`, `最終言及日：${date}`)
+    : entry.history.length
+      ? T(`Edited ${date}`, `編集日：${date}`)
+      : T(`Added ${date}`, `追加日：${date}`);
+  return (
+    <time dateTime={day} title={compact ? label : undefined}>
+      {compact ? date : label}
+    </time>
+  );
+}
+
+function FactMeta({ fact, entry }: { fact: Fact; entry?: Entry }) {
+  if (!entry && !fact.owner && !fact.due && fact.status === "open") return null;
   return (
     <span className="knowledge-meta">
       {fact.owner && <span>{fact.owner}</span>}
-      {fact.due && <time dateTime={fact.due}>{dateLabel(fact.due)}</time>}
+      {fact.due ? (
+        <time dateTime={fact.due}>{dateLabel(fact.due)}</time>
+      ) : (
+        entry && <MentionDate entry={entry} />
+      )}
       {fact.status === "resolved" && <span>{T("Resolved", "解決済み")}</span>}
       {fact.status === "proposed" && <span>{T("Tentative", "未確定")}</span>}
     </span>
@@ -273,13 +301,15 @@ function EntryLine({
   const dated = state && current.due;
   const days = dated ? daysUntil(current.due, today) : null;
   const dueTone =
-    state === "done" || state === "tentative" || days === null
-      ? state
-      : days < 0
-        ? "overdue"
-        : days <= 3
-          ? "soon"
-          : null;
+    days === null
+      ? undefined
+      : state === "done" || state === "tentative"
+        ? state
+        : days < 0
+          ? "overdue"
+          : days <= 3
+            ? "soon"
+            : null;
   const visibleState = state === "waiting" || state === "blocked" || state === "tentative";
   return (
     <div className={state ? "knowledge-entry-line knowledge-workline" : "knowledge-entry-line"}>
@@ -328,13 +358,15 @@ function EntryLine({
         </span>
       )}
       {!!state && (
-        <span className="knowledge-work-date" data-tone={dueTone ?? undefined}>
-          {dated && (
+        <span className="knowledge-work-date" data-tone={dated ? (dueTone ?? undefined) : undefined}>
+          {dated ? (
             <time dateTime={current.due} title={dateLabel(current.due)}>
               {state === "done" || state === "tentative"
                 ? dateLabel(current.due)
                 : relativeDate(current.due, today)}
             </time>
+          ) : (
+            <MentionDate entry={entry} />
           )}
         </span>
       )}
@@ -346,7 +378,7 @@ function EntryLine({
           {recordedAt ? decisionDate : T(`Added ${decisionDate}`, `追加：${decisionDate}`)}
         </time>
       )}
-      {!state && !decision && !isReference(kind) && <FactMeta fact={current} />}
+      {!state && !decision && !isReference(kind) && <FactMeta fact={current} entry={entry} />}
       <div className="knowledge-entry-tools">{children}</div>
     </div>
   );
@@ -1058,7 +1090,6 @@ function Explorer({
                     : state && state !== "active"
                       ? TT(WORK_STYLE[state].label)
                       : "";
-            const date = new Date(e.source?.recordedAt ?? e.at);
             const dated = state && state !== "done" && hasDeadline(e);
             const older = olderEntry(e, today);
             return (
@@ -1078,8 +1109,8 @@ function Explorer({
                     {older && <small className="knowledge-older">{T("Older", "以前の項目")}</small>}
                   </span>
                   <small>{e.owner}</small>
-                  <small title={e.source?.recordedAt ? T("Recorded", "記録日") : T("Added", "追加日")}>
-                    {date.toLocaleDateString(T("en-US", "ja-JP"), { dateStyle: "medium" })}
+                  <small>
+                    <MentionDate entry={e} compact />
                   </small>
                   <Icon n="right" size={15} />
                 </button>

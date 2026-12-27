@@ -4,6 +4,7 @@ Open a project and select **Knowledge**. The Records view remains the default.
 Read the current situation, tasks and deadlines directly on the page. Use the gear icon to open **Knowledge settings**. Select **Update from records** to process existing transcripts. Automatic updates are off by default.
 
 - Select a status count to filter actions and deadlines. Select it again to clear the filter. Select **Risks** to show only open risks in the main list. Select it again to restore the list.
+- If an action has no agreed deadline, **Last mentioned** shows the latest known meeting date for that action. This date does not affect deadline warnings.
 - **Due soon** includes today and the next three calendar days in your local time zone. A waiting or blocked task can also be overdue. An unsettled date does not trigger an overdue warning.
 - A blue dot marks a change since your last visit in this browser. Expand the change to compare values. Select the clock for all recent changes.
 - Select the source link beside a fact to open the transcript. The entry menu contains **Edit**, **Hide entry** and the available history.
