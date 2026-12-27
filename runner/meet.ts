@@ -52,18 +52,26 @@ export async function join(
     if (Date.now() >= deadline) return "not-admitted";
     await wait(250);
   }
+  phase("announcing");
   step("open-chat");
   await page
     .getByRole("button", { name: /chat with everyone|chat with all|参加者全員とチャット/i })
     .first()
     .click({ timeout: 10000 });
   const message = ja ? "🔴 OpenMimi がこの会議を録音中です。" : "🔴 OpenMimi is recording this meeting.";
-  const chat = page.locator("textarea,[contenteditable=true]").last();
+  // Meet also mounts the Gemini prompt. Never send the notice to an arbitrary editor.
+  const chat = page.getByRole("textbox", {
+    name: /^(send a message|send a message to everyone|メッセージを送信|全員にメッセージを送信)$/i,
+  });
+  const notices = page.getByText(message, { exact: true });
+
   step("write-notice");
+  await chat.waitFor({ timeout: 15000 });
+  const previous = await notices.count();
   await chat.fill(message, { timeout: 5000 });
-  await chat.press("Enter");
+  await chat.press("Enter", { timeout: 5000 });
   step("confirm-notice");
-  await page.getByText(message, { exact: true }).last().waitFor({ timeout: 5000 });
+  await notices.nth(previous).waitFor({ timeout: 10000 });
   if (signal.aborted || !(await leave.isVisible())) return;
   step("capture");
   phase("recording");
@@ -185,6 +193,7 @@ export async function meet(
       blockedNavigation,
       signals,
     });
+    if (["open-chat", "write-notice", "confirm-notice"].includes(stage)) return "notice-failed";
     return "refused";
   } finally {
     signal.removeEventListener("abort", close);

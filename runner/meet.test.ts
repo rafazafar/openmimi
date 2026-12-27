@@ -43,14 +43,14 @@ test(
       await page.setContent(`<input aria-label="Your name"><button>Ask to join</button><section></section><script>
  const root=document.querySelector('section');
  document.querySelector('button').onclick=()=>{
- root.innerHTML=${JSON.stringify(result === "refused" ? "Access denied" : result === "accepted" ? "<button>Leave call</button><button>Chat with everyone</button><textarea></textarea>" : "")};
+ root.innerHTML=${JSON.stringify(result === "refused" ? "Access denied" : result === "accepted" ? "<button>Leave call</button><button>Chat with everyone</button><textarea aria-label='Send a message'></textarea><div contenteditable='true' aria-label='Ask Gemini'></div>" : "")};
  };
- document.addEventListener("keydown",e=>{if(e.key==="Enter"){const p=document.createElement('p');p.innerText=e.target.value;root.appendChild(p)}});
+ document.addEventListener("keydown",e=>{if(e.key==="Enter" && e.target.tagName==="TEXTAREA"){const p=document.createElement('p');p.innerText=e.target.value;root.appendChild(p)}});
  window.startCapture=async()=>{if(!root.innerText.includes("録音中"))throw Error("no notice");root.innerHTML="";};
  </script>`);
       const failure = await join(page, true, new AbortController().signal, (p) => phases.push(p), 100);
       assert.equal(failure, result === "accepted" ? undefined : result);
-      assert.deepEqual(phases, result === "accepted" ? ["lobby", "recording"] : ["lobby"]);
+      assert.deepEqual(phases, result === "accepted" ? ["lobby", "announcing", "recording"] : ["lobby"]);
       await page.setContent("<p>Private name: Sign in to join</p>");
       assert.deepEqual(await meetSignals(page), ["sign-in-required"]);
       await page.close();

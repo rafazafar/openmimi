@@ -53,7 +53,11 @@ type List = {
 export const botPhase = (phase: Phase) =>
   ({
     joining: T("Joining the call", "会議に参加しています"),
-    lobby: T("Waiting for admission", "参加の承認を待っています"),
+    lobby: T("Requesting access to the meeting", "会議への参加をリクエストしています"),
+    announcing: T(
+      "Joined the meeting. Sending the recording notice…",
+      "会議に参加しました。録音開始の通知を送信しています。",
+    ),
     recording: T("Recording", "録音中"),
     finishing: T("Saving recording", "録音を保存しています"),
   })[phase];
@@ -75,6 +79,13 @@ export const botError = (reason: string) =>
       T(
         "The recorder could not join or announce itself. Use the Chrome extension.",
         "参加または録音の通知ができません。Chrome 拡張機能を使ってください。",
+      ),
+    ],
+    [
+      "notice-failed",
+      T(
+        "The recorder joined but could not confirm the recording notice in chat. Recording did not start. Check that participants can send chat messages.",
+        "会議に参加しましたが、チャットで録音開始の通知を確認できませんでした。録音は開始していません。参加者がメッセージを送信できることを確認してください。",
       ),
     ],
     [

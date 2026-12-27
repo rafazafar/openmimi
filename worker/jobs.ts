@@ -94,7 +94,8 @@ jobRoutes.post("/claim", async (c) => {
 });
 jobRoutes.post("/jobs/:id/renew", async (c) => {
   const b = await json(c);
-  if (!["joining", "lobby", "recording", "finishing"].includes(String(b.phase))) throw bad("Invalid phase.");
+  if (!["joining", "lobby", "announcing", "recording", "finishing"].includes(String(b.phase)))
+    throw bad("Invalid phase.");
   const j = await repo
     .renew(c.env.DB)
     .bind(Date.now() + lease, b.phase, ...authority(c, b.attempt))

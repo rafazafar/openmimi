@@ -5,13 +5,14 @@ export type Call =
   | { service: "discord"; guild: string; channel: string; destination?: string; locale: string }
   | { service: "meet"; url: string; locale: string }
   | { service: "test"; seconds: number };
-export type Phase = "joining" | "lobby" | "recording" | "finishing";
+export type Phase = "joining" | "lobby" | "announcing" | "recording" | "finishing";
 export const failures = [
   "no-runner",
   "refused",
   "guest-blocked",
   "signin-required",
   "not-admitted",
+  "notice-failed",
   "call-ended",
   "nobody-spoke",
   "lost",
