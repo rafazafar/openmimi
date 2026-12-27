@@ -117,7 +117,7 @@ dialog footer .button { min-width: 80px; }
 .speaker-menu button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 6px; font-size: 13px; text-align: left; }
 .speaker-menu button:hover, .speaker-menu button.active { background: var(--blue-pale); color: var(--blue); }
 .speaker-menu small { color: var(--muted); font-size: 11px; flex: none; }
-.notice-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+.notice-actions { max-width: 100%; display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
 .error-hint { display: block; margin-top: 2px; color: inherit; opacity: .85; }
 .pipeline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); margin-bottom: 12px; }
 .pipeline ol { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin: 0; padding: 0; list-style: none; }

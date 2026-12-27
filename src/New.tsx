@@ -413,12 +413,65 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
 
 const botLabel = () => T("Send meeting bot", "会議にボットを送る");
 
-export function LinkDialog({ folder = null, bot = false }: { folder?: string | null; bot?: boolean }) {
+export function RetryMeet({
+  url,
+  folder,
+  language,
+}: {
+  url: string;
+  folder: string | null;
+  language: Language;
+}) {
+  const { attempt, show } = useApp(),
+    runner = useMeetStatus(),
+    [busy, setBusy] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="button primary"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            if (!runner.available) return go("/settings/runners");
+            await attempt(async () => {
+              const id = await sendRecorder(url, { folder, language });
+              go(`/m/${id}`);
+            });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {runner.hint ?? T("Rejoin", "再参加")}
+      </button>
+      <button
+        type="button"
+        className="button"
+        disabled={busy}
+        onClick={() => show(<LinkDialog bot folder={folder} initial={{ url, language }} />)}
+      >
+        {T("Change meeting link", "会議のリンクを変更")}
+      </button>
+    </>
+  );
+}
+
+export function LinkDialog({
+  folder = null,
+  bot = false,
+  initial,
+}: {
+  folder?: string | null;
+  bot?: boolean;
+  initial?: { url: string; language: Language };
+}) {
   const { show, changed, session } = useApp(),
     { spoken } = usePrefs(),
     videos = speechCapabilities[session.speech].videoLinks,
-    [place, setPlace] = useState<Place>({ language: spoken, folder }),
-    [url, setUrl] = useState(""),
+    [place, setPlace] = useState<Place>({ language: initial?.language ?? spoken, folder }),
+    [url, setUrl] = useState(initial?.url ?? ""),
     [busy, setBusy] = useState(false),
     [problem, setProblem] = useState(""),
     meet = meetLink(url),

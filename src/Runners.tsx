@@ -77,8 +77,8 @@ export const botError = (reason: string) =>
     [
       "refused",
       T(
-        "The recorder could not join or announce itself. Use the Chrome extension.",
-        "参加または録音の通知ができません。Chrome 拡張機能を使ってください。",
+        "The recorder could not start recording. Check the meeting link and chat permissions, then try again.",
+        "録音を開始できませんでした。会議のリンクとチャットの権限を確認してから、再試行してください。",
       ),
     ],
     [
@@ -103,6 +103,10 @@ export const botError = (reason: string) =>
   ]).get(reason);
 export async function sendRecorder(url: string, place?: Partial<Place>) {
   try {
+    const status = await checkMeet();
+    if (status === "busy") throw Error(T("Runner busy", "ランナーは使用中です"));
+    if (status === "signin") throw Error(botError("signin-required"));
+    if (status !== "available") throw Error(botError("no-runner"));
     return (
       (await (await call("/bots", "POST", { url, ...place, locale: T("en", "ja") })).json()) as { id: string }
     ).id;

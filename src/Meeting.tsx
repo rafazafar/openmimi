@@ -30,7 +30,7 @@ import { Divider } from "./Divider";
 import type { Media } from "./embed";
 import { FindPanel } from "./Find";
 import { MinutesPane } from "./minutes";
-import { languageChoices } from "./New";
+import { languageChoices, RetryMeet } from "./New";
 import { AttachmentsDialog, BookmarksPanel, CommentsPanel, type Target, useKinds } from "./Notes";
 import { Player } from "./Player";
 import { MicrophoneSetup } from "./MicrophoneSetup";
@@ -626,6 +626,9 @@ export function MeetingPage({ id }: { id: string }) {
             {failureHint(m.error) && <small className="error-hint"> {failureHint(m.error)}</small>}
           </p>
           <div className="notice-actions">
+            {m.retryMeetUrl && !m.bot && (
+              <RetryMeet url={m.retryMeetUrl} folder={m.folderId} language={m.language} />
+            )}
             {edits && !working && !hasText && (kept || m.link) && (
               <button
                 type="button"
@@ -646,7 +649,7 @@ export function MeetingPage({ id }: { id: string }) {
                 {T("Retry minutes", "議事録を再試行")}
               </button>
             )}
-            {session.admin && (
+            {session.admin && !botError(m.error) && (
               <button type="button" className="button" onClick={() => go("/settings/ai")}>
                 {T("AI settings", "AI 設定")}
               </button>

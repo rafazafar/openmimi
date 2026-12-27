@@ -54,8 +54,19 @@ test("members can check Meet capacity without runner details", async () => {
   try {
     expect(await status()).toEqual({ status: "available" });
     expect((await member("/bots", "POST", { url: "https://meet.google.com/abc-defg-hij" })).status).toBe(200);
-    await client("/claim", { services: ["meet"] });
+    const job = await (await client("/claim", { services: ["meet"] })).json<Job>();
     expect(await status()).toEqual({ status: "busy" });
+    const path = "/meetings/" + job.id;
+    expect(await (await member(path)).json()).toMatchObject({ retryMeetUrl: null });
+    expect((await client("/jobs/" + job.id + "/end", { attempt: 1, failure: "notice-failed" })).status).toBe(
+      204,
+    );
+    expect(await (await member(path)).json()).toMatchObject({
+      retryMeetUrl: "https://meet.google.com/abc-defg-hij",
+      error: "notice-failed",
+    });
+    await env.DB.prepare("UPDATE meetings SET everyone=2 WHERE id=?").bind(job.id).run();
+    expect(await (await admin(path)).json()).toMatchObject({ retryMeetUrl: null });
   } finally {
     socket.close();
     await admin("/runners/" + id, "DELETE");

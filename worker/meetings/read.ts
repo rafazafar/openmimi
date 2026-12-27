@@ -9,6 +9,7 @@ import { getSegments, getSpeakers } from "../db";
 
 type MeetingDetails = {
   error: string | null;
+  retryMeetUrl: string | null;
   versions: string;
   summary: string | null;
   insights: string | null;
@@ -23,6 +24,9 @@ type MeetingDetails = {
 };
 const DETAIL_COLUMNS = `,
   m.error,
+  CASE WHEN m.owner_id=?1 AND m.status='failed' AND m.deleted_at IS NULL THEN
+    (SELECT call->>'url' FROM jobs WHERE id=m.id AND owner=?1 AND service='meet' AND state IN ('failed','cancelled'))
+  END AS retryMeetUrl,
   m.summary_versions AS versions,
   m.summary,
   m.insights,

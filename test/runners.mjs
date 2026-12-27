@@ -10,7 +10,8 @@ await withBrowser(async (browser) => {
       viewport: { width: ja ? 390 : 1280, height: 850 },
     });
     page.setDefaultTimeout(3500);
-    const errors = [];
+    const errors = [],
+      requests = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const fixtures = homeFixtures();
     fixtures["/api/session"].admin = true;
@@ -39,7 +40,11 @@ await withBrowser(async (browser) => {
                 },
         });
       if (pathname === "/api/discord") return route.fulfill({ json: { links: [], configured: true } });
-      if (pathname === "/api/bots") return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+      if (pathname === "/api/bots") {
+        requests.push(req.postDataJSON());
+        if (requests.length > 1) return route.fulfill({ json: { id: "next" } });
+        return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+      }
       if (pathname.startsWith("/api/")) return route.fulfill({ json: fixtures[pathname] ?? [] });
       return route.fulfill({ path: "dist/index.html" });
     });
@@ -121,6 +126,46 @@ await withBrowser(async (browser) => {
       .getByRole("button", { name: ja ? "会議にボットを送る" : "Send meeting bot" })
       .click();
     await page.getByText(ja ? "使用できるランナーがありません。" : "No runner is available.").waitFor();
+    const url = "https://meet.google.com/abc-defg-hij";
+    const failed = {
+      ...fixtures["/api/meetings"][0],
+      id: "old",
+      status: "failed",
+      duration: null,
+      stored: false,
+      language: "ja+en",
+      error: "notice-failed",
+      retryMeetUrl: url,
+      segments: [],
+      speakers: {},
+      notes: { comments: [], attachments: [], bookmarks: [], highlights: [] },
+      summary: null,
+      translations: [],
+    };
+    fixtures["/api/meetings/old"] = failed;
+    fixtures["/api/meetings/next"] = {
+      ...failed,
+      id: "next",
+      status: "uploading",
+      error: null,
+      retryMeetUrl: null,
+      bot: "joining",
+    };
+    await page.goto(origin + "/m/old");
+    await page.getByRole("button", { name: ja ? "再参加" : "Rejoin", exact: true }).click();
+    await page.waitForURL("**/m/next");
+    assert.deepEqual(requests[1], { url, folder: "project", language: "ja+en", locale: ja ? "ja" : "en" });
+    await page.goto(origin + "/m/old");
+    await page.getByRole("button", { name: ja ? "会議のリンクを変更" : "Change meeting link" }).click();
+    assert.equal(await page.locator(".url-box").inputValue(), url);
+    const newUrl = "https://meet.google.com/xyz-abcd-xyz";
+    await page.locator(".url-box").fill(newUrl);
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: ja ? "会議にボットを送る" : "Send meeting bot" })
+      .click();
+    await page.waitForURL("**/m/next");
+    assert.deepEqual(requests[2], { ...requests[1], url: newUrl });
     assert.deepEqual(errors, []);
     await page.close();
   }

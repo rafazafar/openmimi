@@ -37,6 +37,8 @@ export type MeetingListItem = Access & {
 };
 export type Meeting = Omit<MeetingListItem, "match"> & {
   error: string | null;
+  /** Only the owner can retry a failed or cancelled Meet job. */
+  retryMeetUrl?: string | null;
   /** The link it was made from. */ link: string | null;
   /** Its file is here. A meeting without a link or a stored file is text only. */ stored: boolean;
   importedTranscript?: boolean;
