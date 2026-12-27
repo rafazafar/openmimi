@@ -23,7 +23,7 @@ The browser uses recurring words in titles and terms from the project glossary. 
 
 For projects with more than 20 current entries, select a topic or a type to see its entries. Smaller projects also show sections below the topics. Use **Show more** to see the next entries in a long section.
 
-Select **Explore all** to search across topics, including entries that have no topic. Filter by type, status, owner or month. The month comes from the recording date when available. Otherwise it comes from the entry date. Select a result to open its details and transcript source. Use the entry menu to see any earlier versions.
+Select **Explore all** to search across topics, including entries that have no topic. Enter a keyword and select **View as topic** to group the results by type. Select **List results** to return to the compact list. Filter by type, status, owner or month. The month comes from the recording date when available. Otherwise it comes from the entry date. Select a result to open its details and transcript source. Use the entry menu to see any earlier versions.
 
 ## Upgrade an existing project
 

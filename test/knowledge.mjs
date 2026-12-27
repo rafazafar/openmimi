@@ -479,6 +479,11 @@ await withBrowser(async (browser) => {
   await search.fill("orion");
   assert.equal(await results.count(), 3);
   await see("explorer");
+  await large.getByRole("button", { name: "View as topic" }).click();
+  await large.getByRole("region", { name: "Proposals" }).getByText("Ｏｒｉｏｎ import").waitFor();
+  await large.getByRole("region", { name: "Risks" }).getByText("Transfer timeout").waitFor();
+  await large.getByRole("button", { name: "List results" }).click();
+  assert.equal(await search.inputValue(), "orion");
   const status = large.getByRole("combobox", { name: "All statuses" });
   await status.selectOption("tentative");
   assert.equal(await results.count(), 1);

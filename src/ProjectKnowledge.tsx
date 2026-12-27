@@ -851,6 +851,7 @@ const complete = (e: Entry) =>
   e.status === "resolved" && !e.pending && ["action", "deadline", "question", "risk"].includes(e.kind);
 
 function Explorer({
+  render,
   entries,
   open,
   lastVisit,
@@ -858,6 +859,7 @@ function Explorer({
 }: {
   entries: Entry[];
   open: (entry: Entry) => void;
+  render: (entry: Entry) => ReactNode;
   lastVisit: number;
   today: number;
 }) {
@@ -866,6 +868,7 @@ function Explorer({
     [status, setStatus] = useState("current"),
     [owner, setOwner] = useState(""),
     [month, setMonth] = useState(""),
+    [grouped, setGrouped] = useState(false),
     [limit, setLimit] = useState(25);
   const options = (values: string[]) =>
     [...new Set(values.filter(Boolean))].sort().map((v) => [v, v] as const);
@@ -891,6 +894,7 @@ function Explorer({
         (!keyword || searchable(e).includes(keyword)),
     )
     .sort((a, b) => changeTime(b) - changeTime(a));
+  const topic = keyword && grouped && matches.length ? organize(matches) : null;
   const labels = {
     search: T("Search knowledge", "ナレッジを検索"),
     kind: T("All types", "すべての種類"),
@@ -956,6 +960,11 @@ function Explorer({
               )
             : T("No matches.", "一致する項目がありません。")}
         </span>
+        {keyword && matches.length > 0 && (
+          <button className="link" type="button" onClick={() => setGrouped(!grouped)}>
+            {topic ? T("List results", "一覧に戻る") : T("View as topic", "トピックとして表示")}
+          </button>
+        )}
         {(query || owner || kind || month || status !== "current") && (
           <button
             type="button"
@@ -967,52 +976,67 @@ function Explorer({
               setMonth("");
               setStatus("current");
               setLimit(25);
+              setGrouped(false);
             }}
           >
             {T("Clear filters", "絞り込みを解除")}
           </button>
         )}
       </div>
-      <ul>
-        {matches.slice(0, limit).map((e) => {
-          const state = isWork(e.kind) ? workState(e, today) : null;
-          const note = conflict(e)
-            ? T("Conflict", "不一致")
-            : tentative(e)
-              ? T("Tentative", "未確定")
-              : e.proposal || e.pending?.status === "proposed"
-                ? T("Proposed change", "変更案")
-                : e.status === "resolved"
-                  ? T("Resolved", "解決済み")
-                  : state && state !== "active"
-                    ? TT(WORK_STYLE[state].label)
-                    : "";
-          const date = new Date(e.source?.recordedAt ?? e.at);
-          return (
-            <li key={e.id}>
-              <button className="knowledge-result" type="button" onClick={() => open(e)}>
-                <small>{TT(KIND_NAMES[e.kind])}</small>
-                <span>
-                  {e.title}
-                  {lastVisit > 0 && changeTime(e) > lastVisit && (
-                    <i
-                      className="knowledge-change-dot"
-                      title={T("Changed since last visit", "前回の表示以降に変更")}
-                    />
-                  )}
-                  {note && <small>{note}</small>}
-                </span>
-                <small>{e.owner}</small>
-                <small title={e.source?.recordedAt ? T("Recorded", "記録日") : T("Added", "追加日")}>
-                  {date.toLocaleDateString(T("en-US", "ja-JP"), { dateStyle: "medium" })}
-                </small>
-                <Icon n="right" size={15} />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {matches.length > limit && (
+      {topic ? (
+        <div className="knowledge-column" key={keyword}>
+          {topic.overview && (
+            <GroupSection
+              group={{ label: T("Project update", "プロジェクトの状況"), entries: [topic.overview] }}
+              render={render}
+            />
+          )}
+          {[...topic.work, ...topic.context].map((group) => (
+            <GroupSection key={group.label} group={group} render={render} />
+          ))}
+        </div>
+      ) : (
+        <ul>
+          {matches.slice(0, limit).map((e) => {
+            const state = isWork(e.kind) ? workState(e, today) : null;
+            const note = conflict(e)
+              ? T("Conflict", "不一致")
+              : tentative(e)
+                ? T("Tentative", "未確定")
+                : e.proposal || e.pending?.status === "proposed"
+                  ? T("Proposed change", "変更案")
+                  : e.status === "resolved"
+                    ? T("Resolved", "解決済み")
+                    : state && state !== "active"
+                      ? TT(WORK_STYLE[state].label)
+                      : "";
+            const date = new Date(e.source?.recordedAt ?? e.at);
+            return (
+              <li key={e.id}>
+                <button className="knowledge-result" type="button" onClick={() => open(e)}>
+                  <small>{TT(KIND_NAMES[e.kind])}</small>
+                  <span>
+                    {e.title}
+                    {lastVisit > 0 && changeTime(e) > lastVisit && (
+                      <i
+                        className="knowledge-change-dot"
+                        title={T("Changed since last visit", "前回の表示以降に変更")}
+                      />
+                    )}
+                    {note && <small>{note}</small>}
+                  </span>
+                  <small>{e.owner}</small>
+                  <small title={e.source?.recordedAt ? T("Recorded", "記録日") : T("Added", "追加日")}>
+                    {date.toLocaleDateString(T("en-US", "ja-JP"), { dateStyle: "medium" })}
+                  </small>
+                  <Icon n="right" size={15} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!topic && matches.length > limit && (
         <button className="button" type="button" onClick={() => setLimit(limit + 25)}>
           {T("Show more", "さらに表示")}
         </button>
@@ -1653,7 +1677,13 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
         </>
       )}
       {exploring && (
-        <Explorer entries={active} open={(e) => setDetailId(e.id)} today={today} lastVisit={lastVisit} />
+        <Explorer
+          render={renderEntry}
+          entries={active}
+          open={(e) => setDetailId(e.id)}
+          today={today}
+          lastVisit={lastVisit}
+        />
       )}
       {showDirectory && (
         <ul className="knowledge-directory">

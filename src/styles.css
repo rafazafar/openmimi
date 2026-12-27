@@ -968,6 +968,8 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
 .knowledge-directory button:hover, .knowledge-result:hover { background: var(--hover); color: var(--blue); }
 .knowledge-more { padding-block: 8px; font-size: 13px; }
 .knowledge-drawer { padding: 16px 20px; }
+.knowledge-explorer > .knowledge-section-head { flex-wrap: wrap; margin-block: 8px; font-size: 13px; }
+.knowledge-explorer .meta { margin-right: auto; }
 .knowledge-query { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin-bottom: 10px; }
 .knowledge-query label { position: relative; grid-column: 1/-1; }
 .knowledge-query .select { min-width: 0; }
