@@ -1,3 +1,4 @@
+import { DEFAULT_KNOWLEDGE_AUTO } from "../../shared/accounts";
 import type { Level } from "../../shared/library";
 type Kind = "meeting" | "folder";
 export async function insertFolder(
@@ -8,12 +9,24 @@ export async function insertFolder(
   owner: string | null,
   hidden: boolean,
 ) {
-  await db
+  const insert = db
     .prepare(
       "INSERT INTO folders (id, name, parent_id, created_at, updated_at, owner_id, everyone) VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6)",
     )
-    .bind(id, name, to, Date.now(), owner, hidden ? 0 : 2)
-    .run();
+    .bind(id, name, to, Date.now(), owner, hidden ? 0 : 2);
+  if (to !== null) {
+    await insert.run();
+    return;
+  }
+  // The scheduler must see new projects before anyone opens Knowledge.
+  await db.batch([
+    insert,
+    db
+      .prepare(
+        "INSERT INTO knowledge(project, auto) VALUES (?, COALESCE((SELECT value = 'true' FROM workspace WHERE key = 'knowledgeAuto'), ?))",
+      )
+      .bind(id, Number(DEFAULT_KNOWLEDGE_AUTO)),
+  ]);
 }
 export async function updateFolder(
   db: D1Database,

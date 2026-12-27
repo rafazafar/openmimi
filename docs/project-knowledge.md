@@ -1,7 +1,9 @@
 # Project knowledge
 
 Open a project and select **Knowledge**. The Records view remains the default.
-Read the current situation, tasks and deadlines directly on the page. Use the gear icon to open **Knowledge settings**. Select **Update from records** to process existing transcripts. Automatic updates are off by default.
+Read the current situation, tasks and deadlines directly on the page. Use the gear icon to open **Knowledge settings**. Select **Update from records** to process existing transcripts. Automatic updates are on by default for new projects.
+
+Admins can change **Automatic knowledge updates for new projects** in **Settings → Preferences**. Existing projects keep their settings. To change one project, open **Knowledge settings** and use **Update automatically when records change**.
 
 - Select a status count to filter actions and deadlines. Select it again to clear the filter. Select **Risks** to show only open risks in the main list. Select it again to restore the list.
 - If an action has no agreed deadline, **Last mentioned** shows the latest known meeting date for that action. This date does not affect deadline warnings.

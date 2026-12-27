@@ -70,6 +70,10 @@ async function fixture(page, sessionOptions = {}, options = {}) {
       refreshes++;
       return route.fulfill({ json: session });
     }
+    if (pathname === "/api/workspace" && route.request().method() === "PATCH") {
+      Object.assign(session.workspace, route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
     if (pathname === path) {
       const request = route.request();
       if (request.method() === "GET") {
@@ -118,6 +122,14 @@ await withBrowser(async (browser) => {
   const shot = (name) =>
     process.env.SHOTS && page.screenshot({ path: process.env.SHOTS + "/" + name + ".png" });
   await page.goto(origin + "/settings/workspace-preferences");
+  const auto = page.getByRole("switch", { name: "Automatic knowledge updates for new projects" });
+  assert.equal(await auto.isChecked(), true);
+  await auto.click();
+  await page
+    .getByRole("switch", { name: "Automatic knowledge updates for new projects", checked: false })
+    .waitFor();
+  await page.reload();
+  assert.equal(await auto.isChecked(), false);
   await page.getByRole("link", { name: "Open AI models" }).click();
   await page.getByRole("heading", { name: "AI models", exact: true }).waitFor();
   const row = (name) =>

@@ -34,7 +34,9 @@ export type UserSettings = {
   mailComments?: boolean;
   /** Missing: English. */ mailLanguage?: "en" | "ja";
 };
+export const DEFAULT_KNOWLEDGE_AUTO = true;
 export type WorkspaceSettings = {
+  knowledgeAuto: boolean;
   name: string;
   /** When the logo was uploaded. */ logo: number | null;
   /** Who can open new records: only the person who made them, or everyone. */ newRecords:

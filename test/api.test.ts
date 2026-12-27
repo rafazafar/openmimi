@@ -470,6 +470,21 @@ test("a browser gets an address for live transcription, without the key", async 
     "wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=scribe_v3_live&audio_format=pcm_16000&commit_strategy=vad&token=once&language_code=ja&secondary_languages=en",
   );
 });
+test("the workspace default applies only when a project is created", async () => {
+  const auto = async (id: string) =>
+    ((await (await call(`/projects/${id}/knowledge`)).json()) as { auto: boolean }).auto;
+  const first = await newFolder("First");
+  expect(await auto(first)).toBe(true);
+  expect((await call("/workspace", "PATCH", { knowledgeAuto: "false" })).status).toBe(400);
+  expect((await call("/workspace", "PATCH", { knowledgeAuto: false })).status).toBe(204);
+  const second = await newFolder("Second");
+  expect(await auto(second)).toBe(false);
+  expect(await auto(first)).toBe(true);
+  expect((await call("/workspace", "PATCH", { knowledgeAuto: true })).status).toBe(204);
+  expect(await auto(second)).toBe(false);
+  expect(await auto(await newFolder("Third"))).toBe(true);
+});
+
 test("the workspace has a name, a logo and settings", async () => {
   await call("/workspace", "PATCH", { name: " Acme ", recordVideo: true });
   await call("/workspace/logo", "PUT", new Uint8Array([1, 2]), {
@@ -482,6 +497,7 @@ test("the workspace has a name, a logo and settings", async () => {
     logo: expect.any(Number),
     newRecords: "everyone",
     recordVideo: true,
+    knowledgeAuto: true,
     publicLinks: false,
   });
   expect((await call("/workspace/logo")).headers.get("content-type")).toBe("image/png");

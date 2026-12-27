@@ -77,6 +77,11 @@ function what({ what: w, target }: Event, name: Named): string {
         `${name(target!.id)}の${recordCount(w.records)}と${folderCount(w.folders)}を${name(w.to)}に移管${w.kept ? "（以前のオーナーも編集可）" : ""}`,
       );
     case "setting":
+      if (w.key === "knowledgeAuto")
+        return T(
+          `Turned automatic knowledge updates ${onOff(w.value)} for new projects`,
+          `新規プロジェクトのナレッジの自動更新を${onOff(w.value)}に変更`,
+        );
       return w.key === "publicLinks"
         ? T(`Turned public links ${onOff(w.value)}`, `公開リンクを${onOff(w.value)}に変更`)
         : w.key === "recordVideo"

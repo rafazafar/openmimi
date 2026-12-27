@@ -56,6 +56,17 @@ test("editors control shared knowledge, concurrent writes and read-only access",
   await post({ op: "dismiss", id: k.entries[0]!.id });
   expect((await read()).entries[0]!.dismissed).toBe(true);
 });
+test("the scheduler updates a new project until an editor disables automatic updates", async () => {
+  const { read, post, record } = await setup();
+  await record("Initial", 10);
+  await syncKnowledge(env);
+  expect(await read()).toMatchObject({ auto: true, processed: 1 });
+  await post({ op: "auto", enabled: false });
+  await record("Conflict", 20);
+  await syncKnowledge(env);
+  expect(await read()).toMatchObject({ auto: false, processed: 1, total: 2 });
+});
+
 test("incremental updates, review, rebuild and protected edits", async () => {
   const { read, post, record, settled } = await setup();
   await record("Initial", 10);

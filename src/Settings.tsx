@@ -3,7 +3,7 @@ import { Row, Toggle, adminsOnly } from "./SettingsControls";
 import { speechCapabilities } from "../shared/speech";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Written } from "../shared/languages";
-import type { Session, SpeakerPerson } from "../shared/accounts";
+import { DEFAULT_KNOWLEDGE_AUTO, type Session, type SpeakerPerson } from "../shared/accounts";
 import { type Language } from "../shared/meetings";
 import { type Usage } from "../shared/library";
 import { Analytics } from "./Analytics";
@@ -607,6 +607,10 @@ function Workspace() {
 }
 
 function WorkspacePreferences() {
+  const knowledgeLabel = T(
+    "Automatic knowledge updates for new projects",
+    "新規プロジェクトのナレッジの自動更新",
+  );
   const { session, attempt, refresh } = useApp();
   return (
     <>
@@ -630,6 +634,28 @@ function WorkspacePreferences() {
             {T("Open AI models", "AI モデルを開く")}
           </Off>
         )}
+      </Row>
+      <Row
+        name={knowledgeLabel}
+        hint={T(
+          "Update knowledge automatically when records change. Editors can change this in each project. Existing projects keep their settings.",
+          "記録が変わると、ナレッジを自動で更新します。編集者はプロジェクトごとに設定を変更できます。既存のプロジェクトの設定は変わりません。",
+        )}
+      >
+        <Toggle
+          on={session.workspace?.knowledgeAuto ?? DEFAULT_KNOWLEDGE_AUTO}
+          label={knowledgeLabel}
+          why={adminsOnly()}
+          onChange={
+            session.admin
+              ? (knowledgeAuto) =>
+                  void attempt(async () => {
+                    await accountApi.changeWorkspace({ knowledgeAuto });
+                    await refresh();
+                  })
+              : undefined
+          }
+        />
       </Row>
       <Row name={T("Speaker identification", "話者の識別")} hint={T("Always on.", "常にオンです。")}>
         <Toggle on label={T("Speaker identification", "話者の識別")} why={LOCKED()} />

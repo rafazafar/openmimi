@@ -43,7 +43,7 @@ Record a meeting, get the transcript and minutes, find anything later, and share
 
 **Work from your calendar.** With [Cloudflare Access](#who-can-sign-in), each person can [connect Google Calendar or Outlook](#calendars), see what is coming up, join a call and record it from its event, and open the record from there later.
 
-**Catch up on a project.** Open **Knowledge** to see actions, deadlines, decisions, open questions, risks, people and terms. Select a status count to filter work. Open **Project info** to edit the same people and terms, including aliases and pronunciations. Follow an entry to its transcript. Compare sources when they disagree. Editors can correct an entry or enable automatic updates. See [Project knowledge](docs/project-knowledge.md).
+**Catch up on a project.** Open **Knowledge** to see actions, deadlines, decisions, open questions, risks, people and terms. Select a status count to filter work. Open **Project info** to edit the same people and terms, including aliases and pronunciations. Follow an entry to its transcript. Compare sources when they disagree. New projects update automatically by default. Admins can change the default in **Settings → Preferences**. Editors can change it for each project. See [Project knowledge](docs/project-knowledge.md).
 
 **Mark what matters.** Add bookmarks, highlights, comments and attachments.
 
@@ -287,7 +287,7 @@ Recordings are stored in your R2 bucket, and transcripts in your D1 database. To
 | Your sign-in address, and requests for your list of calendars and the events of a period | Google or Microsoft | If you connect your calendar |
 | Vendor bearer and a one-item recordings or conversations list request, or MCP initialization and read tool discovery | The chosen recorder service | On Test connection for hosted access. Test discards results. Local and push-only tests make no external requests. |
 | Vendor bearer, selected recording IDs and filters | The configured recorder service | When you list or import [voice recordings](#voice-recorders) |
-| Project transcripts, speaker names, brief, terms and existing entries | The project knowledge provider | When an editor starts an update or enables automatic updates |
+| Project transcripts, speaker names, brief, terms and existing entries | The project knowledge provider | During manual or automatic updates. Automatic updates are on by default for new projects. |
 | Current project notes without unresolved conflicts | The Ask AI provider | When someone asks AI about the project |
 | Transcript text and relevant project background, including names, roles and definitions | The provider for the selected function | For minutes, insights, translation and Ask AI |
 

@@ -1,6 +1,6 @@
 import * as queries from "./repositories/workspace";
 import { Hono } from "hono";
-import type { WorkspaceSettings } from "../shared/accounts";
+import { DEFAULT_KNOWLEDGE_AUTO, type WorkspaceSettings } from "../shared/accounts";
 import { log } from "./events";
 import { adminOnly, type App, bad, json, sendPicture, storePicture, text } from "./http";
 
@@ -9,6 +9,7 @@ const DEFAULTS: WorkspaceSettings = {
   logo: null,
   newRecords: "everyone",
   recordVideo: false,
+  knowledgeAuto: DEFAULT_KNOWLEDGE_AUTO,
   publicLinks: false,
 };
 export async function getWorkspace(db: D1Database): Promise<WorkspaceSettings> {
@@ -26,6 +27,10 @@ workspace.patch("/workspace", adminOnly, async (c) => {
   if (b.newRecords !== undefined) {
     if (b.newRecords !== "everyone" && b.newRecords !== "private") throw bad("Unknown setting.");
     change.newRecords = b.newRecords;
+  }
+  if (b.knowledgeAuto !== undefined) {
+    if (typeof b.knowledgeAuto !== "boolean") throw bad("Unknown setting.");
+    change.knowledgeAuto = b.knowledgeAuto;
   }
   if (b.recordVideo !== undefined) {
     if (typeof b.recordVideo !== "boolean") throw bad("Unknown setting.");
