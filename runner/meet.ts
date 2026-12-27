@@ -17,8 +17,24 @@ export async function join(
     .first();
   const leave = page.getByRole("button", { name: /leave call|通話から退出/i }).first();
   const ask = page.getByRole("button", { name: /ask to join|join now|参加をリクエスト|今すぐ参加/i }).first();
+  const withoutDevices = page
+    .getByRole("button", { name: /continue without microphone and camera|マイクとカメラを使用せずに続行/i })
+    .first();
+  const blocked = page
+    .getByRole("heading", {
+      name: /can.t join this video call|can.t join this meeting|このビデオ通話に参加できません|この会議に参加できません/i,
+    })
+    .first();
+  step("prejoin");
+  await withoutDevices.or(blocked).or(input).first().waitFor({ timeout: 30000 });
+  if (await withoutDevices.isVisible()) {
+    step("continue-without-devices");
+    await withoutDevices.click({ timeout: 5000 });
+  }
+  await blocked.or(input).first().waitFor({ timeout: 15000 });
+  if (await blocked.isVisible()) return "guest-blocked";
   step("guest-name");
-  await input.fill(name, { timeout: 30000 });
+  await input.fill(name, { timeout: 5000 });
   step("request-entry");
   await ask.click({ timeout: 15000 });
   step("admission");

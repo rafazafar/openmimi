@@ -58,6 +58,13 @@ export const botPhase = (phase: Phase) =>
 export const botError = (reason: string) =>
   new Map([
     [
+      "guest-blocked",
+      T(
+        "Google Meet blocked the recorder before it could ask to join. Check that the host is in the call and that guests can join without signing in.",
+        "Google Meet がボットの参加をブロックしました。主催者が会議に参加していることと、ログインしていないゲストが参加できることを確認してください。",
+      ),
+    ],
+    [
       "refused",
       T(
         "The recorder could not join or announce itself. Use the Chrome extension.",

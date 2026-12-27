@@ -9,6 +9,7 @@ export type Phase = "joining" | "lobby" | "recording" | "finishing";
 export const failures = [
   "no-runner",
   "refused",
+  "guest-blocked",
   "not-admitted",
   "call-ended",
   "nobody-spoke",

@@ -9,6 +9,24 @@ test(
   async (t) => {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
     t.after(() => browser.close());
+    const guest = await browser.newPage();
+    await guest.setContent(
+      `<dialog open><button onclick="this.parentNode.remove()">Continue without microphone and camera</button></dialog><h1>You can't join this video call</h1>`,
+    );
+    const steps: string[] = [];
+    assert.equal(
+      await join(
+        guest,
+        false,
+        new AbortController().signal,
+        () => assert.fail("must not request admission"),
+        100,
+        (step) => steps.push(step),
+      ),
+      "guest-blocked",
+    );
+    assert.deepEqual(steps, ["prejoin", "continue-without-devices"]);
+    await guest.close();
     for (const result of ["refused", "not-admitted", "accepted"]) {
       const page = await browser.newPage(),
         phases: string[] = [];
