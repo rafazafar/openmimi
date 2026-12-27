@@ -119,7 +119,7 @@ const entries = [
     title,
     due,
     owner,
-    detail: "",
+    detail: id === "overdue" ? "Check each login flow. ".repeat(8).trim() : "",
     status,
     progress,
     at: now - 4000,
@@ -213,6 +213,11 @@ async function fixture(page, editable = true) {
         assert.equal(command.rev, data.rev);
         writes.push(command.op);
         data.rev++;
+        if (["pause", "defer", "resume"].includes(command.op)) {
+          const entry = data.entries.find((e) => e.id === command.id);
+          entry.pausedAt = command.op === "pause" ? now : undefined;
+          entry.deferredUntil = command.until;
+        }
         if (command.op === "accept") {
           const entry = data.entries.find((e) => e.id === command.id);
           const { pending, ...past } = entry;
@@ -309,9 +314,20 @@ await withBrowser(async (browser) => {
   const done = page.getByRole("button", { name: "Done 1", exact: true });
   await done.click();
   await panel.locator("#knowledge-actions").getByText("Share the review recording").waitFor();
-  await done.click();
-  await page.getByRole("link", { name: "Risks 1", exact: true }).click();
-  assert.equal(new URL(page.url()).hash, "#knowledge-risks");
+  const risks = page.getByRole("button", { name: "Risks 1", exact: true });
+  const beforeRisks = page.url();
+  await risks.click();
+  assert.equal(page.url(), beforeRisks);
+  assert.equal(await risks.getAttribute("aria-pressed"), "true");
+  assert.equal(await done.getAttribute("aria-pressed"), "false");
+  await panel.locator("#knowledge-risks").getByText("The staging review could slip").waitFor();
+  assert.equal(
+    await panel.locator("#knowledge-actions, #knowledge-entry-decision, #knowledge-entry-question").count(),
+    0,
+  );
+  await risks.click();
+  assert.equal(await risks.getAttribute("aria-pressed"), "false");
+  await panel.locator("#knowledge-actions").waitFor();
   const decisionDay = new Date(source.recordedAt).toISOString().slice(0, 10);
   await panel.locator(`#knowledge-entry-decision time[datetime="${decisionDay}"]`).waitFor();
   assert.equal(await panel.locator("#knowledge-entry-risk [data-tone=risk]").count(), 1);
@@ -382,6 +398,25 @@ await withBrowser(async (browser) => {
     );
   }
 
+  const overdueRow = page.locator("#knowledge-entry-overdue");
+  await overdueRow.getByRole("button", { name: "Show more" }).click();
+  await overdueRow.getByText("Check each login flow. ".repeat(8).trim()).waitFor();
+  await overdueRow.getByRole("button", { name: "Show less" }).click();
+  for (const name of ["Pause until mentioned", "Defer until tomorrow", "Defer for a week"]) {
+    await overdueRow.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await overdueRow.getByRole("button", { name: /Actions for/ }).click();
+    await page.getByRole("menuitem", { name }).click();
+    await page.getByText("Paused and deferred (1)").click();
+    assert.equal(await overdue.count(), 0);
+    await overdueRow.getByRole("button", { name: /Resume/ }).click();
+    await overdue.waitFor();
+  }
+  await page.getByRole("button", { name: "Mark Verify the acceptance script as done" }).click();
+  await page.getByRole("button", { name: "Done 2", exact: true }).waitFor();
+  assert.equal(saves.at(-1).status, "resolved");
+  assert.equal(saves.at(-1).owner, "Céline Moreau");
+  assert.equal(await overdue.count(), 0);
+
   const mobile = await browser.newPage({
     viewport: { width: 360, height: 820 },
     locale: "ja-JP",
@@ -396,6 +431,7 @@ await withBrowser(async (browser) => {
   await mobile.getByRole("heading", { name: "現在の状況" }).waitFor();
   assert.equal(await mobile.getByRole("button", { name: "項目を追加" }).count(), 0);
   assert.equal(await mobile.getByRole("button", { name: "ナレッジの設定" }).count(), 0);
+  assert.equal(await mobile.getByRole("button", { name: /を完了にする$/ }).count(), 0);
   await mobile.getByText("記録によって期限が異なります").waitFor();
   assert(await mobile.locator(".listing").evaluate((el) => el.scrollWidth <= el.clientWidth));
   if (process.env.SHOTS)

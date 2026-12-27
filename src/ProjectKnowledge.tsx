@@ -40,6 +40,8 @@ const isReference = (kind: Kind) => kind === "person" || kind === "term";
 const isWork = (kind: Kind) => kind === "action" || kind === "deadline";
 const DAY_MS = 86_400_000;
 const dayStart = (now: Date) => Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+const parked = (entry: Entry, today: number) =>
+  entry.pausedAt !== undefined || (!!entry.deferredUntil && Date.parse(entry.deferredUntil) > today);
 const daysUntil = (due: string, today: number) => (Date.parse(due) - today) / DAY_MS;
 const relativeDate = (due: string, today: number) => {
   const days = daysUntil(due, today);
@@ -82,13 +84,15 @@ function ownerLookup(entries: Entry[]) {
 }
 const workStates = ["overdue", "soon", "active", "waiting", "tentative", "blocked", "done"] as const;
 type WorkState = (typeof workStates)[number];
-const WORK_STYLE: Record<WorkState, { label: [string, string]; icon: IconName }> = {
+type WorkFilter = WorkState | "risk";
+const WORK_STYLE: Record<WorkFilter, { label: [string, string]; icon: IconName }> = {
   overdue: { label: ["Overdue", "期限超過"], icon: "alert" },
   soon: { label: ["Due soon", "期限間近"], icon: "clock" },
   active: { label: ["Active", "対応中"], icon: "target" },
   waiting: { label: ["Waiting", "待機中"], icon: "pause" },
   tentative: { label: ["Tentative", "未確定"], icon: "clock" },
   blocked: { label: ["Blocked", "対応不可"], icon: "stop" },
+  risk: { label: ["Risks", "リスク"], icon: "alert" },
   done: { label: ["Done", "完了"], icon: "check" },
 };
 const workState = (entry: Entry, today: number): WorkState => {
@@ -606,6 +610,7 @@ function EntryRow({
   const pending = entry.pending?.status === "proposed" ? undefined : entry.pending,
     proposal = entry.proposal ?? (entry.pending?.status === "proposed" ? entry.pending : undefined);
   const [problem, setProblem] = useState(""),
+    [expanded, setExpanded] = useState(false),
     [historyOpen, showHistory] = useState(false);
   const run = async (job: () => Promise<void>) => {
     setProblem("");
@@ -615,8 +620,22 @@ function EntryRow({
       setProblem(message(e));
     }
   };
-  const act = (op: Extract<Command, { id: string }>["op"]) => () => void run(() => change({ op, id }));
+  const act = (op: Exclude<Extract<Command, { id: string }>["op"], "defer">) => () =>
+    void run(() => change({ op, id }));
+  const canManage = editable && !dismissed && isWork(entry.kind) && entry.status !== "resolved";
+  const canPause = canManage && !pending && !parked(entry, today);
+  const defer = (days: number) => () => {
+    const until = new Date(today + days * DAY_MS).toISOString().slice(0, 10);
+    void run(() => change({ op: "defer", id, until }));
+  };
   const menu: MenuItem[] = [
+    canPause && { label: T("Defer until tomorrow", "明日まで延期"), icon: "calendar", run: defer(1) },
+    canPause && { label: T("Defer for a week", "1週間延期"), icon: "calendar", run: defer(7) },
+    canPause && {
+      label: T("Pause until mentioned", "次に話題になるまで一時停止"),
+      icon: "pause",
+      run: act("pause"),
+    },
     editable && !dismissed && { label: T("Edit", "編集"), icon: "edit", run: onEdit },
     entry.history.length > 0 && {
       label: T("View history", "変更履歴を表示"),
@@ -634,6 +653,18 @@ function EntryRow({
         ? { label: T("Restore", "元に戻す"), icon: "restore", run: act("restore") }
         : { label: T("Hide entry", "非表示にする"), icon: "x", run: act("dismiss") }),
   ];
+  const markDone = () => {
+    const { kind, detail, owner, due } = entry;
+    const fact: Fact = { kind, title, detail, owner, due, status: "resolved" };
+    void run(() => change({ op: "save", id, fact }));
+  };
+  const reference = isReference(entry.kind);
+  const limit = reference ? 80 : 160;
+  const preview =
+    reference || isWork(entry.kind)
+      ? Array.from(entry.detail).slice(0, limit).join("").trimEnd()
+      : entry.detail;
+  const shortened = preview.length < entry.detail.length;
   const difference = pending && describeDifference(entry, pending);
   const currentDetails = pending
     ? {
@@ -662,6 +693,22 @@ function EntryRow({
         ownerName={ownerTitle(currentDetails.owner)}
         changed={lastVisit > 0 && changeTime(entry) > lastVisit}
       >
+        {canManage && parked(entry, today) && (
+          <IconButton
+            icon="restore"
+            label={T(`Resume ${title}`, `${title}を再開`)}
+            disabled={busy}
+            onClick={act("resume")}
+          />
+        )}
+        {canManage && !pending && (
+          <IconButton
+            icon="check"
+            label={T(`Mark ${title} as done`, `${title}を完了にする`)}
+            disabled={busy}
+            onClick={markDone}
+          />
+        )}
         <Evidence version={entry} project={project} entry={id} compact />
         {menu.some(Boolean) && (
           <Menu label={T(`Actions for ${title}`, `${title}の操作`)} items={menu}>
@@ -669,7 +716,26 @@ function EntryRow({
           </Menu>
         )}
       </EntryLine>
-      {entry.detail && <p className="knowledge-detail">{entry.detail}</p>}
+      {parked(entry, today) && (
+        <p className="knowledge-detail">
+          {entry.pausedAt !== undefined
+            ? T("Paused until mentioned in a new meeting", "新しい会議で話題になるまで一時停止")
+            : T(
+                `Deferred until ${dateLabel(entry.deferredUntil!)}`,
+                `${dateLabel(entry.deferredUntil!)}まで延期`,
+              )}
+        </p>
+      )}
+      {entry.detail && (
+        <p className="knowledge-detail">
+          {shortened && !expanded ? `${preview}…` : entry.detail}
+          {shortened && (
+            <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              {expanded ? T("Show less", "閉じる") : T("Show more", "続きを読む")}
+            </button>
+          )}
+        </p>
+      )}
       {isReference(entry.kind) && (entry.pronunciation || Boolean(entry.aliases?.length)) && (
         <p className="knowledge-reference-aliases">
           {[entry.pronunciation, entry.aliases?.join(T(", ", "、"))].filter(Boolean).join(" · ")}
@@ -883,25 +949,23 @@ function WorkFilters({
   counts,
   selected,
   change,
-  risks,
 }: {
-  counts: { state: WorkState; count: number }[];
-  selected: WorkState | undefined;
-  change: (state: WorkState | undefined) => void;
-  risks: number;
+  counts: { state: WorkFilter; count: number }[];
+  selected: WorkFilter | undefined;
+  change: (state: WorkFilter | undefined) => void;
 }) {
-  if (!counts.length && !risks) return null;
+  if (!counts.length) return null;
   const hint = selected
     ? T(
-        `Actions filtered by ${TT(WORK_STYLE[selected].label)}. Select again to clear.`,
-        `対応事項を「${TT(WORK_STYLE[selected].label)}」で絞り込み中です。再度選ぶと解除します。`,
+        `Filtered by ${TT(WORK_STYLE[selected].label)}. Select again to clear.`,
+        `「${TT(WORK_STYLE[selected].label)}」で絞り込み中です。再度選ぶと解除します。`,
       )
     : T("All open actions are shown.", "未完了の対応事項をすべて表示しています。");
   return (
     <div
       className="knowledge-filters"
       role="group"
-      aria-label={T("Action filters and risk count", "対応事項の絞り込みとリスクの件数")}
+      aria-label={T("Action and risk filters", "対応事項とリスクの絞り込み")}
     >
       {counts.map(({ state, count }) => (
         <button
@@ -910,7 +974,7 @@ function WorkFilters({
           data-tone={state}
           key={state}
           aria-pressed={selected === state}
-          aria-controls="knowledge-actions"
+          aria-controls="knowledge-results"
           title={
             state === "soon" ? T("Due today or in the next three days", "今日から3日後までが期限") : undefined
           }
@@ -920,12 +984,6 @@ function WorkFilters({
           {TT(WORK_STYLE[state].label)} <b>{count}</b>
         </button>
       ))}
-      {risks > 0 && (
-        <a className="knowledge-filter" data-tone="risk" href="#knowledge-risks">
-          <Icon n="alert" size={14} />
-          {T("Risks", "リスク")} <b>{risks}</b>
-        </a>
-      )}
       <span role="status" className="sr">
         {hint}
       </span>
@@ -1069,7 +1127,7 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     [editing, setEditing] = useState<{ entry?: Entry }>(),
     [settingsOpen, setSettingsOpen] = useState(false),
     [recentOpen, setRecentOpen] = useState(false),
-    [selectedStatus, setSelectedStatus] = useState<WorkState>(),
+    [selectedStatus, setSelectedStatus] = useState<WorkFilter>(),
     [lastVisit] = useState(() => {
       try {
         const saved = history.state?.knowledgeLastVisit;
@@ -1081,6 +1139,13 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     [rebuild, setRebuild] = useState(false),
     panel = useRef<HTMLDivElement>(null),
     mutating = useRef(false);
+  const [today, setToday] = useState(() => dayStart(new Date()));
+  useEffect(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const timer = setTimeout(() => setToday(dayStart(new Date())), midnight.getTime() - Date.now() + 50);
+    return () => clearTimeout(timer);
+  }, [today]);
   const running = data?.running ?? false;
   const auto = data?.auto ?? false;
   const loaded = Boolean(data);
@@ -1173,26 +1238,33 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     );
 
   const editable = level === 2,
-    active = data.entries.filter((entry) => !entry.dismissed),
+    active = data.entries.filter((entry) => !entry.dismissed && !parked(entry, today)),
+    inactive = data.entries.filter((entry) => !entry.dismissed && parked(entry, today)),
     dismissed = data.entries.filter((entry) => entry.dismissed),
     complete = (entry: Entry) =>
       entry.status === "resolved" &&
       !entry.pending &&
       ["action", "deadline", "question", "risk"].includes(entry.kind);
-  const today = dayStart(new Date());
   const ownerTitle = ownerLookup(active);
   const actions = active.filter((entry) => isWork(entry.kind));
-  const counts = workStates
+  const counts: { state: WorkFilter; count: number }[] = workStates
     .map((state) => ({ state, count: actions.filter((entry) => workMatches(entry, state, today)).length }))
     .filter(({ count }) => count > 0);
-  const filter = counts.some(({ state }) => state === selectedStatus) ? selectedStatus : undefined;
+  const riskCount = active.filter((entry) => entry.kind === "risk" && !complete(entry)).length;
+  if (riskCount) counts.push({ state: "risk", count: riskCount });
+  const selected = counts.some(({ state }) => state === selectedStatus) ? selectedStatus : undefined;
+  const filter = selected === "risk" ? undefined : selected;
   const finished = active.filter((entry) => complete(entry) && (!filter || !isWork(entry.kind)));
-  const { overview, work, context } = organize(
+  const {
+    overview,
+    work: groups,
+    context,
+  } = organize(
     active.filter((entry) =>
       filter && isWork(entry.kind) ? workMatches(entry, filter, today) : !complete(entry),
     ),
   );
-  const riskCount = active.filter((entry) => entry.kind === "risk" && !complete(entry)).length;
+  const work = selected === "risk" ? groups.filter((group) => group.anchor === "knowledge-risks") : groups;
   const recent = lastVisit
     ? active.filter((entry) => changeTime(entry) > lastVisit).sort((a, b) => changeTime(b) - changeTime(a))
     : [];
@@ -1298,9 +1370,12 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
           render={renderEntry}
         />
       )}
-      <WorkFilters counts={counts} selected={filter} change={setSelectedStatus} risks={riskCount} />
+      <WorkFilters counts={counts} selected={selected} change={setSelectedStatus} />
       {(work.length > 0 || context.length > 0) && (
-        <div className={work.length && context.length ? "knowledge-content" : "knowledge-content single"}>
+        <div
+          id="knowledge-results"
+          className={work.length && context.length ? "knowledge-content" : "knowledge-content single"}
+        >
           {work.length > 0 && (
             <div className="knowledge-column">
               {work.map((group, index) => (
@@ -1331,13 +1406,13 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
         <div className="knowledge-empty">
           <header className="knowledge-section-head">
             <h2>
-              {finished.length > 0
+              {finished.length + inactive.length > 0
                 ? T("No open entries", "未完了の項目はありません")
                 : T("No knowledge yet", "ナレッジはまだありません")}
             </h2>
             {controls}
           </header>
-          {finished.length === 0 && (
+          {finished.length + inactive.length === 0 && (
             <div className="knowledge-empty-body">
               <p className="hint">
                 {running
@@ -1370,6 +1445,14 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
             </div>
           )}
         </div>
+      )}
+      {inactive.length > 0 && (
+        <details className="knowledge-archive">
+          <summary>
+            {T("Paused and deferred", "一時停止中・延期中")} ({inactive.length})
+          </summary>
+          <ul>{inactive.map(renderEntry)}</ul>
+        </details>
       )}
       {finished.length > 0 && (
         <details className="knowledge-archive">

@@ -30,6 +30,8 @@ export type Entry = Version & {
   pending?: Version;
   /** A tentative alternative never displaces an agreed value. */
   proposal?: Version;
+  pausedAt?: number;
+  deferredUntil?: string;
   locked: boolean;
   dismissed: boolean;
   confirmed: boolean;
@@ -57,7 +59,11 @@ export type Command =
   | { op: "auto"; enabled: boolean }
   | { op: "update" | "rebuild" | "stop" }
   | { op: "save"; id?: string; fact: Fact }
-  | { op: "dismiss" | "restore" | "confirm" | "accept" | "reject" | "lock" | "unlock"; id: string };
+  | { op: "defer"; id: string; until: string }
+  | {
+      op: "pause" | "resume" | "dismiss" | "restore" | "confirm" | "accept" | "reject" | "lock" | "unlock";
+      id: string;
+    };
 
 export type KnowledgeHit = {
   id: string;

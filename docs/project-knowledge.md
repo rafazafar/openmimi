@@ -3,13 +3,15 @@
 Open a project and select **Knowledge**. The Records view remains the default.
 Read the current situation, tasks and deadlines directly on the page. Use the gear icon to open **Knowledge settings**. Select **Update from records** to process existing transcripts. Automatic updates are off by default.
 
-- Select a status count to filter actions and deadlines. Select it again to clear the filter. Select **Risks** to go to open risks.
+- Select a status count to filter actions and deadlines. Select it again to clear the filter. Select **Risks** to show only open risks in the main list. Select it again to restore the list.
 - **Due soon** includes today and the next three calendar days in your local time zone. A waiting or blocked task can also be overdue. An unsettled date does not trigger an overdue warning.
 - A blue dot marks a change since your last visit in this browser. Expand the change to compare values. Select the clock for all recent changes.
 - Select the source link beside a fact to open the transcript. The entry menu contains **Edit**, **Hide entry** and the available history.
 - New facts, agreed revisions and explicit completion update the project automatically. A tentative date stays separate from the agreed date.
 - If two firm statements disagree, expand the difference to compare both sources. Select the value to keep. A later agreement can also resolve the conflict.
 - An edit keeps your wording in place. Select **Allow updates from meetings** in the entry menu to let meetings change it again.
+- Select the check mark to complete an action or deadline. Use the row menu to defer it until tomorrow or for one week. The original deadline stays the same.
+- Select **Pause until mentioned** to hide an item until a newer meeting mentions the same task. The item returns when the knowledge update identifies the mention. Use **Paused and deferred** to resume an item manually. These changes apply to all project members.
 - Restore hidden entries in the settings. Project actions are separate from checkboxes in meeting minutes.
 - Project Ask AI receives current entries as context. It excludes proposals and unresolved conflicts. The transcript remains the source for answers.
 

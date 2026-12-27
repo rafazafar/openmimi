@@ -284,3 +284,27 @@ test("a disputed meeting term stays out of the vocabulary until resolved and dis
   await env.DB.prepare("UPDATE meetings SET everyone=0 WHERE id=?").bind(first).run();
   expect(await wordsFor(env.DB, user, first)).not.toContain("PRA");
 });
+
+test("only a later meeting resumes paused work, even for a repeat mention of a manual entry", async () => {
+  const { post, record, settled } = await setup();
+  await record("Initial", 10);
+  await post({ op: "update" });
+  const draft = (await settled()).entries[0]!;
+  const id = draft.id;
+  await post({ op: "save", id, fact: { ...draft, owner: "Sam" } });
+  await post({ op: "pause", id });
+  await record("Moved", 20);
+  await post({ op: "update" });
+  expect((await settled()).entries[0]?.pausedAt).toBeDefined();
+  await record("Mention draft", Date.now() + 1000);
+  await post({ op: "update" });
+  const result = await settled();
+  expect(result.entries).toHaveLength(1);
+  expect(result.entries[0]?.pausedAt).toBeUndefined();
+  expect(result.entries[0]).toMatchObject({ owner: "Sam", locked: true, due: draft.due });
+  await post({ op: "defer", id, until: "2030-02-10" });
+  await record("Mention draft", Date.now() + 2000);
+  await post({ op: "update" });
+  expect((await settled()).entries[0]).toMatchObject({ deferredUntil: "2030-02-10", due: draft.due });
+  expect((await post({ op: "resume", id })).entries[0]?.deferredUntil).toBeUndefined();
+});

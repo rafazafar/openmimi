@@ -982,6 +982,9 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
 .knowledge-entry-tools { margin-inline-start: auto; justify-content: end; }
 .knowledge-workline .knowledge-entry-tools { min-width: 56px; }
 .knowledge-title { min-width: 0; color: var(--ink); font-weight: 500; }
+.knowledge-entry:is([data-kind=action], [data-kind=deadline], [data-kind=person], [data-kind=term]) .knowledge-detail { font-size: 13px; line-height: 19px; }
+.knowledge-detail button { margin-inline-start: 5px; color: var(--blue); }
+.knowledge-detail button:hover { text-decoration: underline; }
 .knowledge-detail { max-width: 70ch; color: var(--body); white-space: pre-wrap; }
 .knowledge-entry-line:has(> .knowledge-entry-mark) ~ :is(.knowledge-detail, .knowledge-reference-aliases, .knowledge-tentative, .knowledge-change) { margin-inline-start: 24px; }
 .knowledge-entry[data-kind=person] .knowledge-entry-line ~ :is(.knowledge-detail, .knowledge-reference-aliases, .knowledge-change), .knowledge-entry[data-kind=term] .knowledge-entry-line ~ :is(.knowledge-detail, .knowledge-reference-aliases, .knowledge-change) { margin-inline-start: 32px; }

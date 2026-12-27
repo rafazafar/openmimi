@@ -183,6 +183,22 @@ function manual(body: Record<string, unknown>, data: Data) {
     });
   }
   const op = body.op as Command["op"];
+  if (entry && (op === "pause" || op === "resume" || op === "defer")) {
+    if (entry.dismissed || entry.status === "resolved" || !["action", "deadline"].includes(entry.kind))
+      throw bad("Select an unfinished action or deadline.");
+    if (op === "defer") {
+      const until = body.until;
+      if (
+        typeof until !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(until) ||
+        !Number.isFinite(Date.parse(until)) ||
+        new Date(until).toISOString().slice(0, 10) !== until
+      )
+        throw bad("Select a valid date.");
+      return JSON.stringify({ anchor, command: { op, id, until } });
+    }
+    return JSON.stringify({ anchor, command: { op, id } });
+  }
   if (!entry || !["dismiss", "restore", "confirm", "accept", "reject", "lock", "unlock"].includes(op))
     throw bad("Unknown change.");
   const pending = op === "accept" || op === "reject";

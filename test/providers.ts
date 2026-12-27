@@ -137,6 +137,10 @@ export async function providers(request: Request): Promise<Response> {
     if (body.text?.format.name === "project_changes") {
       const { transcript } = JSON.parse(body.input) as { transcript: { text: string }[] };
       const line = transcript[0]!.text;
+      if (line === "Mention draft") {
+        const [draft] = JSON.parse(body.input).existing;
+        return json({ changes: draft?.paused ? [{ ...draft, relation: "mention", segment: 0 }] : [] });
+      }
       if (line === "Define PRA" || line === "Dispute PRA") {
         const conflict = line === "Dispute PRA";
         return json({
