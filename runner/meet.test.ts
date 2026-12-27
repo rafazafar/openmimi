@@ -36,6 +36,19 @@ test(
       await join(guest, false, new AbortController().signal, () => {}, 100, undefined, true),
       "refused",
     );
+    // The panel is already open. The editor has no label, and Enter would only add a newline.
+    await guest.setContent(`<button>Join now</button><button>Leave call</button>
+      <button aria-expanded="true" aria-controls="messages" onclick="this.remove()">Chat</button>
+      <div id="messages"><div contenteditable="true"></div>
+      <button onclick="document.querySelector('output').textContent=this.previousElementSibling.textContent">Send</button></div>
+      <div contenteditable="true" aria-label="Ask Gemini"></div><output></output>
+      <script>window.startCapture=async()=>{if(!document.querySelector("output").textContent.includes("OpenMimi"))throw Error("missing notice");document.body.innerHTML=""}</script>`);
+    const phases: string[] = [];
+    assert.equal(
+      await join(guest, false, new AbortController().signal, (p) => phases.push(p), 100, undefined, true),
+      undefined,
+    );
+    assert.deepEqual(phases, ["lobby", "announcing", "recording"]);
     await guest.close();
     for (const result of ["refused", "not-admitted", "accepted"]) {
       const page = await browser.newPage(),

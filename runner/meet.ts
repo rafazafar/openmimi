@@ -54,22 +54,44 @@ export async function join(
   }
   phase("announcing");
   step("open-chat");
-  await page
-    .getByRole("button", { name: /chat with everyone|chat with all|参加者全員とチャット/i })
-    .first()
-    .click({ timeout: 10000 });
-  const message = ja ? "🔴 OpenMimi がこの会議を録音中です。" : "🔴 OpenMimi is recording this meeting.";
-  // Meet also mounts the Gemini prompt. Never send the notice to an arbitrary editor.
-  const chat = page.getByRole("textbox", {
-    name: /^(send a message|send a message to everyone|メッセージを送信|全員にメッセージを送信)$/i,
+  const toggle = page.getByRole("button", {
+    name: /^(chat( with (everyone|all))?|in.call messages|参加者全員とチャット|チャット|通話中のメッセージ)(?:\s*\(.*\))?$/i,
   });
-  const notices = page.getByText(message, { exact: true });
+  await toggle.waitFor({ timeout: 10000 });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click({ timeout: 5000 });
+  const message = ja ? "🔴 OpenMimi がこの会議を録音中です。" : "🔴 OpenMimi is recording this meeting.";
+  // Prefer the relationship between the chat toggle and its panel. Some Meet layouts
+  // only label the editor. Never fall back to an arbitrary page-wide editable field.
+  const panelId = await toggle.getAttribute("aria-controls");
+  const panel =
+    panelId && /^[\w:-]+$/.test(panelId)
+      ? page.locator(`[id="${panelId}"]`)
+      : page.locator('[role="region"],[role="dialog"],aside,section').filter({
+          has: page.getByRole("heading", {
+            name: /^(in.call messages|meeting chat|chat|通話中のメッセージ|チャット)$/i,
+          }),
+        });
+  const editor = panel.locator("textarea,[contenteditable=true],[role=textbox]").filter({ visible: true });
+  const labeled = page.getByRole("textbox", {
+    name: /^(send|write|type|enter) (a |your )?message|^(全員に)?メッセージを(送信|入力)/i,
+  });
+  const chat = editor.or(labeled).filter({ visible: true });
+  const notices = page
+    .getByText(message, { exact: true })
+    .and(
+      page.locator(
+        ":not(textarea, input, [contenteditable], [contenteditable] *, [role=textbox], [role=textbox] *)",
+      ),
+    )
+    .filter({ visible: true });
 
   step("write-notice");
   await chat.waitFor({ timeout: 15000 });
   const previous = await notices.count();
   await chat.fill(message, { timeout: 5000 });
-  await chat.press("Enter", { timeout: 5000 });
+  const send = panel.getByRole("button", { name: /^(send( a message)?|送信|メッセージを送信)$/i });
+  if (await send.isVisible()) await send.click({ timeout: 5000 });
+  else await chat.press("Enter", { timeout: 5000 });
   step("confirm-notice");
   await notices.nth(previous).waitFor({ timeout: 10000 });
   if (signal.aborted || !(await leave.isVisible())) return;
