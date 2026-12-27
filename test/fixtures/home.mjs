@@ -2,6 +2,7 @@ import { session, user } from "../factories/user.mjs";
 export function homeFixtures() {
   const me = user({ id: "1", name: "Alex", picture: null });
   return {
+    "/api/runners/meet": { status: "available" },
     "/api/session": session({
       accounts: true,
       calendars: ["google"],

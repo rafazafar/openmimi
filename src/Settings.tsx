@@ -1,4 +1,4 @@
-import { Runners } from "./Runners";
+import { Runners, useMeetStatus } from "./Runners";
 import { Row, Toggle, adminsOnly } from "./SettingsControls";
 import { speechCapabilities } from "../shared/speech";
 import { type ReactNode, useEffect, useId, useState } from "react";
@@ -677,6 +677,7 @@ type Page = {
   /** Why it is greyed out, when it does exist. */ why?: string;
 };
 function MeetingBot() {
+  const runner = useMeetStatus();
   const { show, session } = useApp();
   return (
     <>
@@ -687,9 +688,15 @@ function MeetingBot() {
           "会議のリンクを貼り付けるか、カレンダーの予定から送信します。主催者の参加承認が必要です。",
         )}
       >
-        <button className="button" onClick={() => show(<LinkDialog />)}>
-          {T("Paste a link", "リンクを貼り付け")}
-        </button>
+        {runner.available ? (
+          <button className="button" onClick={() => show(<LinkDialog bot />)}>
+            {T("Send meeting bot", "会議にボットを送る")}
+          </button>
+        ) : (
+          <Link className="link" to="/settings/runners">
+            {runner.hint}
+          </Link>
+        )}
       </Row>
       <Row
         name="Discord"
@@ -889,12 +896,23 @@ const personal = (s: Session): Page[] => [
     ...(s.mail ? { body: Notifications } : { why: noMail() }),
   },
 ];
+function RunnerInfo() {
+  const runner = useMeetStatus();
+  return (
+    <Row name="Google Meet" hint={runner.hint ?? T("Runner available", "ランナーを使用できます")}>
+      {T(
+        "Only a workspace admin can manage runners.",
+        "ランナーを管理できるのはワークスペース管理者だけです。",
+      )}
+    </Row>
+  );
+}
 const shared = (s: Session): Page[] => [
   {
     id: "runners",
     icon: "bot",
     name: T("Runners", "ランナー"),
-    ...(s.admin ? { body: Runners } : { why: adminsOnly() }),
+    body: s.admin ? Runners : RunnerInfo,
   },
   { id: "workspace", icon: "gear", name: T("Workspace settings", "ワークスペース設定"), body: Workspace },
   {

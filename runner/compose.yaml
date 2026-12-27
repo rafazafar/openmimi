@@ -1,6 +1,6 @@
 services:
   runner:
-    image: ghcr.io/rafazafar/openmimi-runner
+    image: ghcr.io/rafazafar/openmimi-runner:browser
     restart: unless-stopped
     init: true
     stop_grace_period: 60s

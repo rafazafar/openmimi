@@ -10,6 +10,15 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padSt
 const hash = async (secret: string) =>
   hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))));
 export const runners = new Hono<App>();
+runners.get("/runners/meet", async (c) => {
+  const online = await dispatch(c.env).online();
+  const status = online.some((r) => r.free.meet)
+    ? "available"
+    : online.some((r) => r.capacity.meet)
+      ? "busy"
+      : "missing";
+  return c.json({ status });
+});
 runners.get("/runners", adminOnly, async (c) => {
   const keys = await repo.keys(c.env.DB).all();
   return c.json({ keys: keys.results, online: await dispatch(c.env).online() });

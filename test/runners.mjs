@@ -37,24 +37,51 @@ await withBrowser(async (browser) => {
     });
     await page.goto(origin + "/settings/runners");
     await page.getByText(/discord 1\/2/).waitFor();
-    await page.locator(".runner-form input:not([type=checkbox])").fill("home");
-    await page.locator(".runner-form input[type=checkbox]").check();
+    await page.locator(".runner-form input").fill("home");
+    assert.equal(await page.locator(".runner-form input[type=checkbox]").count(), 0);
     await page.locator(".runner-form button").click();
     const command = await page.locator(".runner-form textarea").inputValue();
-    assert.ok(command.includes(secret) && command.endsWith(":browser"));
+    assert.ok(command.includes(secret) && command.includes("-v openmimi-key:/data"));
+    const method = page.locator(".runner-form select");
+    await method.selectOption("compose");
+    const yaml = await page.locator(".runner-form textarea").inputValue();
+    assert.ok(yaml.includes("image: " + command.split(" ").at(-1)));
+    assert.ok(yaml.includes(`RUNNER_KEY: "${secret}"`) && yaml.includes(`OPENMIMI_URL: "${origin}"`));
+    assert.ok(yaml.includes("name: openmimi-key"));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await method.selectOption("run");
+    assert.equal(await page.locator(".runner-form textarea").inputValue(), command);
     await page.locator(".runner-form button").last().click();
     assert.equal(await page.locator(".runner-form textarea").count(), 0);
     await page.goto(origin + "/integrations");
     await page.locator("details summary").filter({ hasText: "Discord" }).click();
     await page.locator('input[name="channel"]').waitFor();
+    for (const [status, label] of [
+      ["busy", ja ? "ランナーは使用中です" : "Runner busy"],
+      ["missing", ja ? "ランナーが未設定です" : "Runner not set up"],
+    ]) {
+      fixtures["/api/runners/meet"] = { status };
+      await page.goto(origin);
+      await page.getByText(label).click();
+      await page.locator(".runner-form").waitFor();
+    }
+    fixtures["/api/runners/meet"] = { status: "available" };
     await page.goto(origin);
-    await page
+    const send = page
       .locator(".ways-grid button")
-      .filter({ hasText: ja ? "URL" : "Transcribe from URL" })
-      .click();
+      .filter({ hasText: ja ? /^会議にボットを送る$/ : /^Send meeting bot$/ });
+    await send.waitFor();
+    fixtures["/api/runners/meet"] = { status: "busy" };
+    await send.click();
+    await page.locator(".runner-form").waitFor();
+    fixtures["/api/runners/meet"] = { status: "available" };
+    await page.goto(origin);
+    await send.click();
     await page.locator(".url-box").fill("https://meet.google.com/abc-defg-hij");
-    await page.getByRole("button", { name: ja ? "レコーダーを送信" : "Send recorder" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: ja ? "会議にボットを送る" : "Send meeting bot" })
+      .click();
     await page.getByText(ja ? "使用できるランナーがありません。" : "No runner is available.").waitFor();
     assert.deepEqual(errors, []);
     await page.close();

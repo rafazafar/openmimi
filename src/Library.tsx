@@ -1203,7 +1203,10 @@ export function Home() {
             w.run ? (
               <button key={w.label} type="button" className={`way ${w.tone}`} onClick={w.run}>
                 <Icon n={w.icon} size={20} />
-                <span>{w.label}</span>
+                <span>
+                  {w.label}
+                  {w.hint && <small>{w.hint}</small>}
+                </span>
               </button>
             ) : (
               <Off key={w.label} className="way" label={w.label} why={w.why}>

@@ -10,7 +10,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: runner
-          image: ghcr.io/rafazafar/openmimi-runner
+          image: ghcr.io/rafazafar/openmimi-runner:browser
           args: ["--once"]
           envFrom:
             - secretRef:

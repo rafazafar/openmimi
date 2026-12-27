@@ -43,15 +43,20 @@ await withBrowser(async (browser) => {
     await page.goto(origin);
     await promo.waitFor();
     assert.equal(requests, 1);
+    await page
+      .locator(".ways-grid button")
+      .filter({ hasText: /^Send meeting bot$/ })
+      .waitFor();
     const actions = await page.locator(".ways-grid button.way").allTextContents();
     assert.deepEqual(
       actions,
       mobile
-        ? ["Instant record", "Upload file", "Transcribe URL"]
+        ? ["Instant record", "Upload file", "Send meeting bot", "Transcribe URL"]
         : [
             "Instant record",
             "Upload & transcribe",
-            "Record online meeting",
+            "Send meeting bot",
+            "Record tab audio",
             "Transcribe from URL",
             "Record screen",
           ],
@@ -67,7 +72,7 @@ await withBrowser(async (browser) => {
           .locator(".ways-grid .way:visible")
           .evaluateAll((ways) => ways.every((w) => w.scrollWidth <= w.clientWidth && w.clientHeight >= 44)),
       );
-      if (mobile) assert.equal((await page.locator(".ways-grid").boundingBox()).height, 104);
+      if (mobile) assert.equal((await page.locator(".ways-grid").boundingBox()).height, 160);
       await snap((mobile ? "phone-" : "window-") + width);
     }
     await promo.focus();

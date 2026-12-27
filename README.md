@@ -202,18 +202,18 @@ Cloudflare Access installations reject shared keys. Use Markdown export on these
 A runner joins calls and saves audio. It needs outgoing connections only. Run it on a machine that you trust. **The operator can hear the calls and see the Discord bot token.** Use a separate runner and data volume for each OpenMimi site. Tell all participants about recording and transcription. Get their permission before you start.
 
 1. Apply the database migrations when you update OpenMimi. Keep the usual Cloudflare Access bypass for `/p/*`. The Worker authenticates runner requests and checks Discord signatures on this path.
-2. As an admin, open **Workspace settings → Runners**. Enter a name. Select **Include Google Meet** if necessary. Select **Add runner**.
-3. Copy the command now. OpenMimi stores only a hash of the key. Keep the command out of logs and shared shell history.
-4. Run the command on a Docker host. Verify that the page shows **Online** and the correct number of slots. To disconnect every instance that uses a key, select **Revoke key**.
+2. As an admin, open **Workspace settings → Runners**. Enter a name. Select **Add runner**.
+3. Select **Docker Run** or **Docker Compose**. Copy the command or YAML now. Both contain the same private key. OpenMimi stores only its hash. Keep the key out of logs, source control and shared shell history.
+4. Run the command on a Docker host. For Compose, paste the YAML into Dokploy or save it as `compose.yaml` and run `docker compose up -d`. Use only one method per instance.
+5. Verify that the page shows **Online** and the correct number of slots. To disconnect every instance that uses a key, select **Revoke key**.
 
-The command uses the GitHub Container Registry. Before the first image release, build the required tag locally from the repository root.
+To build the runner locally, run this command from the repository root.
 
 ```sh
-docker build -f runner/Dockerfile -t ghcr.io/rafazafar/openmimi-runner .
-docker build -f runner/Dockerfile.browser -t ghcr.io/rafazafar/openmimi-runner:browser .
+docker build -f runner/Dockerfile -t ghcr.io/rafazafar/openmimi-runner:browser .
 ```
 
-The manual **Publish runner images** workflow builds both tags for Linux AMD64 and ARM64. The standard image has one Discord slot and one finishing slot. The browser image adds one Meet slot. Adjust `DISCORD_SLOTS`, `FINISH_SLOTS`, and `MEET_SLOTS` to match the host. Use zero to disable a service. Keep at least one finishing slot available across the workspace.
+The manual **Publish runner image** workflow builds one image for Linux AMD64 and ARM64. It publishes the same image as `:browser` and `:latest`. The runner has one Discord slot, one Google Meet slot and one finishing slot by default. Adjust `DISCORD_SLOTS`, `FINISH_SLOTS`, and `MEET_SLOTS` to match the host. Use zero to disable a service. Keep at least one finishing slot available across the workspace.
 
 ### Discord
 
@@ -223,11 +223,11 @@ The manual **Publish runner images** workflow builds both tags for Linux AMD64 a
 4. In **Integrations & Apps → Discord**, enter the server ID, voice channel ID and destination text channel ID. Select a project you can edit. Check who can read the destination before you link it. The person who makes the link owns the recording. Discord messages use the language selected at link time.
 5. In the voice channel chat, use `/record`. Wait for the recording notice. Use `/stop` to stop. The bot also leaves when the last person leaves. Only one voice channel per server can record at a time. When minutes are ready, OpenMimi posts them in a thread in the destination channel.
 
-Voice reception is experimental. Before use, test the bot in a private server. With Node 24, FFmpeg and `npm ci --prefix runner`, set `DISCORD_TOKEN`, `GUILD_ID`, `CHANNEL_ID` and `DATA_DIR` in the test shell. Run `node runner/probe.ts`. For Docker, override the standard image entry point with `--entrypoint node`, pass the variables and mount a writable volume at `/data`. Put `probe.ts` after the image name. The probe stops after ten minutes. Check the MP3 files by user ID, including when two people speak at once. Delete the test data after verification. Review the [Discord Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) and [Developer Terms](https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service) before use.
+Voice reception is experimental. Before use, test the bot in a private server. With Node 24, FFmpeg and `npm ci --prefix runner`, set `DISCORD_TOKEN`, `GUILD_ID`, `CHANNEL_ID` and `DATA_DIR` in the test shell. Run `node runner/probe.ts`. For Docker, override the image entry point with `--entrypoint node`, pass the variables and mount a writable volume at `/data`. Put `probe.ts` after the image name. The probe stops after ten minutes. Check the MP3 files by user ID, including when two people speak at once. Delete the test data after verification. Review the [Discord Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) and [Developer Terms](https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service) before use.
 
 ### Google Meet
 
-Select **Transcribe from URL** and paste a Google Meet link. Select **Send recorder**. You can also select **Send recorder** on a calendar event. This action sends one recorder. It does not enable automatic calendar access. Admit the named guest and allow meeting chat. Capture starts only after the bot sends the notice. Open the record to stop the bot. If the host refuses the guest or does not admit it within ten minutes, use the [Chrome extension](#chrome-extension). Guest access and the Meet interface can change.
+Select **Send meeting bot** and paste a Google Meet link. Select **Send meeting bot** to confirm. You can also select **Send recorder** on a calendar event. This action sends one recorder. It does not enable automatic calendar access. Admit the named guest and allow meeting chat. Capture starts only after the bot sends the notice. Open the record to stop the bot. If the host refuses the guest or does not admit it within ten minutes, use the [Chrome extension](#chrome-extension). Guest access and the Meet interface can change.
 
 ### Recovery and scaling
 

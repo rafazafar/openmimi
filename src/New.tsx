@@ -1,5 +1,5 @@
 import { meetLink } from "../shared/runner";
-import { sendRecorder } from "./Runners";
+import { sendRecorder, useMeetStatus } from "./Runners";
 import { speechCapabilities } from "../shared/speech";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readLink } from "../shared/links";
@@ -99,11 +99,7 @@ export function RecordDialog({
   ];
   return (
     <Dialog
-      title={
-        sound === "mic"
-          ? T("Instant record", "すぐに録音")
-          : T("Record online meeting", "オンライン会議を録音")
-      }
+      title={sound === "mic" ? T("Instant record", "すぐに録音") : T("Record tab audio", "タブの音声を録音")}
       onClose={() => {
         if (!starting) show(null);
       }}
@@ -415,7 +411,9 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
   );
 }
 
-export function LinkDialog({ folder = null }: { folder?: string | null }) {
+const botLabel = () => T("Send meeting bot", "会議にボットを送る");
+
+export function LinkDialog({ folder = null, bot = false }: { folder?: string | null; bot?: boolean }) {
   const { show, changed, session } = useApp(),
     { spoken } = usePrefs(),
     videos = speechCapabilities[session.speech].videoLinks,
@@ -424,7 +422,8 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
     [busy, setBusy] = useState(false),
     [problem, setProblem] = useState(""),
     meet = meetLink(url),
-    link = readLink(url);
+    link = bot || meet ? null : readLink(url),
+    valid = bot ? !!meet : !!link;
   const what =
     link &&
     {
@@ -437,19 +436,20 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
     }[link.kind];
   return (
     <Dialog
-      title={T("Transcribe from URL", "URLから文字起こし")}
+      title={bot ? botLabel() : T("Transcribe from URL", "URLから文字起こし")}
       wide
       onClose={() => {
         if (!busy) show(null);
       }}
       onSubmit={async () => {
-        if ((!link && !meet) || busy) return;
+        if (!valid || busy) return;
         setBusy(true);
         setProblem("");
         try {
-          const id = meet
-            ? await sendRecorder(meet, place)
-            : await meetingsApi.fromLink(url, place.language, place.folder);
+          const id =
+            bot && meet
+              ? await sendRecorder(meet, place)
+              : await meetingsApi.fromLink(url, place.language, place.folder);
           show(null);
           changed();
           go(`/m/${id}`);
@@ -463,15 +463,19 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
           <button type="button" className="button" disabled={busy} onClick={() => show(null)}>
             {T("Cancel", "キャンセル")}
           </button>
-          <button className="button primary" disabled={(!link && !meet) || busy}>
+          <button className="button primary" disabled={!valid || busy}>
             {busy && <span className="spin" aria-hidden="true" />}
-            {meet ? T("Send recorder", "レコーダーを送信") : T("Start transcription", "文字起こしを開始")}
+            {bot ? botLabel() : T("Start transcription", "文字起こしを開始")}
           </button>
         </>
       }
     >
       <label className="field">
-        <span>{T("Google Meet, video or audio link", "Google Meet、動画または音声のリンク")}</span>
+        <span>
+          {bot
+            ? T("Google Meet link", "Google Meet のリンク")
+            : T("Video or audio link", "動画または音声のリンク")}
+        </span>
         <textarea
           className="url-box"
           autoFocus
@@ -479,15 +483,17 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
           maxLength={2000}
           value={url}
           placeholder={
-            videos
-              ? T(
-                  "Paste a URL here (YouTube, TikTok, Dropbox, Google Drive or a file)",
-                  "URLを貼り付けてください（YouTube、TikTok、Dropbox、Google ドライブ、ファイル）",
-                )
-              : T(
-                  "Paste a URL here (Dropbox, Google Drive or a file)",
-                  "URLを貼り付けてください（Dropbox、Google ドライブ、ファイル）",
-                )
+            bot
+              ? "https://meet.google.com/abc-defg-hij"
+              : videos
+                ? T(
+                    "Paste a URL here (YouTube, TikTok, Dropbox, Google Drive or a file)",
+                    "URLを貼り付けてください（YouTube、TikTok、Dropbox、Google ドライブ、ファイル）",
+                  )
+                : T(
+                    "Paste a URL here (Dropbox, Google Drive or a file)",
+                    "URLを貼り付けてください（Dropbox、Google ドライブ、ファイル）",
+                  )
           }
           onChange={(e) => {
             setUrl(e.target.value.replace(/\n/g, ""));
@@ -501,18 +507,25 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
           }}
         />
       </label>
-      <p className={url.trim() && !meet && !link ? "problem small-text" : "hint"}>
-        {url.trim()
-          ? meet
-            ? T(
-                "The host must admit OpenMimi. It announces recording in chat.",
-                "主催者の参加承認が必要です。チャットで録音を通知します。",
+      <p className={url.trim() && !valid ? "problem small-text" : "hint"}>
+        {bot
+          ? url.trim() && !meet
+            ? T("Enter a Google Meet link.", "Google Meet のリンクを入力してください。")
+            : T(
+                "OpenMimi joins as a guest. The host must admit it. Recording starts after the bot posts a notice in chat.",
+                "OpenMimi はゲストとして参加します。主催者が参加を承認すると、ボットがチャットで通知してから録音を開始します。",
               )
-            : (what ?? T("This is not a complete link.", "正しいリンクではありません。"))
-          : T(
-              "Anyone must be able to open the link without signing in.",
-              "サインインなしで誰でも開けるリンクが必要です。",
-            )}
+          : meet
+            ? T(
+                "For Google Meet, select “Send meeting bot”.",
+                "Google Meet では「会議にボットを送る」を選択してください。",
+              )
+            : url.trim()
+              ? (what ?? T("This is not a complete link.", "正しいリンクではありません。"))
+              : T(
+                  "Anyone must be able to open the link without signing in.",
+                  "サインインなしで誰でも開けるリンクが必要です。",
+                )}
       </p>
       <Where place={place} onChange={setPlace} />
       {problem && (
@@ -521,10 +534,15 @@ export function LinkDialog({ folder = null }: { folder?: string | null }) {
         </p>
       )}
       <p className="hint">
-        {T(
-          "Only transcribe content you have the right to use.",
-          "使用する権利のあるコンテンツのみを文字起こししてください。",
-        )}
+        {bot
+          ? T(
+              "Get permission from all participants before recording.",
+              "録音前に参加者全員の同意を得てください。",
+            )
+          : T(
+              "Only transcribe content you have the right to use.",
+              "使用する権利のあるコンテンツのみを文字起こししてください。",
+            )}
       </p>
     </Dialog>
   );
@@ -622,11 +640,12 @@ export function UploadDialog({
   );
 }
 
-type Way = { label: string; icon: IconName; tone: string; run?: () => void; why?: string };
+type Way = { hint?: string; label: string; icon: IconName; tone: string; run?: () => void; why?: string };
 
 /** Home and the New Recording menu share the same actions. */
 export function useWays(folder: string | null = null) {
-  const { show, busy } = useApp(),
+  const runner = useMeetStatus(),
+    { show, busy } = useApp(),
     run = (dialog: React.ReactNode) => (busy ? undefined : () => show(dialog)),
     why = busy
       ? T("Finish the recording or upload first", "録音またはアップロードの完了後に使えます")
@@ -650,12 +669,20 @@ export function useWays(folder: string | null = null) {
       why,
       run: run(<UploadDialog folder={folder} />),
     },
+    {
+      tone: "red",
+      icon: "bot",
+      label: botLabel(),
+      hint: runner.hint,
+      run: async () =>
+        (await runner.canSend()) ? show(<LinkDialog folder={folder} bot />) : go("/settings/runners"),
+    },
   ];
   if (showSharing)
     ways.push({
       tone: "red",
-      icon: "bot",
-      label: T("Record online meeting", "オンライン会議を録音"),
+      icon: "wave",
+      label: T("Record tab audio", "タブの音声を録音"),
       why: canShareSound
         ? why
         : T("This browser cannot record a tab", "このブラウザではタブの音声を録音できません"),

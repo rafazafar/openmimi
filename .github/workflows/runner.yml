@@ -1,4 +1,4 @@
-name: Publish runner images
+name: Publish runner image
 on: workflow_dispatch
 permissions:
   contents: read
@@ -6,13 +6,6 @@ permissions:
 jobs:
   image:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - file: Dockerfile
-            tag: latest
-          - file: Dockerfile.browser
-            tag: browser
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: docker/setup-qemu-action@v3
@@ -25,7 +18,9 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: runner/${{ matrix.file }}
+          file: runner/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository }}-runner:${{ matrix.tag }}
+          tags: |
+            ghcr.io/${{ github.repository }}-runner:latest
+            ghcr.io/${{ github.repository }}-runner:browser

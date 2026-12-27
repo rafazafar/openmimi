@@ -227,6 +227,8 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .home h1 { display: flex; align-items: center; gap: 10px; font-size: 24px; line-height: 28px; }
 .home .sub { margin: 6px 0 16px; color: var(--muted); }
 .ways-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 28px; }
+.way small { display: block; color: var(--body); font-size: 12px; font-weight: 400; }
+.way:has(small) { color: var(--body); }
 .way { display: grid; align-content: space-between; min-height: 80px; padding: 14px 16px; border: 1px solid var(--edge); border-radius: 6px; font-size: 12px; line-height: 18px; font-weight: 500; }
 .way:not(.off):hover { border-color: var(--blue); background: var(--blue-pale); }
 .way.blue .icon { color: var(--blue); } .way.green .icon { color: var(--green); } .way.red .icon { color: var(--badge); }
@@ -942,7 +944,7 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
 .comu-notes { display:grid; gap:12px; text-align:left; overflow-wrap:anywhere; }
 
 .runner-form { display:grid; gap:14px; margin:18px 0; max-width:34rem; }
-.runner-form :is(input:not([type=checkbox]),select,textarea) { display:block; width:100%; padding:9px; margin-top:5px; border:1px solid var(--line); border-radius:8px; color:inherit; background:transparent; }
+.runner-form :is(input,select,textarea) { display:block; width:100%; padding:9px; margin-top:5px; border:1px solid var(--line); border-radius:8px; color:inherit; background:transparent; }
 .runner-form button { justify-self:start; }
 .runner-form textarea { font:13px/1.5 monospace; overflow-wrap:anywhere; }
 

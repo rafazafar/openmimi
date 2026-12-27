@@ -5,6 +5,45 @@ import { T, message } from "./prefs";
 import { useApp, type Place } from "./store";
 import { Row } from "./SettingsControls";
 
+type MeetStatus = "available" | "busy" | "missing" | "checking" | "error";
+async function checkMeet(): Promise<MeetStatus> {
+  try {
+    return (await read<{ status: MeetStatus }>("/runners/meet")).status;
+  } catch {
+    return "error";
+  }
+}
+export function useMeetStatus() {
+  const [status, setStatus] = useState<MeetStatus>("checking");
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      if (document.hidden) return;
+      const next = await checkMeet();
+      if (active) setStatus(next);
+    }
+    void refresh();
+    const timer = setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  return {
+    available: status === "available",
+    canSend: async () => status === "available" && (await checkMeet()) === "available",
+    hint: {
+      available: undefined,
+      checking: T("Checking runner…", "ランナーを確認中…"),
+      busy: T("Runner busy", "ランナーは使用中です"),
+      missing: T("Runner not set up", "ランナーが未設定です"),
+      error: T("Cannot check runner", "ランナーを確認できません"),
+    }[status],
+  };
+}
+
 type List = {
   keys: { id: string; name: string; version: number | null; seen: number | null }[];
   online: Online[];
@@ -68,13 +107,37 @@ export function StopBot({ id, phase, owner }: { id: string; phase: Phase; owner:
     </div>
   );
 }
+const image = "ghcr.io/rafazafar/openmimi-runner:browser";
+type RunnerKey = { secret: string; id: string };
+
+function setupText({ secret, id }: RunnerKey, compose: boolean) {
+  const volume = `openmimi-${id}`;
+  if (!compose)
+    return `docker run -d --init --restart unless-stopped --stop-timeout 60 -e OPENMIMI_URL=${location.origin} -e RUNNER_KEY=${secret} -v ${volume}:/data ${image}`;
+  return `services:
+  runner:
+    image: ${image}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 60s
+    environment:
+      OPENMIMI_URL: "${location.origin}"
+      RUNNER_KEY: "${secret}"
+    volumes:
+      - data:/data
+volumes:
+  data:
+    name: ${volume}`;
+}
+
 export function Runners() {
   const { attempt } = useApp(),
     [list, set] = useState<List>(),
     [error, problem] = useState(""),
     [name, rename] = useState(""),
-    [command, show] = useState(""),
-    [browser, choose] = useState(false);
+    [key, show] = useState<RunnerKey>(),
+    [compose, setCompose] = useState(false),
+    command = key ? setupText(key, compose) : "";
   async function load() {
     try {
       set(await read<List>("/runners"));
@@ -100,11 +163,36 @@ export function Runners() {
         <div className="runner-form">
           <b>
             {T(
-              "Copy this command now. You cannot view the key again.",
-              "今すぐコマンドをコピーしてください。キーは再表示できません。",
+              "Copy one setup now. It contains a private key that you cannot view again.",
+              "いずれかの設定をコピーして安全に保管してください。キーは再表示できません。",
             )}
           </b>
-          <textarea readOnly rows={5} value={command} onFocus={(e) => e.target.select()} />
+          <label>
+            {T("Deployment method", "デプロイ方法")}
+            <select
+              value={compose ? "compose" : "run"}
+              onChange={(e) => setCompose(e.target.value === "compose")}
+            >
+              <option value="run">Docker Run</option>
+              <option value="compose">Docker Compose</option>
+            </select>
+          </label>
+          {compose && (
+            <span>
+              {T(
+                "Paste this into Dokploy or save it as compose.yaml and run docker compose up -d.",
+                "Dokploy に貼り付けるか、compose.yaml に保存して docker compose up -d を実行してください。",
+              )}
+            </span>
+          )}
+          <textarea
+            aria-label={compose ? "Docker Compose" : "Docker Run"}
+            spellCheck={false}
+            readOnly
+            rows={compose ? 14 : 5}
+            value={command}
+            onFocus={(e) => e.target.select()}
+          />
           <div>
             <button
               className="button primary"
@@ -112,9 +200,9 @@ export function Runners() {
                 void attempt(() => navigator.clipboard.writeText(command), T("Copied", "コピーしました"))
               }
             >
-              {T("Copy command", "コマンドをコピー")}
+              {compose ? T("Copy YAML", "YAML をコピー") : T("Copy command", "コマンドをコピー")}
             </button>{" "}
-            <button className="button" onClick={() => show("")}>
+            <button className="button" onClick={() => show(undefined)}>
               {T("Done", "完了")}
             </button>
           </div>
@@ -125,13 +213,8 @@ export function Runners() {
           onSubmit={(e) => {
             e.preventDefault();
             void attempt(async () => {
-              const { secret, id } = (await (await call("/runners", "POST", { name })).json()) as {
-                secret: string;
-                id: string;
-              };
-              show(
-                `docker run -d --restart unless-stopped -e OPENMIMI_URL=${location.origin} -e RUNNER_KEY=${secret} -v openmimi-${id}:/data ghcr.io/rafazafar/openmimi-runner${browser ? ":browser" : ""}`,
-              );
+              const response = await call("/runners", "POST", { name });
+              show((await response.json()) as RunnerKey);
               rename("");
               await load();
             });
@@ -140,10 +223,6 @@ export function Runners() {
           <label>
             {T("Runner name", "ランナー名")}
             <input required maxLength={80} value={name} onChange={(e) => rename(e.target.value)} />
-          </label>
-          <label>
-            <input type="checkbox" checked={browser} onChange={(e) => choose(e.target.checked)} />{" "}
-            {T("Include Google Meet", "Google Meet も使用する")}
           </label>
           <button className="button primary" disabled={!name.trim()}>
             {T("Add runner", "ランナーを追加")}
@@ -191,7 +270,7 @@ export function Runners() {
                 )
                   void attempt(async () => {
                     await call(`/runners/${k.id}`, "DELETE");
-                    show("");
+                    show(undefined);
                     await load();
                   });
               }}

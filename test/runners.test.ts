@@ -44,6 +44,23 @@ test("only admins can issue or revoke keys, and the key is shown once", async ()
   expect((await admin("/runners/" + id, "DELETE")).status).toBe(204);
   expect((await runner(secret)("/load")).status).toBe(401);
 });
+test("members can check Meet capacity without runner details", async () => {
+  const status = async () => (await member("/runners/meet")).json();
+  expect(await status()).toEqual({ status: "missing" });
+  const { id, secret } = await key();
+  const client = runner(secret);
+  const socket = (await client("/connect", undefined, { upgrade: "websocket" })).webSocket!;
+  socket.accept();
+  try {
+    expect(await status()).toEqual({ status: "available" });
+    expect((await member("/bots", "POST", { url: "https://meet.google.com/abc-defg-hij" })).status).toBe(200);
+    await client("/claim", { services: ["meet"] });
+    expect(await status()).toEqual({ status: "busy" });
+  } finally {
+    socket.close();
+    await admin("/runners/" + id, "DELETE");
+  }
+});
 test("only canonical meeting codes reach the browser", async () => {
   expect(meetLink("https://meet.google.com/abc-defg-hij?authuser=1")).toBe(
     "https://meet.google.com/abc-defg-hij",
