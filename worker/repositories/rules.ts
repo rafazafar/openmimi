@@ -70,6 +70,13 @@ export function currentRun(db: D1Database, id: string, run: string) {
     )
     .bind(id, run);
 }
+export function meetingForWebhook(db: D1Database, id: string, run: string) {
+  return db
+    .prepare(
+      "SELECT id, COALESCE(title, summary->>'title', filename) AS name, filename, content_type AS contentType, language, owner_id AS owner, folder_id AS folder, created_at AS createdAt, summary FROM meetings WHERE id = ? AND run_id = ? AND deleted_at IS NULL",
+    )
+    .bind(id, run);
+}
 export function enabled(db: D1Database, owner: string | null) {
   return db
     .prepare(

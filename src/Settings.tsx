@@ -3,7 +3,7 @@ import { Row, Toggle, adminsOnly } from "./SettingsControls";
 import { speechCapabilities } from "../shared/speech";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { Written } from "../shared/languages";
-import type { Session } from "../shared/accounts";
+import type { Session, SpeakerPerson } from "../shared/accounts";
 import { type Language } from "../shared/meetings";
 import { type Usage } from "../shared/library";
 import { Analytics } from "./Analytics";
@@ -11,6 +11,7 @@ import { AISettings } from "./AISettings";
 import { accountApi } from "./api/account";
 import { reportsApi } from "./api/reports";
 import { Automations } from "./Automations";
+import { Confirm } from "./Confirm";
 import { Members } from "./Members";
 import { writtenChoices } from "./minutes";
 import { BookmarkSettings } from "./Notes";
@@ -665,6 +666,171 @@ function MeetingBot() {
     </>
   );
 }
+function SpeakerPeople() {
+  const { version, attempt, show } = useApp(),
+    [list, setList] = useState<SpeakerPerson[] | null>(null),
+    [draft, setDraft] = useState(""),
+    [editing, setEditing] = useState<{ id: string; name: string } | null>(null),
+    [problem, setProblem] = useState("");
+  useEffect(() => {
+    let stale = false;
+    accountApi.speakerPeople().then(
+      (rows) => {
+        if (!stale) {
+          setList(rows);
+          setProblem("");
+        }
+      },
+      (e) => {
+        if (!stale) setProblem(message(e));
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [version]);
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = draft.trim();
+    if (!name) return;
+    if (await attempt(() => accountApi.addSpeakerPerson(name), T("Person added.", "話者を追加しました。")))
+      setDraft("");
+  };
+  const saveEdit = async () => {
+    if (!editing) return;
+    const name = editing.name.trim();
+    if (!name) return;
+    if (
+      await attempt(
+        () => accountApi.renameSpeakerPerson(editing.id, name),
+        T("Renamed across linked meetings.", "紐づいたすべての記録で名前を更新しました。"),
+      )
+    )
+      setEditing(null);
+  };
+  return (
+    <div className="vocabulary">
+      <p className="hint">
+        {T(
+          "People appear as suggestions when renaming speakers in transcripts. Renaming someone here updates every meeting they are linked to.",
+          "文字起こしで話者名を変更するときに候補として表示されます。ここで名前を変更すると、紐づいたすべての記録に反映されます。",
+        )}
+      </p>
+      <form className="inline" onSubmit={(e) => void add(e)}>
+        <input
+          value={draft}
+          maxLength={80}
+          aria-label={T("Add person", "話者を追加")}
+          placeholder={T("Add a person's name", "話者の名前を追加")}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button className="button primary" disabled={!draft.trim()}>
+          <Icon n="plus" size={14} />
+          {T("Add", "追加")}
+        </button>
+      </form>
+      {problem && (
+        <p role="alert" className="problem">
+          {problem}
+        </p>
+      )}
+      {list &&
+        (list.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>{T("Name", "名前")}</th>
+                <th>{T("Linked meetings", "紐づいた記録")}</th>
+                <th className="operate">{T("Operate", "操作")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    {editing?.id === p.id ? (
+                      <div className="inline">
+                        <input
+                          autoFocus
+                          maxLength={80}
+                          value={editing.name}
+                          onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.nativeEvent.isComposing) return;
+                            if (e.key === "Enter") void saveEdit();
+                            if (e.key === "Escape") setEditing(null);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="button primary small"
+                          disabled={!editing.name.trim()}
+                          onClick={() => void saveEdit()}
+                        >
+                          {T("Save", "保存")}
+                        </button>
+                        <button type="button" className="button small" onClick={() => setEditing(null)}>
+                          {T("Cancel", "キャンセル")}
+                        </button>
+                      </div>
+                    ) : (
+                      <b>{p.name}</b>
+                    )}
+                  </td>
+                  <td>{p.meetings}</td>
+                  <td className="operate">
+                    <span>
+                      <IconButton
+                        icon="edit"
+                        size={16}
+                        label={T(`Rename ${p.name}`, `「${p.name}」の名前を変更`)}
+                        onClick={() => setEditing({ id: p.id, name: p.name })}
+                      />
+                      <IconButton
+                        icon="trash"
+                        size={16}
+                        label={T(`Remove ${p.name}`, `「${p.name}」を削除`)}
+                        onClick={() =>
+                          show(
+                            <Confirm
+                              title={T(
+                                `Remove “${p.name}” from People?`,
+                                `「${p.name}」を話者リストから削除しますか？`,
+                              )}
+                              action={T("Remove", "削除")}
+                              onYes={() =>
+                                void attempt(
+                                  () => accountApi.removeSpeakerPerson(p.id),
+                                  T("Removed.", "削除しました。"),
+                                )
+                              }
+                            >
+                              {T(
+                                "Existing speaker names on past meetings stay as they are.",
+                                "過去の記録に付いている話者名はそのまま残ります。",
+                              )}
+                            </Confirm>,
+                          )
+                        }
+                      />
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="hint">
+            {T(
+              "No people yet. Add someone here, or rename a speaker in any transcript.",
+              "まだ登録されていません。ここで追加するか、文字起こしで話者名を変更してください。",
+            )}
+          </p>
+        ))}
+    </div>
+  );
+}
+
 const personal = (s: Session): Page[] => [
   { id: "", icon: "gear", name: T("Settings", "設定"), body: Account },
   { id: "preferences", icon: "sliders", name: T("Preferences", "環境設定"), body: Preferences },
@@ -711,6 +877,7 @@ const shared = (s: Session): Page[] => [
   },
   { id: "automations", icon: "bolt", name: T("Automations", "自動化"), body: Automations },
   { id: "templates", icon: "template", name: T("Template library", "テンプレート"), body: TemplateLibrary },
+  { id: "people", icon: "user", name: T("People", "話者リスト"), body: SpeakerPeople },
   { id: "vocabulary", icon: "list", name: T("My Vocabulary", "用語集"), body: Vocabulary },
   { id: "bookmarks", icon: "mark", name: T("Bookmarks", "ブックマーク"), body: BookmarkSettings },
   {

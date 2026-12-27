@@ -6,6 +6,13 @@ export type Person = {
   email: string | null;
   /** Changes with every new picture. null: none. */ picture: number | null;
 };
+/** A remembered speaker name shared across meetings in the workspace. */
+export type SpeakerPerson = {
+  id: string;
+  name: string;
+  meetings: number;
+  updatedAt: number;
+};
 export const ROLES = ["admin", "member"] as const;
 /** Admins change the workspace settings and everybody's role. */
 export type Role = (typeof ROLES)[number];

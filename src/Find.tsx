@@ -13,18 +13,20 @@ type Change = { idx: number; was: string; text: string };
 export function FindPanel({
   m,
   edits,
+  initial = "",
   onSeeking,
   onReload,
   onClose,
 }: {
   m: Meeting;
   edits: boolean;
+  initial?: string;
   onSeeking: (s: Seeking, start: number | null) => void;
   onReload: () => Promise<unknown>;
   onClose: () => void;
 }) {
   const { say } = useApp(),
-    [q, setQ] = useState(""),
+    [q, setQ] = useState(initial),
     [by, setBy] = useState(""),
     [exact, setExact] = useState(false),
     [at, setAt] = useState(0),

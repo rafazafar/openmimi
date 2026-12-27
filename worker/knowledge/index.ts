@@ -1,6 +1,6 @@
 import { configured } from "../aiConfig";
 import { Hono } from "hono";
-import type { Command, Knowledge } from "../../shared/knowledge";
+import type { Command, Knowledge, KnowledgeHit } from "../../shared/knowledge";
 import { folderLevel, reach } from "../access";
 import { bad, json, type App } from "../http";
 import * as repo from "../repositories/knowledge";
@@ -209,6 +209,39 @@ export function knowledgeHints(facts: ReturnType<typeof factOf>[]) {
     : "";
 }
 export const knowledge = new Hono<App>();
+knowledge.get("/knowledge", async (c) => {
+  const r = await reach(c.env.DB, c.var.user),
+    q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 200),
+    projectId = c.req.query("project") ?? "";
+  if (!q) return c.json<KnowledgeHit[]>([]);
+  const roots = [...r.rows.values()].filter(
+    (f) => f.parentId === null && folderLevel(r, f.id) > 0 && (!projectId || f.id === projectId),
+  );
+  const hits: KnowledgeHit[] = [];
+  for (const root of roots) {
+    const data = await repo.load(c.env.DB, root.id);
+    for (const entry of replay(data, 0).state.values()) {
+      if (entry.dismissed) continue;
+      const hay = [entry.title, entry.detail, entry.owner, ...(entry.aliases ?? [])].join("\n").toLowerCase();
+      if (!hay.includes(q)) continue;
+      hits.push({
+        id: entry.id,
+        projectId: root.id,
+        projectName: root.name,
+        kind: entry.kind,
+        title: entry.title,
+        detail: entry.detail,
+        owner: entry.owner,
+        due: entry.due,
+        status: entry.status,
+        at: entry.at,
+      });
+    }
+  }
+  hits.sort((a, b) => b.at - a.at);
+  c.header("Cache-Control", "private, no-store");
+  return c.json(hits.slice(0, 40));
+});
 const path = "/projects/:id/knowledge";
 knowledge.use(path, async (c, next) => {
   const r = await reach(c.env.DB, c.var.user),

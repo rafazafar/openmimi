@@ -71,6 +71,17 @@ function srtTime(seconds: number): string {
 export const EXPORTS = { md: "Markdown with minutes", txt: "Plain text", srt: "Subtitles (SRT)" } as const;
 export type ExportFormat = keyof typeof EXPORTS;
 
+/** Clean Markdown recap of just the minutes, ready to paste into chat or email. */
+export function exportMinutes(
+  m: Pick<Meeting, "id" | "name" | "createdAt" | "summary">,
+  origin?: string,
+): string {
+  if (!m.summary) return "";
+  const date = new Date(m.createdAt).toISOString().slice(0, 10),
+    link = origin ? `${origin.replace(/\/$/, "")}/m/${m.id}` : "";
+  return `# ${m.name}\n\n${date}${link ? ` · ${link}` : ""}\n\n${summaryText(m.summary).trimEnd()}\n`;
+}
+
 export function exportMeeting(m: Meeting, format: ExportFormat, words: Words = ENGLISH): string {
   const who = (s: Segment) => speakerName(m.speakers, s.speaker, words);
   if (format === "srt" && m.timed === false) return "";

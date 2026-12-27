@@ -1,4 +1,10 @@
-import type { CalendarChoice, CalendarProvider, CalendarView } from "../../shared/calendar";
+import type {
+  CalendarChoice,
+  CalendarMode,
+  CalendarProvider,
+  CalendarRule,
+  CalendarView,
+} from "../../shared/calendar";
 import { call, read } from "./transport";
 
 export const calendarApi = {
@@ -13,4 +19,18 @@ export const calendarApi = {
   chooseCalendars: (provider: CalendarProvider, ids: string[]) =>
     call(`/calendar/${provider}/calendars`, "PUT", { ids }),
   disconnectCalendar: (provider: CalendarProvider) => call(`/calendar/${provider}`, "DELETE"),
+  rules: () => read<CalendarRule[]>("/calendar/rules"),
+  addRule: async (rule: {
+    pattern: string;
+    folderId: string | null;
+    template?: string | null;
+    mode: CalendarMode;
+  }) => ((await (await call("/calendar/rules", "POST", rule)).json()) as { id: string }).id,
+  changeRule: (
+    id: string,
+    change: { pattern?: string; folderId?: string | null; template?: string | null; mode?: CalendarMode },
+  ) => call(`/calendar/rules/${id}`, "PATCH", change),
+  removeRule: (id: string) => call(`/calendar/rules/${id}`, "DELETE"),
+  setAutoJoin: (eventId: string, enabled: boolean, folderId?: string | null) =>
+    call("/calendar/autojoin", "PUT", { eventId, enabled, folderId: folderId ?? null }),
 };

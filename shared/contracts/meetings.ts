@@ -22,7 +22,7 @@ export const segmentEdit = {
 export const speakerEdit = {
   method: "PUT",
   path: "/meetings/:id/speakers/:speaker",
-  input: v.object({ name: text("Name", 80) }),
+  input: v.object({ name: text("Name", 80), personId: v.optional(v.nullable(text("Person", 80))) }),
   output: v.void(),
 } as const;
 const invalid = "These are not valid minutes.";

@@ -2,19 +2,30 @@ import * as queries from "./repositories/calendar";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import {
+  CALENDAR_MODES,
   type CalendarAccount,
   type CalendarChoice,
   type CalendarEvent,
+  type CalendarMode,
   type CalendarProvider,
+  type CalendarRule,
   type CalendarView,
   findCall,
   isCalendar,
+  matchCalendarRule,
+  MAX_CALENDAR_RULES,
   MAX_CHOSEN,
   type Outcome,
   safeLink,
   serviceOf,
 } from "../shared/calendar";
-import { type App, bad, json } from "./http";
+import { meetLink, type Call } from "../shared/runner";
+import type { Language } from "../shared/meetings";
+import { reach } from "./access";
+import type { User } from "./auth";
+import { type App, bad, changedOne, json, text } from "./http";
+import { needFolder } from "./library";
+import { pickTemplate } from "./minutes";
 
 type Found = Omit<CalendarEvent, "record">;
 type Listed = Omit<CalendarChoice, "on">;
@@ -421,7 +432,119 @@ async function choices(c: Context<App>): Promise<CalendarChoice[] | null> {
   }
 }
 
+const isMode = (v: unknown): v is CalendarMode =>
+  typeof v === "string" && (CALENDAR_MODES as readonly string[]).includes(v);
+
+type AutoJoinRow = { eventId: string; folderId: string | null; enabled: number };
+
+function enrichEvents(
+  events: Found[],
+  recorded: Map<string, string>,
+  rules: CalendarRule[],
+  overrides: Map<string, AutoJoinRow>,
+): CalendarEvent[] {
+  return events.map((e) => {
+    const matched = matchCalendarRule(e.title, rules),
+      override = overrides.get(e.id),
+      canBot = Boolean(e.join && meetLink(e.join));
+    return {
+      ...e,
+      record: recorded.get(e.id) ?? null,
+      folderId: override?.folderId ?? matched?.folderId ?? null,
+      template: matched?.template ?? null,
+      ruleMode: matched?.mode ?? null,
+      autoJoin: canBot ? (override ? override.enabled === 1 : matched?.mode === "bot") : false,
+    };
+  });
+}
+
 export const calendar = new Hono<App>()
+  .get("/calendar/rules", async (c) => {
+    if (!c.var.user.personal) throw bad("Personal accounts need Cloudflare Access.", 403);
+    return c.json((await queries.listRules(c.env.DB, c.var.user.id).all<CalendarRule>()).results);
+  })
+  .post("/calendar/rules", async (c) => {
+    if (!c.var.user.personal) throw bad("Personal accounts need Cloudflare Access.", 403);
+    const b = await json(c),
+      pattern = text(b.pattern, "Event title match", 120),
+      mode = b.mode === undefined ? "remind" : b.mode;
+    if (!isMode(mode)) throw bad("Unknown mode.");
+    const folderId =
+      b.folderId === null || b.folderId === undefined || b.folderId === ""
+        ? null
+        : text(b.folderId, "Folder", 80);
+    if (folderId) needFolder(await reach(c.env.DB, c.var.user), folderId, 2);
+    const template = b.template ? await pickTemplate(c.env.DB, c.var.user, b.template) : null;
+    if (!folderId && mode === "none") throw bad("Choose a project or an action for this rule.");
+    const id = crypto.randomUUID(),
+      { meta } = await queries
+        .insertRule(
+          c.env.DB,
+          id,
+          c.var.user.id,
+          pattern,
+          folderId,
+          template,
+          mode,
+          Date.now(),
+          MAX_CALENDAR_RULES,
+        )
+        .run();
+    if (!meta.changes) throw bad(`There can be at most ${MAX_CALENDAR_RULES} calendar rules.`);
+    return c.json({ id }, 201);
+  })
+  .patch("/calendar/rules/:id", async (c) => {
+    if (!c.var.user.personal) throw bad("Personal accounts need Cloudflare Access.", 403);
+    const b = await json(c),
+      pattern = b.pattern === undefined ? null : text(b.pattern, "Event title match", 120),
+      mode =
+        b.mode === undefined
+          ? null
+          : isMode(b.mode)
+            ? b.mode
+            : (() => {
+                throw bad("Unknown mode.");
+              })(),
+      folderId =
+        b.folderId === undefined
+          ? undefined
+          : b.folderId === null || b.folderId === ""
+            ? null
+            : text(b.folderId, "Folder", 80);
+    if (folderId) needFolder(await reach(c.env.DB, c.var.user), folderId, 2);
+    const template =
+      b.template === undefined
+        ? undefined
+        : b.template
+          ? await pickTemplate(c.env.DB, c.var.user, b.template)
+          : null;
+    changedOne(
+      await queries
+        .editRule(c.env.DB, c.req.param("id"), c.var.user.id, pattern, folderId, template, mode)
+        .run(),
+    );
+    return c.body(null, 204);
+  })
+  .delete("/calendar/rules/:id", async (c) => {
+    if (!c.var.user.personal) throw bad("Personal accounts need Cloudflare Access.", 403);
+    changedOne(await queries.removeRule(c.env.DB, c.req.param("id"), c.var.user.id).run());
+    return c.body(null, 204);
+  })
+  .put("/calendar/autojoin", async (c) => {
+    if (!c.var.user.personal) throw bad("Personal accounts need Cloudflare Access.", 403);
+    const b = await json(c),
+      eventId = text(b.eventId, "Event", 1200);
+    if (typeof b.enabled !== "boolean") throw bad("Unknown setting.");
+    const folderId =
+      b.folderId === null || b.folderId === undefined || b.folderId === ""
+        ? null
+        : text(b.folderId, "Folder", 80);
+    if (folderId) needFolder(await reach(c.env.DB, c.var.user), folderId, 2);
+    await queries
+      .setAutoJoin(c.env.DB, c.var.user.id, eventId, folderId, Number(b.enabled), Date.now())
+      .run();
+    return c.body(null, 204);
+  })
   .get("/calendar/:provider/calendars", async (c) => c.json(await choices(c)))
   .put("/calendar/:provider/calendars", async (c) => {
     const all = await choices(c),
@@ -495,16 +618,87 @@ export const calendar = new Hono<App>()
       }),
     );
     const events = read.flatMap((r) => r.events).sort((a, b) => a.start - b.start || a.end - b.end);
+    const eventIds = JSON.stringify(events.map((e) => e.id));
     // The latest comes last, so it wins.
-    const records = await queries
-      .linkedMeetings(c.env.DB, id, JSON.stringify(events.map((e) => e.id)))
-      .all<{ id: string; event: string }>();
-    const recorded = new Map(records.results.map((r) => [r.event, r.id]));
+    const [records, ruleRows, overrideRows] = await Promise.all([
+      queries.linkedMeetings(c.env.DB, id, eventIds).all<{ id: string; event: string }>(),
+      queries.listRules(c.env.DB, id).all<CalendarRule>(),
+      queries.listAutoJoin(c.env.DB, id, eventIds).all<AutoJoinRow>(),
+    ]);
+    const recorded = new Map(records.results.map((r) => [r.event, r.id])),
+      overrides = new Map(overrideRows.results.map((r) => [r.eventId, r]));
     return c.json<CalendarView>({
       accounts: read.map((r) => r.account),
-      events: events.map((e) => ({ ...e, record: recorded.get(e.id) ?? null })),
+      events: enrichEvents(events, recorded, ruleRows.results, overrides),
+      ...(ruleRows.results.length ? { rules: ruleRows.results } : {}),
     });
   });
+
+/** Runs on the 5-minute schedule to dispatch self-hosted bots for upcoming Google Meet events with auto-join enabled. */
+export async function dispatchScheduledBots(
+  env: Env,
+  enqueue: (
+    env: Env,
+    user: User,
+    call: Call,
+    folder?: unknown,
+    event?: unknown,
+    language?: Language,
+  ) => Promise<string>,
+) {
+  const { results: users } = await queries
+    .usersWithAutoJoin(env.DB)
+    .all<{ id: string; email: string | null; name: string }>();
+  if (!users.length) return;
+  const now = Date.now(),
+    from = now - 2 * 60_000,
+    to = now + 6 * 60_000;
+  for (const u of users) {
+    try {
+      const { results: rows } = await queries.list(env.DB, u.id).all<Row>();
+      const read = await Promise.all(
+        rows.flatMap((row) => {
+          const client = isCalendar(row.provider) && PROVIDERS[row.provider].app(env);
+          return client ? [readCalendar(env, u.id, row, client, from, to)] : [];
+        }),
+      );
+      const events = read.flatMap((r) => r.events).filter((e) => e.start <= to && e.end > now && e.join);
+      if (!events.length) continue;
+      const eventIds = JSON.stringify(events.map((e) => e.id));
+      const [records, ruleRows, overrideRows] = await Promise.all([
+        queries.linkedMeetings(env.DB, u.id, eventIds).all<{ id: string; event: string }>(),
+        queries.listRules(env.DB, u.id).all<CalendarRule>(),
+        queries.listAutoJoin(env.DB, u.id, eventIds).all<AutoJoinRow>(),
+      ]);
+      const recorded = new Map(records.results.map((r) => [r.event, r.id])),
+        overrides = new Map(overrideRows.results.map((r) => [r.eventId, r]));
+      const user: User = {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        picture: null,
+        settings: {},
+        personal: true,
+        admin: false,
+      };
+      for (const ev of enrichEvents(events, recorded, ruleRows.results, overrides)) {
+        if (!ev.autoJoin || ev.record || !ev.join) continue;
+        const url = meetLink(ev.join);
+        if (!url) continue;
+        await enqueue(
+          env,
+          user,
+          { service: "meet", url, locale: "en" },
+          ev.folderId ?? undefined,
+          { id: ev.id, title: ev.title || "Meeting" },
+          "auto",
+        ).catch(() => undefined);
+      }
+    } catch (e) {
+      console.error("Scheduled calendar auto-join failed", u.id, e);
+    }
+  }
+}
 
 /** What a new record keeps of the event it was made from. Anything wrong with it is left out, because a long recording must not be lost over it. */
 export function eventOf(v: unknown): { id: string; title: string } | null {
