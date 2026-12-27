@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import { installCapture, join } from "./meet.ts";
+import { installCapture, join, meetSignals } from "./meet.ts";
 
 test(
   "admission and notice precede capture, refusal and timeout never record",
@@ -23,6 +23,8 @@ test(
       const failure = await join(page, true, new AbortController().signal, (p) => phases.push(p), 100);
       assert.equal(failure, result === "accepted" ? undefined : result);
       assert.deepEqual(phases, result === "accepted" ? ["lobby", "recording"] : ["lobby"]);
+      await page.setContent("<p>Private name: Sign in to join</p>");
+      assert.deepEqual(await meetSignals(page), ["sign-in-required"]);
       await page.close();
     }
   },

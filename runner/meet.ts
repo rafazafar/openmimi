@@ -8,6 +8,7 @@ export async function join(
   signal: AbortSignal,
   phase: (p: Phase) => void,
   timeout = 600000,
+  step: (stage: string) => void = () => {},
 ): Promise<Failure | undefined> {
   const name = ja ? "OpenMimi • 録音中" : "OpenMimi • Recording";
   const input = page.getByRole("textbox", { name: /your name|名前/i }).first();
@@ -16,8 +17,11 @@ export async function join(
     .first();
   const leave = page.getByRole("button", { name: /leave call|通話から退出/i }).first();
   const ask = page.getByRole("button", { name: /ask to join|join now|参加をリクエスト|今すぐ参加/i }).first();
+  step("guest-name");
   await input.fill(name, { timeout: 30000 });
+  step("request-entry");
   await ask.click({ timeout: 15000 });
+  step("admission");
   phase("lobby");
   const deadline = Date.now() + timeout;
   while (!(await leave.isVisible())) {
@@ -26,16 +30,20 @@ export async function join(
     if (Date.now() >= deadline) return "not-admitted";
     await wait(250);
   }
+  step("open-chat");
   await page
     .getByRole("button", { name: /chat with everyone|chat with all|参加者全員とチャット/i })
     .first()
     .click({ timeout: 10000 });
   const message = ja ? "🔴 OpenMimi がこの会議を録音中です。" : "🔴 OpenMimi is recording this meeting.";
   const chat = page.locator("textarea,[contenteditable=true]").last();
+  step("write-notice");
   await chat.fill(message, { timeout: 5000 });
   await chat.press("Enter");
+  step("confirm-notice");
   await page.getByText(message, { exact: true }).last().waitFor({ timeout: 5000 });
   if (signal.aborted || !(await leave.isVisible())) return;
+  step("capture");
   phase("recording");
   await page.evaluate(() => window.startCapture());
   while (!signal.aborted && (await leave.isVisible())) await wait(400);
@@ -48,6 +56,30 @@ declare global {
     receivePCM: (data: string) => void;
   }
 }
+// Only emit fixed labels. Playwright exception messages can contain private call data.
+export async function meetSignals(page: Page) {
+  const signals: string[] = [];
+  for (const [label, pattern] of [
+    ["sign-in-required", /sign in to join|must sign in|sign in with a google account|ログインが必要/i],
+    ["guest-blocked", /can.t join|not allowed to join|can.t enter|参加できません/i],
+    ["invalid-code", /invalid meeting|check your meeting code|meeting code.*expired/i],
+    ["unsupported-browser", /browser.*(supported|compatible)|use a supported browser/i],
+    ["verification", /not a robot|verify you.re human|unusual traffic/i],
+    ["permission-prompt", /allow.*microphone|continue without microphone|use microphone and camera/i],
+    ["join-button", /ask to join|join now|参加をリクエスト|今すぐ参加/i],
+  ] as const) {
+    if (
+      await page
+        .getByText(pattern)
+        .first()
+        .isVisible()
+        .catch(() => false)
+    )
+      signals.push(label);
+  }
+  return signals;
+}
+
 export async function meet(
   url: string,
   ja: boolean,
@@ -57,6 +89,13 @@ export async function meet(
 ) {
   if (!meetLink(url) || meetLink(url) !== url) return "refused";
   if (signal.aborted) return;
+  const started = Date.now();
+  let stage = "launch";
+  const step = (next: string) => {
+    stage = next;
+    console.info("Meet", stage, Date.now() - started, "ms");
+  };
+  step("launch");
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "en_US.UTF-8" },
@@ -69,30 +108,59 @@ export async function meet(
   }
   const close = () => void browser.close();
   signal.addEventListener("abort", close, { once: true });
+  let page: Page | undefined;
+  let blockedNavigation = false;
   try {
-    const page = await browser.newPage({ locale: "en-US", permissions: [], serviceWorkers: "block" });
+    step("create-page");
+    page = await browser.newPage({ locale: "en-US", permissions: [], serviceWorkers: "block" });
     await page.route("**/*", (route) => {
       const u = new URL(route.request().url());
       const allowed =
         u.protocol === "https:" &&
         !u.port &&
         /(^|\.)(google\.com|googleapis\.com|gstatic\.com|googleusercontent\.com)$/.test(u.hostname);
+      if (route.request().isNavigationRequest() && u.hostname !== "meet.google.com") blockedNavigation = true;
       return allowed && (!route.request().isNavigationRequest() || u.hostname === "meet.google.com")
         ? route.continue()
         : route.abort();
     });
     let recording = false;
     await page.exposeFunction("receivePCM", (data: string) => {
-      if (recording && !signal.aborted && page.url().startsWith(url)) push(Buffer.from(data, "base64"));
+      if (recording && !signal.aborted && page?.url().startsWith(url)) push(Buffer.from(data, "base64"));
     });
     await installCapture(page);
-    await page.goto(url, { waitUntil: "domcontentloaded" });
-    return await join(page, ja, signal, (p) => {
-      recording = p === "recording";
-      phase(p);
+    step("navigate");
+    const response = await page.goto(url, { waitUntil: "domcontentloaded" });
+    console.info("Meet HTTP", response?.status());
+    const result = await join(
+      page,
+      ja,
+      signal,
+      (p) => {
+        recording = p === "recording";
+        phase(p);
+      },
+      undefined,
+      step,
+    );
+    if (result) console.warn("Meet", stage, result, Date.now() - started, "ms");
+    return result;
+  } catch (error) {
+    if (signal.aborted) return;
+    const kind =
+      error instanceof Error
+        ? (error.message.match(/net::ERR_[A-Z_]+/)?.[0] ??
+          (error.name === "TimeoutError" ? "timeout" : "browser-error"))
+        : "unknown";
+    const signals = page && !page.isClosed() ? await meetSignals(page) : ["page-unavailable"];
+    console.error("Meet failed", {
+      stage,
+      kind,
+      elapsedMs: Date.now() - started,
+      blockedNavigation,
+      signals,
     });
-  } catch {
-    return signal.aborted ? undefined : "refused";
+    return "refused";
   } finally {
     signal.removeEventListener("abort", close);
     await browser.close();
