@@ -50,11 +50,33 @@ function GoogleSession({ runner, logout }: { runner: Online; logout: boolean }) 
   const { show } = useApp();
   const [state, set] = useState("idle"),
     [frame, display] = useState("");
+  const [pasteHint, setPasteHint] = useState("");
   const socket = useRef<WebSocket | null>(null);
   const screen = useRef<HTMLCanvasElement>(null);
   const send = (input: object) => {
     if (socket.current?.readyState === 1) socket.current.send(JSON.stringify(input));
   };
+  function paste(value: string) {
+    const text = value.replace(/[\r\n]+$/, "");
+    if (!text || text.length > 512 || /[\x00-\x1f\x7f]/.test(text)) {
+      setPasteHint(T("Paste one line of up to 512 characters.", "512 文字以内の 1 行を貼り付けてください。"));
+      return;
+    }
+    send({ text });
+    setPasteHint("");
+    screen.current?.focus({ preventScroll: true });
+  }
+  async function pasteFromClipboard() {
+    try {
+      const value = await navigator.clipboard.readText();
+      if (screen.current) paste(value);
+    } catch {
+      screen.current?.focus({ preventScroll: true });
+      setPasteHint(
+        T("Select a field and press ⌘V or Ctrl+V.", "入力欄を選び、⌘V または Ctrl+V を押してください。"),
+      );
+    }
+  }
   useEffect(
     () => () => {
       socket.current?.close();
@@ -108,6 +130,11 @@ function GoogleSession({ runner, logout }: { runner: Online; logout: boolean }) 
             {T("Close", "閉じる")}
           </button>
           {state === "active" && (
+            <button type="button" className="button" onClick={pasteFromClipboard}>
+              {T("Paste", "貼り付け")}
+            </button>
+          )}
+          {state === "active" && (
             <button className="button primary" onClick={() => send({ action: "verify" })}>
               {T("Verify sign-in", "ログインを確認")}
             </button>
@@ -136,10 +163,11 @@ function GoogleSession({ runner, logout }: { runner: Online; logout: boolean }) 
         <>
           <p>
             {T(
-              "Sign in within 10 minutes. When Google Meet opens, select Verify sign-in. Closing this window cancels setup.",
-              "10 分以内にログインしてください。Google Meet が開いたら「ログインを確認」を選択してください。画面を閉じると設定を中止します。",
+              "Select a field, then type or use Paste. Sign in within 10 minutes. When Meet opens, select Verify sign-in.",
+              "入力欄を選び、入力または貼り付けをしてください。10 分以内にログインし、Google Meet が開いたら「ログインを確認」を選択してください。画面を閉じると設定を中止します。",
             )}
           </p>
+          {pasteHint && <p role="alert">{pasteHint}</p>}
           <canvas
             ref={screen}
             tabIndex={0}
@@ -159,7 +187,7 @@ function GoogleSession({ runner, logout }: { runner: Online; logout: boolean }) 
             }}
             onPaste={(e) => {
               e.preventDefault();
-              send({ text: e.clipboardData.getData("text/plain").slice(0, 512) });
+              paste(e.clipboardData.getData("text/plain"));
             }}
             onWheel={(e) => send({ scroll: e.deltaY })}
           />

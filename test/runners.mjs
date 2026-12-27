@@ -43,13 +43,38 @@ await withBrowser(async (browser) => {
       if (pathname.startsWith("/api/")) return route.fulfill({ json: fixtures[pathname] ?? [] });
       return route.fulfill({ path: "dist/index.html" });
     });
+    const sent = [];
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { readText: async () => "paste-test+123@example.invalid\r\n" },
+      });
+    });
+    await page.routeWebSocket("**/api/runners/key/node1/google", (ws) => {
+      ws.onMessage((data) => {
+        const input = JSON.parse(String(data));
+        if (input.action === "login") ws.send("frame:fixture");
+        else sent.push(input);
+      });
+    });
     await page.goto(origin + "/settings/runners");
     await page.getByText(/discord 1\/2/).waitFor();
     await page.getByRole("button", { name: ja ? "Google にログイン" : "Sign in to Google" }).click();
+    await page.getByRole("button", { name: ja ? "ランナーのブラウザを開く" : "Open runner browser" }).click();
+    await page.getByRole("button", { name: ja ? "貼り付け" : "Paste", exact: true }).click();
+    await page.locator("dialog canvas:focus").waitFor();
+    await page.locator("dialog canvas").evaluate((el) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "second-test");
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
+    });
+    await page.getByRole("button", { name: ja ? "ログインを確認" : "Verify sign-in" }).waitFor();
     await page
-      .getByRole("button", { name: ja ? "ランナーのブラウザを開く" : "Open runner browser" })
-      .waitFor();
-    await page.keyboard.press("Escape");
+      .locator("dialog button")
+      .filter({ hasText: ja ? "閉じる" : "Close" })
+      .last()
+      .click();
+    await page.locator("dialog canvas").waitFor({ state: "detached" });
+    assert.deepEqual(sent, [{ text: "paste-test+123@example.invalid" }, { text: "second-test" }]);
     await page.locator(".runner-form input").fill("home");
     assert.equal(await page.locator(".runner-form input[type=checkbox]").count(), 0);
     await page.locator(".runner-form button").click();
