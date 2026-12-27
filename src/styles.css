@@ -103,8 +103,36 @@ dialog footer .button { min-width: 80px; }
 .dropzone input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .keys > div:has(dt) { display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
 .keys dd { display: flex; gap: 4px; }
+.event .project-pill { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 99px; font-size: 11px; line-height: 18px; background: var(--fill); color: var(--body); vertical-align: middle; }
+.calendar-rules { display: grid; gap: 14px; }
+.calendar-rules .rule-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--shell); }
+.calendar-rules .rule-form > .button { justify-self: start; }
+.calendar-rules .rule-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.calendar-rules .rule-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 6px; }
+.calendar-rules .rule-list li > div { display: grid; gap: 2px; min-width: 0; }
+.calendar-rules .rule-list small { color: var(--muted); font-size: 12px; }
+.agenda header .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.speaker-combo { position: relative; display: inline-flex; align-items: center; }
+.speaker-menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; min-width: 210px; max-width: 280px; max-height: 220px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); box-shadow: 0 8px 24px rgb(5 8 13 / .14); }
+.speaker-menu button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 6px; font-size: 13px; text-align: left; }
+.speaker-menu button:hover, .speaker-menu button.active { background: var(--blue-pale); color: var(--blue); }
+.speaker-menu small { color: var(--muted); font-size: 11px; flex: none; }
+.notice-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+.error-hint { display: block; margin-top: 2px; color: inherit; opacity: .85; }
+.pipeline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); margin-bottom: 12px; }
+.pipeline ol { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.pipeline li { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.pipeline li.done { color: var(--ink); }
+.pipeline li.done .icon { color: var(--blue); }
+.pipeline li.active { color: var(--blue); font-weight: 500; }
+.pipeline li .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--edge); }
 .finder { display: grid; gap: 8px; }
 .finder .search input { min-height: 40px; }
+.finder-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.finder-chip { height: 28px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 99px; font-size: 12px; color: var(--body); background: var(--card); }
+.finder-chip.on { border-color: var(--blue); color: var(--blue); background: var(--blue-pale); font-weight: 500; }
+.finder-select, .finder-speaker { height: 28px; padding: 0 8px; border: 1px solid var(--edge); border-radius: 6px; font-size: 12px; background: var(--card); color: var(--ink); max-width: 160px; }
+.finder .at-badge, .finder .kind-tag { display: inline-block; padding: 0 5px; border-radius: 4px; font-size: 11px; line-height: 16px; background: var(--fill); color: var(--body); font-variant-numeric: tabular-nums; }
 .finder ul { max-height: min(420px, 55dvh); overflow-y: auto; }
 .finder li a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: 6px; }
 .finder li a:hover, .finder li a:focus-visible { background: var(--blue-pale); outline-offset: -2px; }

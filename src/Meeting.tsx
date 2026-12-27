@@ -11,11 +11,14 @@ import {
 import { saveVersion, selectVersion } from "../shared/summaryVersions";
 import type { Bookmark } from "../shared/notes";
 import { readLink } from "../shared/links";
-import { clock, exportMeeting } from "../shared/transcript";
+import { clock, exportMeeting, exportMinutes } from "../shared/transcript";
 import { ENGINES } from "../shared/accounts";
 import { folderPath } from "../shared/library";
 import { isWorking, type Language, type Meeting } from "../shared/meetings";
+import { accountApi } from "./api/account";
+import { knowledgeApi } from "./api/knowledge";
 import { meetingsApi } from "./api/meetings";
+import { minutesApi } from "./api/minutes";
 import { reportsApi } from "./api/reports";
 import { notesApi } from "./api/notes";
 import { sharingApi } from "./api/sharing";
@@ -34,12 +37,13 @@ import { MicrophoneSetup } from "./MicrophoneSetup";
 import { length, message, said, spokenName, T, usePrefs, when, words } from "./prefs";
 import { Sidebar } from "./Shell";
 import { seenName, useApp } from "./store";
-import { type Jump, type Seeking, Transcript } from "./Transcript";
+import { type Jump, type Seeking, type SpeakerSuggestion, Transcript } from "./Transcript";
 import { useTranslation, withTranslation } from "./Translate";
 import {
   Dialog,
   Empty,
   FileIcon,
+  go,
   Icon,
   IconButton,
   type IconName,
@@ -64,12 +68,17 @@ const PANELS = (): [Panel, IconName, string][] => [
 ];
 
 export function MeetingPage({ id }: { id: string }) {
-  const { changed, folders, show, version, say, session } = useApp(),
+  const { changed, folders, show, version, say, session, people, rescued, sendSaved } = useApp(),
     actions = useActions(),
     { lang } = usePrefs();
+  const [notifyReady, setNotifyReady] = useState(false),
+    [knownSpeakers, setKnownSpeakers] = useState<SpeakerSuggestion[]>([]),
+    [projectPeople, setProjectPeople] = useState<SpeakerSuggestion[]>([]),
+    wasWorking = useRef(false);
   const fromKnowledge = new URLSearchParams(location.search),
     knowledgeProject = folders?.find((folder) => folder.root && folder.id === fromKnowledge.get("knowledge")),
-    knowledgeEntry = fromKnowledge.get("entry");
+    knowledgeEntry = fromKnowledge.get("entry"),
+    initialQuery = (fromKnowledge.get("q") ?? "").trim();
   const [record, setM] = useState<Meeting | null>(null),
     [problem, setProblem] = useState(""),
     [side, setSide] = useState<Side>("minutes"),
@@ -120,6 +129,22 @@ export function MeetingPage({ id }: { id: string }) {
     void load();
   }, [load, version]);
   const working = m !== null && (isWorking(m.status) || !!m.bot);
+  useEffect(() => {
+    if (wasWorking.current && !working && m && notifyReady && typeof Notification !== "undefined") {
+      setNotifyReady(false);
+      if (Notification.permission === "granted")
+        new Notification(m.name, {
+          body:
+            m.status === "failed"
+              ? T(
+                  "Processing failed. Open the meeting to retry.",
+                  "処理に失敗しました。開いて再試行してください。",
+                )
+              : T("Transcript and minutes are ready.", "文字起こしと議事録の準備ができました。"),
+        });
+    }
+    wasWorking.current = working;
+  }, [working, m, notifyReady]);
   useEffect(() => {
     if (!working) return;
     const t = setInterval(() => void load(), 2500);
@@ -177,16 +202,67 @@ export function MeetingPage({ id }: { id: string }) {
     [change, id],
   );
   const rename = useCallback(
-    (speaker: string, name: string) => change(meetingsApi.nameSpeaker(id, speaker, name)),
+    (speaker: string, name: string, personId?: string | null) =>
+      change(meetingsApi.nameSpeaker(id, speaker, name, personId)),
     [change, id],
   );
 
   const name = m?.name ?? seenName(id),
     path = folders && m ? folderPath(folders, m.folderId) : [],
+    rootProjectId = path[0]?.root ? path[0].id : null,
     hasText = Boolean(m?.segments.length),
     kept = m !== null && m.stored && m.status !== "uploading",
     edits = m?.level === 2,
     settled = m !== null && edits && !working && m.status !== "uploading";
+  useEffect(() => {
+    let stale = false;
+    accountApi
+      .speakerPeople()
+      .then((list) => {
+        if (!stale)
+          setKnownSpeakers(
+            list.map((p) => ({
+              id: p.id,
+              name: p.name,
+              hint:
+                p.meetings > 0 ? T(`${p.meetings} meetings`, `${p.meetings}件の記録`) : T("People", "話者"),
+            })),
+          );
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [version]);
+  useEffect(() => {
+    if (!rootProjectId) {
+      setProjectPeople([]);
+      return;
+    }
+    let stale = false;
+    knowledgeApi
+      .get(rootProjectId)
+      .then((data) => {
+        if (!stale)
+          setProjectPeople(
+            data.entries
+              .filter((e) => e.kind === "person" && !e.dismissed)
+              .map((e) => ({ name: e.title, hint: T("Project", "プロジェクト") })),
+          );
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [rootProjectId, version]);
+  const speakerSuggestions = useMemo<SpeakerSuggestion[]>(
+    () => [
+      ...knownSpeakers,
+      ...projectPeople,
+      ...people.map((p) => ({ name: p.name, hint: T("Member", "メンバー") })),
+    ],
+    [knownSpeakers, projectPeople, people],
+  );
   const current =
     m && m.timed !== false && (m.stored || m.link)
       ? m.segments.findLastIndex((s) => s.start <= time + 0.05)
@@ -196,6 +272,7 @@ export function MeetingPage({ id }: { id: string }) {
       <AgainDialog
         language={m!.language}
         hasText={hasText || !!m?.summary}
+        namedSpeakers={Object.keys(m?.speakers ?? {}).length}
         onRun={(l) => void change(meetingsApi.transcribe(id, l))}
       />,
     );
@@ -207,10 +284,18 @@ export function MeetingPage({ id }: { id: string }) {
       },
       () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true),
     );
+  const copyMinutes = () =>
+    void navigator.clipboard.writeText(exportMinutes(asShown(), location.origin)).then(
+      () => {
+        reportsApi.exported(id, "copy");
+        say(T("Minutes copied.", "議事録をコピーしました。"));
+      },
+      () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true),
+    );
 
   const kinds = useKinds(),
     kindsRef = useMemo(() => kinds, [JSON.stringify(kinds.all)]),
-    [finding, setFinding] = useState(false),
+    [finding, setFinding] = useState(Boolean(initialQuery)),
     [seeking, setSeeking] = useState<Seeking>(null),
     [target, setTarget] = useState<Target>(null),
     [fresh, setFresh] = useState<string | null>(null);
@@ -476,6 +561,7 @@ export function MeetingPage({ id }: { id: string }) {
                   icon: "link",
                   run: () => window.open(m.link!, "_blank", "noopener,noreferrer"),
                 },
+                !!m.summary && { label: T("Copy minutes", "議事録をコピー"), icon: "copy", run: copyMinutes },
                 hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy },
                 settled &&
                   (kept || !!m.link) && {
@@ -533,22 +619,80 @@ export function MeetingPage({ id }: { id: string }) {
       {m?.error && (
         <div className="notice bad" role="alert">
           <Icon n="alert" />
-          <p>{botError(m.error) ?? said(m.error)}</p>
+          <p>
+            {botError(m.error) ?? said(m.error)}
+            {failureHint(m.error) && <small className="error-hint"> {failureHint(m.error)}</small>}
+          </p>
+          <div className="notice-actions">
+            {edits && !working && !hasText && (kept || m.link) && (
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => void change(meetingsApi.transcribe(id, m.language))}
+              >
+                {T("Retry transcription", "文字起こしを再試行")}
+              </button>
+            )}
+            {edits && !working && hasText && !m.summary && session.summaries && (
+              <button
+                type="button"
+                className="button primary"
+                onClick={() =>
+                  void change(minutesApi.summarize(id, { language: m.minutesLanguage, template: m.template }))
+                }
+              >
+                {T("Retry minutes", "議事録を再試行")}
+              </button>
+            )}
+            {session.admin && (
+              <button type="button" className="button" onClick={() => go("/settings/ai")}>
+                {T("AI settings", "AI 設定")}
+              </button>
+            )}
+          </div>
         </div>
+      )}
+      {m && (m.status === "uploading" || isWorking(m.status)) && !m.bot && (
+        <PipelineBar
+          status={m.status}
+          summaries={session.summaries}
+          notify={notifyReady}
+          onNotify={async () => {
+            if (notifyReady) return setNotifyReady(false);
+            if (typeof Notification === "undefined") return;
+            const perm =
+              Notification.permission === "granted"
+                ? "granted"
+                : await Notification.requestPermission().catch(() => "denied" as const);
+            if (perm === "granted") {
+              setNotifyReady(true);
+              say(T("We will notify you when this meeting is ready.", "処理が完了したら通知します。"));
+            } else {
+              say(
+                T(
+                  "Browser notifications are blocked for this site.",
+                  "このサイトの通知がブロックされています。",
+                ),
+                true,
+              );
+            }
+          }}
+        />
       )}
       {m?.bot ? (
         <StopBot id={m.id} phase={m.bot} owner={!session.accounts || session.me?.id === m.ownerId} />
       ) : (
         m?.status === "uploading" && (
-          <div className="notice">
-            <Icon n="cloud" />
-            <p>
-              {T(
-                "This recording has not finished uploading. If it is not uploading in another tab, delete it and try again.",
-                "この録音のアップロードは完了していません。別のタブでアップロード中でなければ、削除してやり直してください。",
-              )}
-            </p>
-          </div>
+          <StuckUploadNotice
+            m={m}
+            rescued={rescued}
+            edits={Boolean(edits)}
+            onResume={async (saved) => {
+              await sendSaved(saved);
+              if (edits) await meetingsApi.remove(m.id).catch(() => undefined);
+            }}
+            onDelete={() => void actions.remove([m])}
+          />
         )
       )}
 
@@ -646,7 +790,29 @@ export function MeetingPage({ id }: { id: string }) {
                 </div>
               )}
               {m.status === "failed" && !hasText && (
-                <Empty art="wave" title={T("No transcript", "文字起こしはありません")}>
+                <Empty
+                  art="wave"
+                  title={T("No transcript", "文字起こしはありません")}
+                  action={
+                    edits && (kept || m.link) ? (
+                      <div className="row">
+                        <button
+                          type="button"
+                          className="button primary"
+                          onClick={() => void change(meetingsApi.transcribe(id, m.language))}
+                        >
+                          <Icon n="redo" size={14} />
+                          {T("Retry transcription", "文字起こしを再試行")}
+                        </button>
+                        {session.admin && (
+                          <button type="button" className="button" onClick={() => go("/settings/ai")}>
+                            {T("Switch AI provider", "AI プロバイダーを変更")}
+                          </button>
+                        )}
+                      </div>
+                    ) : undefined
+                  }
+                >
                   {T(
                     "Transcribing this recording failed. You can try again, or delete it.",
                     "この録音の文字起こしに失敗しました。もう一度試すか、削除してください。",
@@ -657,6 +823,7 @@ export function MeetingPage({ id }: { id: string }) {
                 <Transcript
                   m={m}
                   speakers={speakers}
+                  suggestions={speakerSuggestions}
                   current={current}
                   audio={audio}
                   jump={jump}
@@ -685,6 +852,7 @@ export function MeetingPage({ id }: { id: string }) {
           <FindPanel
             m={m}
             edits={settled}
+            initial={initialQuery}
             onSeeking={look}
             onReload={load}
             onClose={() => setFinding(false)}
@@ -813,13 +981,143 @@ function Title({ name, onSave }: { name: string; onSave: (t: string) => Promise<
   );
 }
 
+function failureHint(error: string): string {
+  const lower = error.toLowerCase();
+  if (/429|quota|allowance|neuron|rate.?limit|billing/.test(lower))
+    return T(
+      "The configured AI provider hit a quota or rate limit. Check billing or switch providers in AI settings.",
+      "設定中の AI プロバイダーが上限に達しました。課金状況を確認するか、AI 設定でプロバイダーを切り替えてください。",
+    );
+  if (/401|403|unauthor|api.?key|forbidden/.test(lower))
+    return T(
+      "The provider rejected the credentials. Verify the API key in AI settings.",
+      "プロバイダー認証に失敗しました。AI 設定で API キーを確認してください。",
+    );
+  return "";
+}
+
+function PipelineBar({
+  status,
+  summaries,
+  notify,
+  onNotify,
+}: {
+  status: Meeting["status"];
+  summaries: boolean;
+  notify: boolean;
+  onNotify: () => void;
+}) {
+  const steps = [
+    { id: "uploading", label: T("Upload", "アップロード") },
+    { id: "transcribing", label: T("Transcribe", "文字起こし") },
+    ...(summaries ? [{ id: "summarizing", label: T("Minutes", "議事録") }] : []),
+  ];
+  const current = Math.max(
+    0,
+    steps.findIndex((s) => s.id === status),
+  );
+  const canNotify = typeof Notification !== "undefined" && Notification.permission !== "denied";
+  return (
+    <div className="pipeline" role="status" aria-label={T("Processing progress", "処理状況")}>
+      <ol>
+        {steps.map((step, i) => {
+          const state = i < current ? "done" : i === current ? "active" : "todo";
+          return (
+            <li key={step.id} className={state}>
+              {state === "done" ? (
+                <Icon n="check" size={14} />
+              ) : state === "active" ? (
+                <span className="spin" aria-hidden="true" />
+              ) : (
+                <span className="dot" aria-hidden="true" />
+              )}
+              <span>{step.label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {canNotify && status !== "uploading" && (
+        <button
+          type="button"
+          className={`button small ${notify ? "primary" : ""}`}
+          aria-pressed={notify}
+          onClick={onNotify}
+        >
+          {notify ? T("Will notify when ready", "完了時に通知") : T("Notify when ready", "完了したら通知")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function StuckUploadNotice({
+  m,
+  rescued,
+  edits,
+  onResume,
+  onDelete,
+}: {
+  m: Meeting;
+  rescued: import("./recorder").Saved[];
+  edits: boolean;
+  onResume: (saved: import("./recorder").Saved) => Promise<void>;
+  onDelete: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const match =
+    rescued.find((r) => (r.name && r.name === m.name) || Math.abs(r.startedAt - m.createdAt) < 10 * 60_000) ??
+    rescued[0];
+  return (
+    <div className="notice">
+      <Icon n="cloud" />
+      <p>
+        {match
+          ? T(
+              "This upload did not finish, and an unsaved local recording was found on this device.",
+              "アップロードが完了していません。この端末に未送信のローカル録音が見つかりました。",
+            )
+          : T(
+              "This recording has not finished uploading. If it is not uploading in another tab, delete it and try again.",
+              "この録音のアップロードは完了していません。別のタブでアップロード中でなければ、削除してやり直してください。",
+            )}
+      </p>
+      <div className="notice-actions">
+        {match && (
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onResume(match);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {T("Resume local recording", "ローカル録音をアップロード")}
+          </button>
+        )}
+        {edits && (
+          <button type="button" className="button" disabled={busy} onClick={onDelete}>
+            {T("Delete", "削除")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AgainDialog({
   language,
   hasText,
+  namedSpeakers,
   onRun,
 }: {
   language: Language;
   hasText: boolean;
+  namedSpeakers: number;
   onRun: (l: Language) => void;
 }) {
   const { show } = useApp(),
@@ -845,6 +1143,14 @@ function AgainDialog({
         <span>{T("Spoken language", "話されている言語")}</span>
         <Select value={choice} options={languageChoices()} onChange={setChoice} />
       </label>
+      {namedSpeakers > 0 && (
+        <p className="problem">
+          {T(
+            `This meeting has ${namedSpeakers} renamed ${namedSpeakers === 1 ? "speaker" : "speakers"}. Re-transcribing clears speaker links, so they will need to be linked again.`,
+            `この記録には名前を付けた話者が${namedSpeakers}人います。再度文字起こしすると話者の紐づけが消えるため、やり直す必要があります。`,
+          )}
+        </p>
+      )}
       {hasText && (
         <p className="hint">
           {T(

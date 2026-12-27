@@ -16,7 +16,8 @@ import { effectiveRoute, languageFeatures, type Feature, type LanguageFeature } 
 import { analytics } from "./analytics";
 import { ask } from "./ask";
 import { COOKIE, missingSettings, passwordMatches, startSession, usesAccess, whoIs } from "./auth";
-import { calendar, calendarApps } from "./calendar";
+import { calendar, calendarApps, dispatchScheduledBots } from "./calendar";
+import { enqueue } from "./jobs";
 import { events } from "./events";
 import { type App, bad, json, signedIn, text } from "./http";
 import { library } from "./library";
@@ -156,6 +157,6 @@ site.notFound((c) => c.json({ error: "Not found." }, 404));
 export default Object.assign(site, {
   scheduled: (event: ScheduledController, env: Env) =>
     event.cron === "*/5 * * * *"
-      ? syncKnowledge(env)
+      ? Promise.all([syncKnowledge(env), dispatchScheduledBots(env, enqueue)]).then(() => undefined)
       : Promise.all([sweep(env), cleanup(env)]).then(() => undefined),
 });

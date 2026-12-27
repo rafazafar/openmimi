@@ -58,8 +58,15 @@ library.get("/meetings", async (c) => {
   const r = await mine(c),
     q = (c.req.query("q") ?? "").trim().slice(0, 200),
     folder = c.req.query("folder"),
+    speaker = (c.req.query("speaker") ?? "").trim().slice(0, 80),
     view = c.req.query("view") ?? "recent";
-  if (q) return c.json(await listMeetings(c.env.DB, r, { find: q }));
+  if (q || speaker) {
+    const scopedFolder = folder && folder !== "none" ? folder : undefined;
+    if (scopedFolder) needFolder(r, scopedFolder, 1);
+    return c.json(
+      await listMeetings(c.env.DB, r, { find: q, folder: scopedFolder, speaker: speaker || undefined }),
+    );
+  }
   if (folder !== undefined && folder !== "none") needFolder(r, folder, 1);
   if (folder !== undefined)
     return c.json(await listMeetings(c.env.DB, r, { folder: folder === "none" ? null : folder }));

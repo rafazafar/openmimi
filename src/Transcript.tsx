@@ -11,10 +11,11 @@ import { Icon, IconButton, Menu, Select } from "./ui";
 
 /** Words picked in one line. A selection over several lines has a part in each. */
 export type Part = { idx: number; start: number; quote: string };
+export type SpeakerSuggestion = { id?: string; name: string; hint?: string };
 type LineActions = {
   onSeek: (t: number) => void;
   onEdit: (idx: number, c: { text: string; speaker: string }) => Promise<boolean>;
-  onRename: (speaker: string, name: string) => Promise<boolean>;
+  onRename: (speaker: string, name: string, personId?: string | null) => Promise<boolean>;
   onRemoveBookmark: (bookmark: Bookmark) => void;
   onComment: (t: Target) => void;
   onMerge: (idx: number) => void;
@@ -28,6 +29,7 @@ export type Seeking = { pattern: RegExp; now: { idx: number; start: number } | n
 type Props = LineActions & {
   m: Meeting;
   speakers: string[];
+  suggestions?: SpeakerSuggestion[];
   current: number;
   jump: Jump;
   audio: RefObject<Media | null>;
@@ -356,6 +358,7 @@ type LineProps = LineActions & {
   now: boolean;
   names: Record<string, string>;
   speakers: string[];
+  suggestions?: SpeakerSuggestion[];
   locked: boolean;
   lang: string;
   highlights: Highlight[];
@@ -379,6 +382,7 @@ const Line = memo(function Line({
   now,
   names,
   speakers,
+  suggestions = [],
   locked,
   highlights,
   marks,
@@ -400,11 +404,26 @@ const Line = memo(function Line({
 }: LineProps) {
   const [editing, setEditing] = useState<{ text: string; speaker: string } | null>(null),
     [renaming, setRenaming] = useState<string | null>(null),
+    [activePick, setActivePick] = useState(0),
     [near, setNear] = useState(!canPoint);
-  const saveName = async () => {
-    const n = renaming?.trim();
-    if (n && n !== name) await onRename(s.speaker, n);
+  const query = renaming?.trim().toLowerCase() ?? "";
+  const matches = useMemo(() => {
+    if (renaming === null) return [];
+    const seen = new Set<string>();
+    return suggestions
+      .filter((item) => {
+        const key = item.name.trim().toLowerCase();
+        if (!key || seen.has(key)) return false;
+        if (query && !key.includes(query)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 8);
+  }, [renaming, query, suggestions]);
+  const saveName = async (chosen?: { name: string; id?: string }) => {
+    const n = (chosen?.name ?? renaming)?.trim();
     setRenaming(null);
+    if (n && (n !== name || chosen?.id)) await onRename(s.speaker, n, chosen?.id ?? null);
   };
   const open = () => {
       if (!locked) setEditing({ text: s.text, speaker: s.speaker });
@@ -421,24 +440,62 @@ const Line = memo(function Line({
           {Array.from(name)[0]?.toUpperCase()}
         </span>
         {renaming !== null ? (
-          <input
-            className="speaker"
-            aria-label={T(
-              "Speaker name, used for all of their lines",
-              "話者名（この話者のすべての発言に反映）",
+          <span className="speaker-combo">
+            <input
+              className="speaker"
+              role="combobox"
+              aria-expanded={matches.length > 0}
+              aria-autocomplete="list"
+              aria-label={T(
+                "Speaker name, used for all of their lines",
+                "話者名（この話者のすべての発言に反映）",
+              )}
+              autoFocus
+              maxLength={80}
+              value={renaming}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                setRenaming(e.target.value);
+                setActivePick(0);
+              }}
+              onBlur={() => void saveName()}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "ArrowDown" && matches.length) {
+                  e.preventDefault();
+                  setActivePick((i) => (i + 1) % matches.length);
+                } else if (e.key === "ArrowUp" && matches.length) {
+                  e.preventDefault();
+                  setActivePick((i) => (i - 1 + matches.length) % matches.length);
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  const exact = matches.find((x) => x.name.toLowerCase() === query);
+                  void saveName(exact ?? (matches[activePick] && query ? matches[activePick] : undefined));
+                } else if (e.key === "Escape") {
+                  setRenaming(null);
+                }
+              }}
+            />
+            {matches.length > 0 && (
+              <ul className="speaker-menu" role="listbox" aria-label={T("Known people", "登録済みの話者")}>
+                {matches.map((item, idx) => (
+                  <li key={`${item.id ?? ""}:${item.name}`} role="option" aria-selected={idx === activePick}>
+                    <button
+                      type="button"
+                      className={idx === activePick ? "active" : ""}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        void saveName(item);
+                      }}
+                    >
+                      <span>{item.name}</span>
+                      {item.hint && <small>{item.hint}</small>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
-            autoFocus
-            maxLength={80}
-            value={renaming}
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => setRenaming(e.target.value)}
-            onBlur={() => void saveName()}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter") e.currentTarget.blur();
-              if (e.key === "Escape") setRenaming(null);
-            }}
-          />
+          </span>
         ) : (
           <button
             type="button"

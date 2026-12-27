@@ -44,3 +44,82 @@ export function linkedMeetings(db: D1Database, user: string, events: string) {
     )
     .bind(user, events);
 }
+export function listRules(db: D1Database, user: string) {
+  return db
+    .prepare(
+      "SELECT id, pattern, folder_id AS folderId, template, mode, created_at AS createdAt FROM calendar_rules WHERE user_id = ? ORDER BY created_at",
+    )
+    .bind(user);
+}
+export function insertRule(
+  db: D1Database,
+  id: string,
+  user: string,
+  pattern: string,
+  folderId: string | null,
+  template: string | null,
+  mode: string,
+  now: number,
+  limit: number,
+) {
+  return db
+    .prepare(
+      "INSERT INTO calendar_rules SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT count(*) FROM calendar_rules WHERE user_id = ?2) < ?8",
+    )
+    .bind(id, user, pattern, folderId, template, mode, now, limit);
+}
+export function editRule(
+  db: D1Database,
+  id: string,
+  user: string,
+  pattern: string | null,
+  folderId: string | null | undefined,
+  template: string | null | undefined,
+  mode: string | null,
+) {
+  return db
+    .prepare(
+      "UPDATE calendar_rules SET pattern = COALESCE(?3, pattern), folder_id = iif(?4, ?5, folder_id), template = iif(?6, ?7, template), mode = COALESCE(?8, mode) WHERE id = ?1 AND user_id = ?2",
+    )
+    .bind(
+      id,
+      user,
+      pattern,
+      Number(folderId !== undefined),
+      folderId ?? null,
+      Number(template !== undefined),
+      template ?? null,
+      mode,
+    );
+}
+export function removeRule(db: D1Database, id: string, user: string) {
+  return db.prepare("DELETE FROM calendar_rules WHERE id = ? AND user_id = ?").bind(id, user);
+}
+export function listAutoJoin(db: D1Database, user: string, events: string) {
+  return db
+    .prepare(
+      "SELECT event_id AS eventId, folder_id AS folderId, enabled FROM calendar_autojoin WHERE user_id = ? AND event_id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(user, events);
+}
+export function setAutoJoin(
+  db: D1Database,
+  user: string,
+  eventId: string,
+  folderId: string | null,
+  enabled: number,
+  now: number,
+) {
+  return db
+    .prepare(
+      "INSERT INTO calendar_autojoin (user_id, event_id, folder_id, enabled, created_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (user_id, event_id) DO UPDATE SET folder_id = COALESCE(excluded.folder_id, calendar_autojoin.folder_id), enabled = excluded.enabled",
+    )
+    .bind(user, eventId, folderId, enabled, now);
+}
+export function usersWithAutoJoin(db: D1Database) {
+  return db.prepare(
+    `SELECT DISTINCT c.user_id AS id, u.email, u.name FROM calendars c JOIN users u ON u.id = c.user_id
+     WHERE EXISTS (SELECT 1 FROM calendar_rules r WHERE r.user_id = c.user_id AND r.mode = 'bot')
+        OR EXISTS (SELECT 1 FROM calendar_autojoin a WHERE a.user_id = c.user_id AND a.enabled = 1)`,
+  );
+}

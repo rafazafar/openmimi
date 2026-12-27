@@ -1,7 +1,15 @@
 import * as queries from "./repositories/people";
+import * as speakerPeople from "./repositories/speakerPeople";
 import { Hono } from "hono";
 import { isWritten } from "../shared/languages";
-import { type Member, type Person, type Role, ROLES, type UserSettings } from "../shared/accounts";
+import {
+  type Member,
+  type Person,
+  type Role,
+  ROLES,
+  type SpeakerPerson,
+  type UserSettings,
+} from "../shared/accounts";
 import { isFirstAdmin } from "./auth";
 import { log } from "./events";
 import { adminOnly, type App, bad, changedOne, json, sendPicture, storePicture, text } from "./http";
@@ -72,4 +80,27 @@ export const people = new Hono<App>()
     await c.env.FILES.delete(pictureKey(c.var.user.id));
     return c.body(null, 204);
   })
-  .get("/people/:id/picture", (c) => sendPicture(c, pictureKey(c.req.param("id"))));
+  .get("/people/:id/picture", (c) => sendPicture(c, pictureKey(c.req.param("id"))))
+  .get("/speaker-people", async (c) =>
+    c.json((await speakerPeople.list(c.env.DB).all<SpeakerPerson>()).results),
+  )
+  .post("/speaker-people", async (c) => {
+    const name = text((await json(c)).name, "Name", 80),
+      existing = await speakerPeople.findByName(c.env.DB, name).first<{ id: string; name: string }>();
+    if (existing) return c.json(existing, 200);
+    const id = crypto.randomUUID();
+    await speakerPeople.insert(c.env.DB, id, name, Date.now()).run();
+    return c.json({ id, name }, 201);
+  })
+  .patch("/speaker-people/:id", async (c) => {
+    const id = c.req.param("id"),
+      name = text((await json(c)).name, "Name", 80),
+      duplicate = await speakerPeople.findByName(c.env.DB, name).first<{ id: string }>();
+    if (duplicate && duplicate.id !== id) throw bad("A person with that name already exists.", 409);
+    changedOne(await speakerPeople.rename(c.env.DB, id, name, Date.now()));
+    return c.body(null, 204);
+  })
+  .delete("/speaker-people/:id", async (c) => {
+    changedOne(await speakerPeople.remove(c.env.DB, c.req.param("id")).run());
+    return c.body(null, 204);
+  });

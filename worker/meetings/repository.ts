@@ -40,12 +40,52 @@ export function updateMeeting(
 export function saveInsights(DB: D1Database, id: string, insights: Insight[]) {
   return DB.prepare("UPDATE meetings SET insights = ? WHERE id = ?").bind(JSON.stringify(insights), id).run();
 }
-export function updateSpeaker(DB: D1Database, id: string, speaker: string, name: string) {
-  return DB.prepare(
+export async function updateSpeaker(
+  DB: D1Database,
+  id: string,
+  speaker: string,
+  name: string,
+  personId?: string | null,
+) {
+  const result = await DB.prepare(
     "INSERT INTO speakers SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM segments WHERE meeting_id = ?1 AND speaker = ?2) ON CONFLICT DO UPDATE SET name = excluded.name",
   )
     .bind(id, speaker, name)
     .run();
+  if (!result.meta.changes) return result;
+  let targetId: string | null = null;
+  if (personId) {
+    const found = await DB.prepare("SELECT id FROM speaker_people WHERE id = ?")
+      .bind(personId)
+      .first<{ id: string }>();
+    if (found) targetId = found.id;
+  }
+  if (!targetId) {
+    const byName = await DB.prepare("SELECT id FROM speaker_people WHERE lower(name) = lower(?)")
+      .bind(name)
+      .first<{ id: string }>();
+    if (byName) targetId = byName.id;
+    else {
+      targetId = crypto.randomUUID();
+      const now = Date.now();
+      await DB.prepare(
+        "INSERT OR IGNORE INTO speaker_people (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
+      )
+        .bind(targetId, name, now, now)
+        .run();
+      const saved = await DB.prepare("SELECT id FROM speaker_people WHERE lower(name) = lower(?)")
+        .bind(name)
+        .first<{ id: string }>();
+      targetId = saved?.id ?? null;
+    }
+  }
+  if (targetId)
+    await DB.prepare(
+      "INSERT INTO speaker_links (meeting_id, speaker, person_id) VALUES (?1, ?2, ?3) ON CONFLICT (meeting_id, speaker) DO UPDATE SET person_id = excluded.person_id",
+    )
+      .bind(id, speaker, targetId)
+      .run();
+  return result;
 }
 export function previousText(DB: D1Database, id: string, idx: number) {
   return DB.prepare("SELECT text FROM segments WHERE meeting_id = ? AND idx = ?")

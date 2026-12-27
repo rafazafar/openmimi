@@ -14,7 +14,7 @@ import { summarize, templateSections } from "./minutes";
 import { settleHighlights } from "./notes";
 import { backgroundFor, wordsFor } from "./projects";
 import { transcribe, type Transcription } from "./providers";
-import { applyRules } from "./rules";
+import { applyRules, deliverWebhooks } from "./rules";
 import { reason, RETRY } from "./steps";
 import { readMinutes, writeMinutes } from "./savedMinutes";
 import { finishRun, saveTranscript } from "./meetings/lifecycle";
@@ -159,8 +159,14 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
         .do("apply automations", RETRY, () => applyRules(this.env, id, run))
         .catch((e) => console.error("Automations failed", id, e));
 
-    if (!(await step.do("minutes configured", RETRY, () => enabled(this.env, "minutes"))))
-      return finish("finish without summary", "ready", null);
+    if (!(await step.do("minutes configured", RETRY, () => enabled(this.env, "minutes")))) {
+      await finish("finish without summary", "ready", null);
+      if (from === "audio")
+        await step
+          .do("deliver webhooks", RETRY, () => deliverWebhooks(this.env, id, run, origin))
+          .catch((e) => console.error("Webhooks failed", id, e));
+      return;
+    }
     try {
       await step.do("summarize", RETRY, async () => {
         const [segments, names, m] = await Promise.all([
@@ -192,6 +198,10 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
       return;
     }
     await finish("finish", "ready", null);
+    if (from === "audio")
+      await step
+        .do("deliver webhooks", RETRY, () => deliverWebhooks(this.env, id, run, origin))
+        .catch((e) => console.error("Webhooks failed", id, e));
     if (from === "audio" && this.env.DISCORD_TOKEN)
       await step.do("post Discord minutes", RETRY, () => postMinutes(this.env, id));
   }

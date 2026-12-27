@@ -5,7 +5,7 @@ import { allVersions } from "../../shared/summaryVersions";
 import type { Summary } from "../../shared/minutes";
 import { BUILT_IN } from "../../shared/templates";
 import { lineOf } from "../../shared/notes";
-import { clock, exportMeeting } from "../../shared/transcript";
+import { clock, exportMeeting, exportMinutes } from "../../shared/transcript";
 import type { Meeting } from "../../shared/meetings";
 import { minutesApi } from "../api/minutes";
 import { reportsApi } from "../api/reports";
@@ -130,7 +130,21 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
   const stars = favorites.filter((id) => name(id)),
     rest = custom.filter((t) => !stars.includes(t.id)),
     basics = BUILT_IN.filter((t) => !stars.includes(t.id));
-  const copy = () =>
+  const copyMinutes = () => {
+    const text = s ? exportMinutes(m, location.origin) : exportMeeting(m, "md", words());
+    void navigator.clipboard.writeText(text).then(
+      () => {
+        reportsApi.exported(m.id, "copy");
+        say(
+          s
+            ? T("Minutes copied.", "議事録をコピーしました。")
+            : T("Transcript and minutes copied.", "文字起こしと議事録をコピーしました。"),
+        );
+      },
+      () => say(T("The browser did not allow copying.", "ブラウザがコピーを許可しませんでした。"), true),
+    );
+  };
+  const copyAll = () =>
     void navigator.clipboard.writeText(exportMeeting(m, "md", words())).then(
       () => {
         reportsApi.exported(m.id, "copy");
@@ -250,28 +264,40 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
             {(hasText || s) && (
               <IconButton
                 icon="copy"
-                label={T("Copy transcript and minutes", "文字起こしと議事録をコピー")}
-                onClick={copy}
+                label={
+                  s
+                    ? T("Copy minutes", "議事録をコピー")
+                    : T("Copy transcript and minutes", "文字起こしと議事録をコピー")
+                }
+                onClick={copyMinutes}
               />
             )}
-            {can && (
+            {(can || (s && hasText)) && (
               <Menu
                 label={T("More for the minutes", "議事録のメニュー")}
                 items={[
-                  {
+                  s &&
+                    hasText && {
+                      label: T("Copy transcript and minutes", "文字起こしと議事録をコピー"),
+                      icon: "copy",
+                      run: copyAll,
+                    },
+                  can && s && hasText && null,
+                  can && {
                     label: s ? T("Regenerate", "再生成") : T("Generate minutes", "議事録を生成"),
                     icon: "redo",
                     run: () => generate(),
                   },
-                  saved.length < writtenChoices().length && {
-                    label: T("Add summary language", "要約の言語を追加"),
-                    icon: "globe",
-                    hint: m.minutesLanguage
-                      ? WRITTEN[m.minutesLanguage as Written]?.[1]
-                      : T("Follow transcript", "文字起こしに合わせる"),
-                    run: () =>
-                      show(<LanguageDialog saved={saved} onRun={(language) => generate({ language })} />),
-                  },
+                  can &&
+                    saved.length < writtenChoices().length && {
+                      label: T("Add summary language", "要約の言語を追加"),
+                      icon: "globe",
+                      hint: m.minutesLanguage
+                        ? WRITTEN[m.minutesLanguage as Written]?.[1]
+                        : T("Follow transcript", "文字起こしに合わせる"),
+                      run: () =>
+                        show(<LanguageDialog saved={saved} onRun={(language) => generate({ language })} />),
+                    },
                 ]}
               >
                 <IconButton icon="more" label={T("More for the minutes", "議事録のメニュー")} />

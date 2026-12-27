@@ -14,6 +14,8 @@ export type Flow = {
   template: string | null;
   minutesLanguage: Written | null;
   translate: Written | null;
+  /** Optional HTTPS webhook URL (Slack, Discord, or custom) called when the meeting finishes. */
+  webhook?: string | null;
 };
 /** Clears out old records once a day: into the trash, or out of it for good. */
 export type Sweep = {
@@ -31,9 +33,36 @@ export type Rule<B extends Flow | Sweep = Flow | Sweep> = {
 };
 
 export const MAX_RULES = 50,
-  MAX_RULE_WORDS = 20;
+  MAX_RULE_WORDS = 20,
+  MAX_WEBHOOK_URL = 500;
 export const SWEEP_DAYS = [7, 30, 60, 90, 180, 365, 730] as const;
-export const acts = (f: Flow) => Boolean(f.folder || f.minutes || f.translate);
+
+const PRIVATE_HOST =
+  /^(localhost|127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\]|\[f[cd]|\[fe80:)/i;
+
+/** Accepts only public HTTPS webhook URLs so automation rules cannot probe local or private networks. */
+export function safeWebhook(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_WEBHOOK_URL) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    const host = url.hostname.toLowerCase();
+    if (
+      !host ||
+      !host.includes(".") ||
+      PRIVATE_HOST.test(host) ||
+      /\.(local|internal|localhost)$/i.test(host)
+    )
+      return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+export const acts = (f: Flow) => Boolean(f.folder || f.minutes || f.translate || f.webhook);
 
 export function matches(
   f: Flow,

@@ -176,6 +176,7 @@ export async function saveTranscript(
     ).bind(id, run),
     DB.prepare(`DELETE FROM segments WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
     DB.prepare(`DELETE FROM speakers WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
+    DB.prepare(`DELETE FROM speaker_links WHERE meeting_id = ?1 AND ${mine}`).bind(id, run),
     DB.prepare(
       `INSERT INTO segments SELECT ?1, value->>'idx', value->>'speaker', value->>'start', value->>'end', value->>'text' FROM json_each(?3) WHERE ${mine}`,
     ).bind(id, run, JSON.stringify(segments)),

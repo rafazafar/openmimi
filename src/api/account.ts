@@ -3,6 +3,7 @@ import {
   type Person,
   type Role,
   type Session,
+  type SpeakerPerson,
   type UserSettings,
   type WorkspaceSettings,
 } from "../../shared/accounts";
@@ -15,6 +16,11 @@ export const accountApi = {
   setLogo: (picture: Blob | null) =>
     picture ? call("/workspace/logo", "PUT", picture) : call("/workspace/logo", "DELETE"),
   people: () => read<Person[]>("/people"),
+  speakerPeople: () => read<SpeakerPerson[]>("/speaker-people"),
+  addSpeakerPerson: async (name: string) =>
+    (await (await call("/speaker-people", "POST", { name })).json()) as { id: string; name: string },
+  renameSpeakerPerson: (id: string, name: string) => call(`/speaker-people/${id}`, "PATCH", { name }),
+  removeSpeakerPerson: (id: string) => call(`/speaker-people/${id}`, "DELETE"),
   members: () => read<Member[]>("/members"),
   setRole: (id: string, role: Role) => call(`/members/${id}/role`, "PUT", { role }),
   /** null puts a choice back to its default. */

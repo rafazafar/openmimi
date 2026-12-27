@@ -225,9 +225,9 @@ meetings.put(minutesEdit.path, async (c) =>
   c.json(await saveMinutes(c.env.DB, c.req.param("id"), await input(c, minutesEdit.input))),
 );
 meetings.put(speakerEdit.path, async (c) => {
-  const { name } = await input(c, speakerEdit.input);
+  const { name, personId } = await input(c, speakerEdit.input);
   const { id, speaker } = c.req.param();
-  changedOne(await repo.updateSpeaker(c.env.DB, id, speaker, name));
+  changedOne(await repo.updateSpeaker(c.env.DB, id, speaker, name, personId));
   return c.body(null, 204);
 });
 meetings.patch(segmentEdit.path, async (c) => {

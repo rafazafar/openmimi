@@ -3,6 +3,26 @@ export type CalendarProvider = keyof typeof CALENDARS;
 export const isCalendar = (v: unknown): v is CalendarProvider =>
   typeof v === "string" && Object.hasOwn(CALENDARS, v);
 
+export const CALENDAR_MODES = ["none", "remind", "bot"] as const;
+export type CalendarMode = (typeof CALENDAR_MODES)[number];
+export const MAX_CALENDAR_RULES = 50;
+
+export type CalendarRule = {
+  id: string;
+  /** Case-insensitive substring matched against calendar event titles. */
+  pattern: string;
+  folderId: string | null;
+  template: string | null;
+  mode: CalendarMode;
+  createdAt: number;
+};
+
+export function matchCalendarRule(title: string, rules: CalendarRule[]): CalendarRule | null {
+  const lower = title.toLowerCase();
+  if (!lower) return null;
+  return rules.find((r) => r.pattern && lower.includes(r.pattern.toLowerCase())) ?? null;
+}
+
 export type CalendarEvent = {
   /** `provider:id` */
   id: string;
@@ -13,13 +33,17 @@ export type CalendarEvent = {
   service: string | null;
   /** The event in the calendar itself. */ page: string | null;
   /** My latest recording of it. */ record: string | null;
+  /** Matched project or folder for auto-routing recordings. */ folderId?: string | null;
+  /** Matched default minutes template. */ template?: string | null;
+  /** Whether a self-hosted runner bot should auto-join this event. */ autoJoin?: boolean;
+  /** Matched rule mode (for pre-meeting reminder nudges). */ ruleMode?: CalendarMode | null;
 };
 export type CalendarAccount = {
   provider: CalendarProvider;
   email: string;
   state: "ok" | "expired" | "unreachable";
 };
-export type CalendarView = { accounts: CalendarAccount[]; events: CalendarEvent[] };
+export type CalendarView = { accounts: CalendarAccount[]; events: CalendarEvent[]; rules?: CalendarRule[] };
 /** One calendar in a connected account. */
 export type CalendarChoice = {
   id: string;

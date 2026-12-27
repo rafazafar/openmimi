@@ -7,7 +7,9 @@ import {
   CALENDAR_DAYS,
   type CalendarChoice,
   type CalendarEvent,
+  type CalendarMode,
   type CalendarProvider,
+  type CalendarRule,
   CALENDARS,
   type CalendarView,
   isCalendar,
@@ -15,15 +17,16 @@ import {
   type Outcome,
   OUTCOMES,
 } from "../shared/calendar";
+import { folderPath } from "../shared/library";
 import { calendarApi } from "./api/calendar";
 import { Confirm } from "./Confirm";
-import { RecordDialog } from "./New";
+import { inOrder, RecordDialog } from "./New";
 import { needsAccounts } from "./people";
-import { message, T } from "./prefs";
+import { message, noProject, T } from "./prefs";
 import { canShareSound } from "./recorder";
 import { Row, Toggle } from "./SettingsControls";
 import { useApp } from "./store";
-import { Dialog, Empty, go, Icon, later, Link, Off } from "./ui";
+import { Dialog, Empty, go, Icon, IconButton, Link, Off, Select } from "./ui";
 
 const calendarName = (p: CalendarProvider) =>
   T(CALENDARS[p], { google: "Google カレンダー", microsoft: "Outlook カレンダー" }[p]);
@@ -202,9 +205,16 @@ function EventRow({
   tag: boolean;
   full?: boolean;
 }) {
-  const { show, busy, attempt, changed } = useApp(),
+  const { show, busy, attempt, changed, folders } = useApp(),
     title = e.title || T("(No title)", "（タイトルなし）"),
-    over = e.end <= now;
+    over = e.end <= now,
+    canBot = Boolean(e.join && meetLink(e.join)),
+    projectLabel =
+      e.folderId && folders
+        ? folderPath(folders, e.folderId)
+            .map((f) => f.name)
+            .join(" / ")
+        : "";
   return (
     <li className={`event ${tag ? "current" : ""} ${over ? "past" : ""}`}>
       <span className="hours">
@@ -222,6 +232,7 @@ function EventRow({
             <b>{title}</b>
           )}
           {tag && <span className="pill">{e.start <= now ? T("Now", "進行中") : T("Next", "次の予定")}</span>}
+          {projectLabel && <span className="project-pill">{projectLabel}</span>}
         </p>
         {e.service && <small>{e.service}</small>}
       </div>
@@ -236,12 +247,15 @@ function EventRow({
             {T("Join", "参加")}
           </a>
         )}
-        {!over && !e.record && e.join && meetLink(e.join) && (
+        {!over && !e.record && canBot && (
           <button
             className="button"
             onClick={() =>
               void attempt(async () => {
-                const id = await sendRecorder(e.join!, { event: { id: e.id, title } });
+                const id = await sendRecorder(e.join!, {
+                  folder: e.folderId ?? null,
+                  event: { id: e.id, title },
+                });
                 changed();
                 go("/m/" + id);
               })
@@ -264,6 +278,7 @@ function EventRow({
               onClick={() =>
                 show(
                   <RecordDialog
+                    folder={e.folderId ?? null}
                     event={{ id: e.id, title }}
                     sound={canShareSound && e.join ? "both" : "mic"}
                   />,
@@ -275,14 +290,219 @@ function EventRow({
             </button>
           )
         )}
-        {full && !over && (
-          <span className="auto off" title={later()}>
+        {full && !over && !e.record && (
+          <span
+            className={`auto ${canBot ? "" : "off"}`}
+            title={
+              canBot
+                ? T(
+                    "Automatically send a self-hosted Google Meet runner when this event starts.",
+                    "予定の開始時にセルフホストの Google Meet ランナーを自動送信します。",
+                  )
+                : T(
+                    "Auto-join works with Google Meet links.",
+                    "自動参加は Google Meet のリンクに対応しています。",
+                  )
+            }
+          >
             {T("Auto-join", "自動参加")}
-            <Toggle on={false} label={T("Auto-join", "自動参加")} />
+            <Toggle
+              on={Boolean(e.autoJoin)}
+              label={T(`Auto-join ${title}`, `「${title}」に自動参加`)}
+              onChange={
+                canBot
+                  ? (on) =>
+                      void attempt(
+                        async () => {
+                          await calendarApi.setAutoJoin(e.id, on, e.folderId ?? null);
+                          kept.clear();
+                        },
+                        on
+                          ? T("Auto-join enabled.", "自動参加をオンにしました。")
+                          : T("Auto-join turned off.", "自動参加をオフにしました。"),
+                      )
+                  : undefined
+              }
+            />
           </span>
         )}
       </div>
     </li>
+  );
+}
+
+const reminded = new Set<string>();
+function useMeetingReminders(view: CalendarView | null, now: number) {
+  const { say, show, busy } = useApp();
+  useEffect(() => {
+    if (!view || busy) return;
+    for (const e of view.events) {
+      if (e.record || e.ruleMode !== "remind" || reminded.has(e.id)) continue;
+      const until = e.start - now;
+      if (until > 120_000 || e.end <= now) continue;
+      reminded.add(e.id);
+      const title = e.title || T("Upcoming meeting", "まもなく開始の会議");
+      say(
+        until > 0
+          ? T(`“${title}” starts in 1 minute.`, `「${title}」がまもなく始まります。`)
+          : T(`“${title}” has started.`, `「${title}」が始まりました。`),
+        false,
+        {
+          label: T("Record", "録音"),
+          run: () =>
+            show(
+              <RecordDialog
+                folder={e.folderId ?? null}
+                event={{ id: e.id, title }}
+                sound={canShareSound && e.join ? "both" : "mic"}
+              />,
+            ),
+        },
+      );
+      if (typeof Notification !== "undefined" && Notification.permission === "granted")
+        new Notification(title, {
+          body: T("Open OpenMimi to record this meeting.", "OpenMimi を開いてこの会議を録音できます。"),
+        });
+    }
+  }, [view, now, busy, say, show]);
+}
+
+const modeLabel = (mode: CalendarMode) =>
+  ({
+    bot: T("Auto-send Meet runner", "Meet ランナーを自動送信"),
+    remind: T("1-min recording reminder", "開始1分前に録音リマインダー"),
+    none: T("Route to project only", "プロジェクト振り分けのみ"),
+  })[mode];
+
+function RoutingRulesDialog({ initial }: { initial: CalendarRule[] }) {
+  const { show, folders, attempt } = useApp(),
+    [rules, setRules] = useState<CalendarRule[]>(initial),
+    [pattern, setPattern] = useState(""),
+    [folderId, setFolderId] = useState(""),
+    [mode, setMode] = useState<CalendarMode>("remind"),
+    [busy, setBusy] = useState(false);
+  const reload = () => calendarApi.rules().then(setRules, () => undefined);
+  const folderOptions = [
+    ["", noProject()],
+    ...inOrder(folders ?? [])
+      .filter(({ f }) => f.level === 2)
+      .map(
+        ({ f }) =>
+          [
+            f.id,
+            folderPath(folders!, f.id)
+              .map((x) => x.name)
+              .join(" / "),
+          ] as const,
+      ),
+  ] as (readonly [string, string])[];
+  const folderName = (id: string | null) =>
+    id && folders
+      ? folderPath(folders, id)
+          .map((x) => x.name)
+          .join(" / ") || T("Deleted folder", "削除されたフォルダ")
+      : noProject();
+  const canAdd = Boolean(pattern.trim()) && (Boolean(folderId) || mode !== "none") && !busy;
+  const add = async () => {
+    if (!canAdd) return;
+    setBusy(true);
+    const ok = await attempt(
+      async () => {
+        await calendarApi.addRule({ pattern: pattern.trim(), folderId: folderId || null, mode });
+        kept.clear();
+        await reload();
+      },
+      T("Calendar rule added.", "カレンダーの振り分けルールを追加しました。"),
+    );
+    if (ok) {
+      setPattern("");
+      setFolderId("");
+    }
+    setBusy(false);
+  };
+  return (
+    <Dialog
+      title={T("Calendar routing rules", "カレンダーの自動振り分けルール")}
+      wide
+      onClose={() => show(null)}
+      onSubmit={() => void add()}
+      actions={
+        <button type="button" className="button" onClick={() => show(null)}>
+          {T("Done", "閉じる")}
+        </button>
+      }
+    >
+      <div className="calendar-rules">
+        <p className="hint">
+          {T(
+            "Match recurring calendar titles to a project so recordings inherit that project's vocabulary and knowledge automatically.",
+            "予定のタイトルに含まれる語句でプロジェクトを自動選択し、用語集やナレッジを録音時から適用します。",
+          )}
+        </p>
+        <div className="rule-form">
+          <label className="field">
+            <span>{T("Event title contains", "予定のタイトルに含まれる文字")}</span>
+            <input
+              value={pattern}
+              maxLength={120}
+              placeholder={T("e.g. Weekly sync, Client A", "例：定例MTG、クライアントA")}
+              onChange={(e) => setPattern(e.target.value)}
+            />
+          </label>
+          <div className="pair">
+            <label className="field">
+              <span>{T("Project or folder", "プロジェクト・フォルダ")}</span>
+              <Select value={folderId} options={folderOptions} onChange={setFolderId} />
+            </label>
+            <label className="field">
+              <span>{T("When it starts", "開始時の動作")}</span>
+              <Select<CalendarMode>
+                value={mode}
+                options={[
+                  ["remind", modeLabel("remind")],
+                  ["bot", modeLabel("bot")],
+                  ["none", modeLabel("none")],
+                ]}
+                onChange={setMode}
+              />
+            </label>
+          </div>
+          <button className="button primary" disabled={!canAdd}>
+            <Icon n="plus" size={14} />
+            {T("Add rule", "ルールを追加")}
+          </button>
+        </div>
+        {rules.length > 0 && (
+          <ul className="rule-list">
+            {rules.map((r) => (
+              <li key={r.id}>
+                <div>
+                  <b>{r.pattern}</b>
+                  <small>
+                    {folderName(r.folderId)} · {modeLabel(r.mode)}
+                  </small>
+                </div>
+                <IconButton
+                  icon="trash"
+                  size={16}
+                  label={T(`Delete rule ${r.pattern}`, `「${r.pattern}」のルールを削除`)}
+                  onClick={() =>
+                    void attempt(
+                      async () => {
+                        await calendarApi.removeRule(r.id);
+                        kept.clear();
+                        await reload();
+                      },
+                      T("Rule deleted.", "ルールを削除しました。"),
+                    )
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Dialog>
   );
 }
 /** What began last of everything happening now, so that a block over the whole day does not hide the meeting in it. Otherwise what comes next. */
@@ -477,11 +697,12 @@ const Loading = () => (
 );
 
 export function EventsPage() {
-  const { session } = useApp(),
+  const { session, show } = useApp(),
     { view, problem, now, retry } = useCalendar(CALENDAR_DAYS),
     title = T("Upcoming events", "今後の予定");
   useTitle(title);
   useOutcome();
+  useMeetingReminders(view, now);
   const body = () => {
     if (!session.accounts)
       return (
@@ -557,9 +778,20 @@ export function EventsPage() {
       <header>
         <h1>{title}</h1>
         {view && view.accounts.length > 0 && (
-          <Link className="button" to="/integrations">
-            {T("Manage calendars", "カレンダーを管理")}
-          </Link>
+          <div className="acts">
+            <button
+              type="button"
+              className="button"
+              onClick={() => show(<RoutingRulesDialog initial={view.rules ?? []} />)}
+            >
+              <Icon n="bolt" size={14} />
+              {T("Routing rules", "自動振り分け")}
+              {(view.rules?.length ?? 0) > 0 && ` (${view.rules!.length})`}
+            </button>
+            <Link className="button" to="/integrations">
+              {T("Manage calendars", "カレンダーを管理")}
+            </Link>
+          </div>
         )}
       </header>
       {body()}
@@ -572,6 +804,7 @@ export function TodaysEvents() {
   const { session } = useApp(),
     { view, problem, now, retry } = useCalendar(1),
     on = session.accounts && session.calendars.length > 0;
+  useMeetingReminders(view, now);
   const invite = (text: string, action?: React.ReactNode) => (
     <div className="invite">
       <Icon n="calendar" size={28} />

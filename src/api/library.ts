@@ -9,7 +9,13 @@ import { call, read } from "./transport";
 export type Where = { view: View } | { folder: string | null };
 
 export const libraryApi = {
-  search: (q: string) => read<MeetingListItem[]>(`/meetings?q=${encodeURIComponent(q)}`),
+  search: (q: string, filter?: { folder?: string; speaker?: string }) => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (filter?.folder) params.set("folder", filter.folder);
+    if (filter?.speaker) params.set("speaker", filter.speaker);
+    return read<MeetingListItem[]>(`/meetings?${params}`);
+  },
   list: (w: Where) =>
     read<MeetingListItem[]>(
       "view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`,

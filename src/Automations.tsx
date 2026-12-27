@@ -1,6 +1,15 @@
 import { Fragment, useEffect, useState } from "react";
 import { type Written, WRITTEN } from "../shared/languages";
-import { acts, type Flow, MAX_RULE_WORDS, type Rule, type Sweep, SWEEP_DAYS } from "../shared/rules";
+import {
+  acts,
+  type Flow,
+  MAX_RULE_WORDS,
+  MAX_WEBHOOK_URL,
+  type Rule,
+  safeWebhook,
+  type Sweep,
+  SWEEP_DAYS,
+} from "../shared/rules";
 import { BUILT_IN } from "../shared/templates";
 import { type Folder, folderPath } from "../shared/library";
 import { type Language } from "../shared/meetings";
@@ -26,6 +35,7 @@ const NEW_FLOW: Flow = {
   template: null,
   minutesLanguage: null,
   translate: null,
+  webhook: null,
   inside: null,
 };
 const NEW_SWEEP: Sweep = { kind: "sweep", what: "records", days: 90, folder: null };
@@ -41,18 +51,21 @@ const splitWords = (text: string) =>
     ),
   ].slice(0, MAX_RULE_WORDS);
 
-type Act = "minutes" | "folder" | "translate";
-const ACTS: Act[] = ["minutes", "folder", "translate"],
-  ACT_ICON = { minutes: "spark", folder: "folderMove", translate: "translate" } as const satisfies Record<
-    Act,
-    IconName
-  >;
+type Act = "minutes" | "folder" | "translate" | "webhook";
+const ACTS: Act[] = ["minutes", "folder", "translate", "webhook"],
+  ACT_ICON = {
+    minutes: "spark",
+    folder: "folderMove",
+    translate: "translate",
+    webhook: "send",
+  } as const satisfies Record<Act, IconName>;
 const does = (b: Flow, a: Act) => (a === "minutes" ? b.minutes : Boolean(b[a]));
 const actName = (a: Act) =>
   ({
     minutes: T("Generate minutes", "議事録を生成"),
     folder: T("Move to project or folder", "プロジェクト・フォルダに移動"),
     translate: T("Translate transcript", "文字起こしを翻訳"),
+    webhook: T("Send recap to webhook", "Webhook に要約を送信"),
   })[a];
 /** What sets a rule off, then what it does. */
 const signs = (b: Flow | Sweep): IconName[] =>
@@ -114,6 +127,8 @@ function useDescribe() {
       minutes,
       b.folder && T(`move to “${place(b.folder) ?? "?"}”`, `「${place(b.folder) ?? "?"}」に移動`),
       b.translate && T(`translate to ${WRITTEN[b.translate][0]}`, `${inJapanese(b.translate)}に翻訳`),
+      b.webhook &&
+        T(`send recap to ${new URL(b.webhook).hostname}`, `${new URL(b.webhook).hostname} の Webhook に送信`),
     ].filter(Boolean);
     const into = b.inside && (place(b.inside) ?? "?"),
       start = into
@@ -501,7 +516,8 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
     if (f === "spoken") set({ spoken: null });
   };
   // Moving on from the folder that sets the rule off could send a record around in circles.
-  const usable = (a: Act) => (a === "folder" ? !inside : a === "translate" ? translation : ai),
+  const usable = (a: Act) =>
+      a === "folder" ? !inside : a === "translate" ? translation : a === "webhook" ? true : ai,
     free = ACTS.filter((a) => usable(a) && !acting.includes(a)),
     whyNot = T("Set up this function in AI settings.", "AI 設定でこの機能を設定してください。");
   const swap = (i: number, a: Act) => setActing(acting.map((x, j) => (j === i ? a : x))),
@@ -513,6 +529,7 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
       }
     };
   const has = (a: Act) => acting.includes(a),
+    webhookUrl = has("webhook") ? safeWebhook(b.webhook) : null,
     body: Flow = {
       ...b,
       inside: inside ? b.inside : null,
@@ -522,6 +539,7 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
       template: has("minutes") ? b.template : null,
       minutesLanguage: has("minutes") ? b.minutesLanguage : null,
       translate: has("translate") ? b.translate : null,
+      webhook: webhookUrl,
     };
   const ok =
     Boolean(trigger) &&
@@ -751,6 +769,33 @@ function FlowDialog({ r, onSave }: { r?: Rule<Flow>; onSave: Save }) {
                         ]}
                         onChange={(v) => set({ translate: (v || null) as Written | null })}
                       />
+                    </label>
+                  )}
+                  {a === "webhook" && (
+                    <label className="field">
+                      <span>{T("Webhook URL", "Webhook URL")}</span>
+                      <input
+                        type="url"
+                        value={b.webhook ?? ""}
+                        maxLength={MAX_WEBHOOK_URL}
+                        placeholder="https://hooks.slack.com/services/…"
+                        onChange={(e) => set({ webhook: e.target.value })}
+                      />
+                      {b.webhook && !safeWebhook(b.webhook) ? (
+                        <small className="problem">
+                          {T(
+                            "Enter a public https:// webhook URL.",
+                            "公開されている https:// の Webhook URL を入力してください。",
+                          )}
+                        </small>
+                      ) : (
+                        <small>
+                          {T(
+                            "Works with Slack, Discord, or any HTTPS endpoint. Sends the title, minutes and link.",
+                            "Slack・Discord・任意の HTTPS エンドポイントに対応。タイトル・議事録・リンクを送信します。",
+                          )}
+                        </small>
+                      )}
                     </label>
                   )}
                   {(a === "folder" || (a === "minutes" && inside)) && (

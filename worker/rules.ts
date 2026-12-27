@@ -8,9 +8,12 @@ import {
   MAX_RULE_WORDS,
   MAX_RULES,
   type Rule,
+  safeWebhook,
   type Sweep,
   SWEEP_DAYS,
 } from "../shared/rules";
+import { readSummary, summaryText } from "../shared/minutes";
+import { exportMinutes } from "../shared/transcript";
 import { isLanguage, type Language } from "../shared/meetings";
 import { folderLevel, oneMeeting, reach } from "./access";
 import { enabled } from "./aiConfig";
@@ -62,6 +65,11 @@ async function readBody(db: D1Database, user: User, v: unknown): Promise<Flow | 
     !(b.spoken === null || isLanguage(b.spoken))
   )
     throw unknown();
+  let webhook: string | null = null;
+  if (b.webhook !== undefined && b.webhook !== null && b.webhook !== "") {
+    webhook = safeWebhook(b.webhook);
+    if (!webhook) throw bad("Enter a public https:// webhook URL.");
+  }
   const flow: Flow = {
     kind: "flow",
     inside,
@@ -73,6 +81,7 @@ async function readBody(db: D1Database, user: User, v: unknown): Promise<Flow | 
     template: b.minutes ? await pickTemplate(db, user, b.template) : null,
     minutesLanguage: b.minutes ? written(b.minutesLanguage) : null,
     translate: written(b.translate),
+    webhook,
   };
   if (!acts(flow)) throw bad("Choose at least one thing the rule should do.");
   return flow;
@@ -187,6 +196,70 @@ export async function applyRules(env: Env, id: string, run: string) {
   if (place) hits.push(...(await watching(DB, id, place)).filter(fits));
   await translateFor(env, id, m.language, hits);
   await queries.applyTemplate(DB, first(hits, "template"), first(hits, "minutesLanguage"), id, run).run();
+}
+
+function webhookPayload(
+  url: string,
+  meeting: { id: string; name: string; createdAt: number; folder: string | null },
+  summary: ReturnType<typeof readSummary>,
+  origin?: string,
+) {
+  const host = new URL(url).hostname.toLowerCase(),
+    link = origin ? `${origin.replace(/\/$/, "")}/m/${meeting.id}` : null,
+    markdown = summary
+      ? exportMinutes({ id: meeting.id, name: meeting.name, createdAt: meeting.createdAt, summary }, origin)
+      : `# ${meeting.name}${link ? `\n\n${link}` : ""}\n`,
+    recap = summary ? summaryText(summary).trim() : "",
+    bodyText = [`*${meeting.name}*`, recap, link].filter(Boolean).join("\n\n");
+  if (host === "hooks.slack.com" || host.endsWith(".hooks.slack.com")) return { text: bodyText };
+  if (host === "discord.com" || host === "discordapp.com" || host.endsWith(".discord.com")) {
+    const content = [`**${meeting.name}**`, recap, link].filter(Boolean).join("\n\n");
+    return { content: content.length > 1950 ? `${content.slice(0, 1949)}…` : content };
+  }
+  return {
+    event: "meeting.ready",
+    text: bodyText,
+    markdown,
+    meeting: {
+      id: meeting.id,
+      title: meeting.name,
+      url: link,
+      createdAt: meeting.createdAt,
+      folderId: meeting.folder,
+    },
+    summary,
+  };
+}
+
+/** Sends matching webhook actions once the meeting and its minutes are ready. */
+export async function deliverWebhooks(env: Env, id: string, run: string, origin?: string) {
+  const { DB } = env,
+    m = await queries
+      .meetingForWebhook(DB, id, run)
+      .first<Facts & { id: string; name: string; createdAt: number; summary: string | null }>();
+  if (!m) return;
+  const { results } = await queries.enabled(DB, m.owner).all<{ body: string }>();
+  const said = await spokenText(DB, id),
+    fits = (f: Flow) => matches(f, { ...m, text: said });
+  const hits: Hit[] = results
+    .map((r): Hit => ({ ...(JSON.parse(r.body) as Flow), owner: m.owner }))
+    .filter(fits);
+  if (m.folder) hits.push(...(await watching(DB, id, m.folder)).filter(fits));
+  const targets = [
+    ...new Set(hits.map((h) => safeWebhook(h.webhook)).filter((u): u is string => Boolean(u))),
+  ];
+  if (!targets.length) return;
+  const summary = readSummary(m.summary);
+  await Promise.all(
+    targets.map((url) =>
+      fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "user-agent": "OpenMimi" },
+        body: JSON.stringify(webhookPayload(url, m, summary, origin)),
+        signal: AbortSignal.timeout(8000),
+      }).catch((e) => console.error("Webhook delivery failed", id, e)),
+    ),
+  );
 }
 
 /** Runs the rules of the folder a finished record was just moved into. */

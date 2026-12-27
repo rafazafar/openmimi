@@ -58,3 +58,16 @@ export type Command =
   | { op: "update" | "rebuild" | "stop" }
   | { op: "save"; id?: string; fact: Fact }
   | { op: "dismiss" | "restore" | "confirm" | "accept" | "reject" | "lock" | "unlock"; id: string };
+
+export type KnowledgeHit = {
+  id: string;
+  projectId: string;
+  projectName: string;
+  kind: Kind;
+  title: string;
+  detail: string;
+  owner: string;
+  due: string;
+  status: Entry["status"];
+  at: number;
+};

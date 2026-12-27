@@ -15,8 +15,11 @@ export const meetingsApi = {
     send(meetingEdit, endpoint(meetingEdit.path, { id }), { folderId }),
   get: (id: string) => read<Meeting>(`/meetings/${id}`),
   rename: (id: string, title: string) => send(meetingEdit, endpoint(meetingEdit.path, { id }), { title }),
-  nameSpeaker: (id: string, speaker: string, name: string) =>
-    send(speakerEdit, endpoint(speakerEdit.path, { id, speaker }), { name }),
+  nameSpeaker: (id: string, speaker: string, name: string, personId?: string | null) =>
+    send(speakerEdit, endpoint(speakerEdit.path, { id, speaker }), {
+      name,
+      ...(personId ? { personId } : {}),
+    }),
   editSegment: (id: string, idx: number, change: { text: string; speaker: string }) =>
     send(segmentEdit, endpoint(segmentEdit.path, { id, idx }), change),
   transcribe: (id: string, language: Language) => call(`/meetings/${id}/transcribe`, "POST", { language }),
