@@ -31,11 +31,21 @@ export type Entry = Version & {
   /** A tentative alternative never displaces an agreed value. */
   proposal?: Version;
   pausedAt?: number;
+  /** Date of a later mention that did not replace the original evidence. */
+  lastMentionedAt?: number;
   deferredUntil?: string;
   locked: boolean;
   dismissed: boolean;
   confirmed: boolean;
 };
+export const canPauseEntry = (e: Entry) =>
+  !e.dismissed &&
+  e.pausedAt === undefined &&
+  e.status !== "resolved" &&
+  e.kind !== "person" &&
+  e.kind !== "term" &&
+  (!e.pending || e.pending.status === "proposed");
+
 export type Knowledge = {
   rev: number;
   auto: boolean;
@@ -60,6 +70,7 @@ export type Command =
   | { op: "update" | "rebuild" | "stop" }
   | { op: "save"; id?: string; fact: Fact }
   | { op: "defer"; id: string; until: string }
+  | { op: "pauseMany" | "resumeMany"; ids: string[] }
   | {
       op: "pause" | "resume" | "dismiss" | "restore" | "confirm" | "accept" | "reject" | "lock" | "unlock";
       id: string;

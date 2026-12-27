@@ -82,7 +82,6 @@ export function knowledgeTopics(entries: Entry[]): Topic[] {
   const topics: Topic[] = [];
   const covered = new Set<Entry>();
   for (const topic of ranked) {
-    if (topics.length === 12) break;
     if (!topic.entries.some((e) => !covered.has(e))) continue;
     topics.push(topic);
     for (const e of topic.entries) covered.add(e);

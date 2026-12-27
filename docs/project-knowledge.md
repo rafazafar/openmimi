@@ -11,9 +11,31 @@ Read the current situation, tasks and deadlines directly on the page. Use the ge
 - If two firm statements disagree, expand the difference to compare both sources. Select the value to keep. A later agreement can also resolve the conflict.
 - An edit keeps your wording in place. Select **Allow updates from meetings** in the entry menu to let meetings change it again.
 - Select the check mark to complete an action or deadline. Use the row menu to defer it until tomorrow or for one week. The original deadline stays the same.
-- Select **Pause until mentioned** to hide an item until a newer meeting mentions the same task. The item returns when the knowledge update identifies the mention. Use **Paused and deferred** to resume an item manually. These changes apply to all project members.
+- Select the pause icon beside an entry to pause it for all project members. Select **Undo** to reverse the change.
 - Restore hidden entries in the settings. Project actions are separate from checkboxes in meeting minutes.
-- Project Ask AI receives current entries as context. It excludes proposals and unresolved conflicts. The transcript remains the source for answers.
+- Project Ask AI receives current entries as context. It excludes paused and hidden entries, proposals and unresolved conflicts. The transcript remains the source for answers.
+
+## Sort by urgency
+
+Use the **Urgency** menu next to **Explore all**. The order applies to topics, entries in each section, status filters and Explorer. The first entry in each topic determines its position. People and glossary sections stay in alphabetical order.
+
+- **Urgency** shows overdue work first, then work due today or in the next three days. Conflicts, blocked work and risks come next. A deadline more than 14 days past due moves below current work if there is no recent update. **Overdue** still lists it.
+- **Most recent** uses the latest recorded update, recognized mention or manual edit. Processing a batch today does not give each entry today's date.
+- **Deadline** puts the earliest agreed deadline first. Tentative and disputed dates do not count as agreed deadlines.
+
+In **Urgency**, expand **Older entries** to see items without a firm date that have no recorded update for 14 days. The interval is 30 days for risks, waiting items and blocked work. This changes the display only. The counts and saved states stay the same. Explorer also shows older entries.
+
+## Clean up an existing project
+
+1. Select **Clean up** at the top of **Knowledge**. To limit the list, first open a topic, type or status. In Explorer, apply the filters and select **Clean up** beside the result count.
+2. Review **Suggested**. It uses the same age limits as **Older entries**. It excludes firm deadlines, manual edits, confirmed entries and conflicts. Use **Tasks without a firm date** or **All eligible entries** to review other items. If there are no suggestions, check the selected filter before you continue.
+3. Select individual entries or use **Select all**. This includes all matches, even those on later pages. Clear the checkboxes for items you want to keep.
+4. Select **Pause … until mentioned**. The selected entries leave the current lists and Quick Find for everyone. This does not delete them or mark them done.
+5. Use **Undo** to reverse the batch. Later, open **Paused and deferred** and select **Resume** beside an entry.
+
+A paused entry returns when a knowledge update identifies the same item in a meeting dated after the pause. An older meeting processed later cannot resume it. Some uploads use the upload date as the record date. Check those dates before you select a batch. If automatic updates are off, the next manual update can identify a new mention.
+
+Use **Hide entry** to keep an entry hidden until you restore it in settings.
 
 ## Topics and Explorer
 

@@ -58,15 +58,16 @@ export function ensure(db: D1Database, id: string) {
     )
     .bind(id);
 }
-export async function save(db: D1Database, id: string, row: Row, command?: string, reset = false) {
+export async function save(db: D1Database, id: string, row: Row, command?: string | string[], reset = false) {
   const stmts = [ensure(db, id)];
+  // Keep the existing one-edit-per-entry replay format. A selection shares one revision guard.
   if (command)
     stmts.push(
       db
         .prepare(
-          "INSERT INTO knowledge_edits(project,at,command) SELECT project,?,? FROM knowledge WHERE project=? AND rev=?",
+          "INSERT INTO knowledge_edits(project,at,command) SELECT project,?,value FROM knowledge,json_each(?) WHERE project=? AND rev=?",
         )
-        .bind(Date.now(), command, id, row.rev),
+        .bind(Date.now(), JSON.stringify(Array.isArray(command) ? command : [command]), id, row.rev),
     );
   if (reset)
     stmts.push(

@@ -347,16 +347,19 @@ export function Select<V extends string>({
 export const Checkbox = ({
   on,
   some,
+  disabled,
   label,
   onChange,
 }: {
   on: boolean;
   some?: boolean;
+  disabled?: boolean;
   label: string;
   onChange: (on: boolean) => void;
 }) => (
   <input
     type="checkbox"
+    disabled={disabled}
     aria-label={label}
     checked={on}
     ref={(e) => {

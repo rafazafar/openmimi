@@ -1,6 +1,12 @@
 import { configured } from "../aiConfig";
 import { Hono } from "hono";
-import type { Command, Knowledge, KnowledgeHit } from "../../shared/knowledge";
+import {
+  canPauseEntry,
+  type Command,
+  type Entry,
+  type Knowledge,
+  type KnowledgeHit,
+} from "../../shared/knowledge";
 import { folderLevel, reach } from "../access";
 import { bad, json, type App } from "../http";
 import * as repo from "../repositories/knowledge";
@@ -151,6 +157,27 @@ export async function syncKnowledge(env: Env) {
 function manual(body: Record<string, unknown>, data: Data) {
   const live = replay(data, 0);
   const anchor = data.sources[live.count - 1]?.id ?? "";
+  // Deferrals use the editor's local date. UTC+14 is the first time zone to reach that date.
+  const latestDay = Date.now() + 14 * 3_600_000;
+  const pausable = (entry: Entry) =>
+    canPauseEntry(entry) && (!entry.deferredUntil || Date.parse(entry.deferredUntil) <= latestDay);
+  if (body.op === "pauseMany" || body.op === "resumeMany") {
+    const ids = body.ids;
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > live.state.size ||
+      new Set(ids).size !== ids.length
+    )
+      throw bad("Select one or more different entries.");
+    const op = body.op === "pauseMany" ? "pause" : "resume";
+    return ids.map((id: unknown) => {
+      const e = typeof id === "string" && live.state.get(id);
+      if (!e || (op === "pause" ? !pausable(e) : e.pausedAt === undefined || e.dismissed))
+        throw bad("Check the selected entries and try again.", 409);
+      return JSON.stringify({ anchor, command: { op, id } });
+    });
+  }
   const id = typeof body.id === "string" ? body.id : "";
   const entry = live.state.get(id);
   if (!entry && (body.op !== "save" || body.id !== undefined)) throw bad("Unknown item.", 404);
@@ -183,21 +210,23 @@ function manual(body: Record<string, unknown>, data: Data) {
     });
   }
   const op = body.op as Command["op"];
-  if (entry && (op === "pause" || op === "resume" || op === "defer")) {
+  if (entry && (op === "pause" || op === "resume")) {
+    if (op === "pause" ? !pausable(entry) : entry.pausedAt === undefined && !entry.deferredUntil)
+      throw bad("Check the selected entry and try again.");
+    return JSON.stringify({ anchor, command: { op, id } });
+  }
+  if (entry && op === "defer") {
     if (entry.dismissed || entry.status === "resolved" || !["action", "deadline"].includes(entry.kind))
       throw bad("Select an unfinished action or deadline.");
-    if (op === "defer") {
-      const until = body.until;
-      if (
-        typeof until !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(until) ||
-        !Number.isFinite(Date.parse(until)) ||
-        new Date(until).toISOString().slice(0, 10) !== until
-      )
-        throw bad("Select a valid date.");
-      return JSON.stringify({ anchor, command: { op, id, until } });
-    }
-    return JSON.stringify({ anchor, command: { op, id } });
+    const until = body.until;
+    if (
+      typeof until !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(until) ||
+      !Number.isFinite(Date.parse(until)) ||
+      new Date(until).toISOString().slice(0, 10) !== until
+    )
+      throw bad("Select a valid date.");
+    return JSON.stringify({ anchor, command: { op, id, until } });
   }
   if (!entry || !["dismiss", "restore", "confirm", "accept", "reject", "lock", "unlock"].includes(op))
     throw bad("Unknown change.");
@@ -214,7 +243,7 @@ function manual(body: Record<string, unknown>, data: Data) {
 export async function currentFacts(db: D1Database, id: string) {
   const data = await repo.load(db, id);
   return [...replay(data, 0).state.values()]
-    .filter((e) => e.status !== "proposed" && !e.dismissed && !e.pending)
+    .filter((e) => e.status !== "proposed" && !e.dismissed && e.pausedAt === undefined && !e.pending)
     .sort((a, b) => b.at - a.at)
     .map(factOf);
 }
@@ -237,7 +266,7 @@ knowledge.get("/knowledge", async (c) => {
   for (const root of roots) {
     const data = await repo.load(c.env.DB, root.id);
     for (const entry of replay(data, 0).state.values()) {
-      if (entry.dismissed) continue;
+      if (entry.dismissed || entry.pausedAt !== undefined) continue;
       const hay = [entry.title, entry.detail, entry.owner, ...(entry.aliases ?? [])].join("\n").toLowerCase();
       if (!hay.includes(q)) continue;
       hits.push({
@@ -276,7 +305,7 @@ knowledge.post(path, async (c) => {
     row = { ...data.row };
   const conflict = () => bad("The project changed. Reload and try again.", 409);
   if (body.rev !== row.rev) throw conflict();
-  let command: string | undefined;
+  let command: string | string[] | undefined;
   switch (body.op) {
     case "auto":
       if (typeof body.enabled !== "boolean") throw bad("Select on or off.");

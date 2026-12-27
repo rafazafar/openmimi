@@ -213,6 +213,12 @@ async function fixture(page, editable = true, extra = []) {
         assert.equal(command.rev, data.rev);
         writes.push(command.op);
         data.rev++;
+        if (["pauseMany", "resumeMany"].includes(command.op)) {
+          for (const id of command.ids) {
+            const entry = data.entries.find((e) => e.id === id);
+            entry.pausedAt = command.op === "pauseMany" ? now : undefined;
+          }
+        }
         if (["pause", "defer", "resume"].includes(command.op)) {
           const entry = data.entries.find((e) => e.id === command.id);
           entry.pausedAt = command.op === "pause" ? now : undefined;
@@ -434,7 +440,11 @@ await withBrowser(async (browser) => {
       id: "record-" + n,
       title: "Release " + n,
       detail: "Release schedule",
+      at: now,
+      source: { ...source, recordedAt: now - 120 * 86_400_000 },
     })),
+    { id: "cedar", kind: "action", title: "Cedar cutover", due: offsetDate(1) },
+    { id: "cedar-plan", title: "Cedar backups", detail: "Keep a spare copy." },
     {
       id: "agreed",
       title: "Orion registration",
@@ -462,6 +472,16 @@ await withBrowser(async (browser) => {
   await directory.getByRole("button", { name: "Orion 3 entries" }).waitFor();
   assert.equal(await large.locator(".knowledge-entry:visible").count(), 1);
   await see("topics");
+  const topics = directory.getByRole("button");
+  assert.match(await topics.first().innerText(), /Cedar[\s\S]*Tomorrow/);
+  const sortBy = async (page, label) => {
+    await page.getByRole("button", { name: /^Sort by / }).click();
+    await page.getByRole("menuitemradio", { name: label, exact: true }).click();
+  };
+  await sortBy(large, "Most recent");
+  assert.match(await topics.last().innerText(), /Release/);
+  await sortBy(large, "Urgency");
+  assert.match(await topics.first().innerText(), /Cedar/);
   await directory.getByRole("button", { name: "配信管理 2 entries" }).click();
   await large.getByText("通知登録の期限").waitFor();
   await large.getByRole("button", { name: "Topics", exact: true }).click();
@@ -476,6 +496,12 @@ await withBrowser(async (browser) => {
   await large.getByRole("button", { name: "Show more", exact: true }).click();
   assert.equal(await results.count(), 50);
   const search = large.getByRole("searchbox", { name: "Search knowledge" });
+  await search.fill("release schedule");
+  await large.getByRole("button", { name: "Clean up", exact: true }).click();
+  const releaseCleanup = large.getByRole("dialog", { name: "Clean up knowledge" });
+  await releaseCleanup.getByRole("checkbox", { name: "Select all matches" }).check();
+  await releaseCleanup.getByRole("button", { name: "Pause 180 until mentioned" }).waitFor();
+  await releaseCleanup.getByRole("button", { name: "Cancel" }).click();
   await search.fill("orion");
   assert.equal(await results.count(), 3);
   await see("explorer");
@@ -521,6 +547,133 @@ await withBrowser(async (browser) => {
   assert.deepEqual(installed.writes, []);
   await large.close();
 
+  // Old meetings can arrive in one import today. Select by source date, not processing time.
+  const cleanup = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    locale: "en-US",
+    timezoneId: "UTC",
+  });
+  cleanup.setDefaultTimeout(4500);
+  const old = (kind, title, days, fields = {}) => ({
+    ...entries.find((e) => e.kind === "decision"),
+    kind,
+    title,
+    id: title,
+    detail: "",
+    at: now,
+    source: { ...source, recordedAt: now - days * 86_400_000 },
+    ...fields,
+  });
+  const batch = await fixture(cleanup, true, [
+    old("action", "Confirm shipment with the warehouse", 100),
+    old("question", "Where should we send the samples?", 14),
+    old("scope", "Add a second pickup location", 22, { status: "proposed" }),
+    old("risk", "Stock shortage", 30),
+    old("action", "Check packaging dimensions", 30, { progress: "waiting" }),
+    old("action", "Confirm quantity", 13),
+    old("risk", "Insufficient storage", 29),
+    old("action", "Waiting for suppliers", 29, { progress: "blocked" }),
+    old("action", "Delivery date agreed", 50, { due: offsetDate(-15) }),
+    old("action", "Still active", 55, { lastMentionedAt: now }),
+    old("action", "Locked copy", 180, { confirmed: true, locked: true }),
+    old("decision", "Use standard shipping", 180),
+    old("action", "Existing pause", 180, { pausedAt: now }),
+    old("action", "Existing deferral", 180, { deferredUntil: offsetDate(1) }),
+    old("action", "Existing hidden", 180, { dismissed: true }),
+    old("action", "Finished", 180, { status: "resolved" }),
+  ]);
+  await cleanup.goto(url);
+  await cleanup.getByRole("button", { name: "Explore all" }).click();
+  const ranked = cleanup.locator(".knowledge-result");
+  await ranked.first().waitFor();
+  assert.match(await ranked.first().innerText(), /Verify the acceptance script/);
+  assert.match(await ranked.nth(1).innerText(), /Book the client walkthrough/);
+  await sortBy(cleanup, "Deadline");
+  assert.match(await ranked.first().innerText(), /Delivery date agreed/);
+  await sortBy(cleanup, "Most recent");
+  assert.match(await ranked.first().innerText(), /Still active/);
+  await sortBy(cleanup, "Urgency");
+  assert.match(await ranked.first().innerText(), /Verify the acceptance script/);
+  await cleanup.getByRole("button", { name: "Topics", exact: true }).click();
+  const cleanButton = cleanup.getByRole("button", { name: "Clean up", exact: true });
+  const modal = cleanup.getByRole("dialog", { name: "Clean up knowledge" });
+  const cleanMode = modal.getByRole("combobox", { name: "Show entries" });
+  const selectAll = modal.getByRole("checkbox", { name: "Select all matches" });
+  const allTitles = () =>
+    modal
+      .locator(".cleanup-items input")
+      .evaluateAll((list) => list.map((el) => el.getAttribute("aria-label")));
+  const archive = cleanup.getByText("Paused and deferred (2)");
+  await cleanButton.click();
+  assert.deepEqual(await allTitles(), [
+    "Confirm shipment with the warehouse",
+    "Stock shortage",
+    "Check packaging dimensions",
+    "Add a second pickup location",
+    "Where should we send the samples?",
+  ]);
+  assert.equal(await modal.getByRole("checkbox", { checked: true }).count(), 0);
+  await selectAll.check();
+  await modal.getByRole("checkbox", { name: "Stock shortage" }).uncheck();
+  assert.equal(await selectAll.evaluate((el) => el.indeterminate), true);
+  if (process.env.SHOTS) await cleanup.screenshot({ path: process.env.SHOTS + "/cleanup.png" });
+  await cleanMode.selectOption("undated");
+  assert((await allTitles()).includes("Confirm quantity"));
+  assert(!(await allTitles()).includes("Delivery date agreed"));
+  assert.equal(await modal.getByRole("checkbox", { checked: true }).count(), 0);
+  await cleanMode.selectOption("all");
+  await modal.getByRole("searchbox").fill("existing");
+  assert.deepEqual(await allTitles(), []);
+  await modal.getByRole("searchbox").fill("standard shipping");
+  assert.deepEqual(await allTitles(), ["Use standard shipping"]);
+  await modal.getByRole("button", { name: "Cancel" }).click();
+  assert.deepEqual(batch.writes, []);
+  await cleanButton.click();
+  await selectAll.check();
+  await modal.getByRole("checkbox", { name: "Stock shortage" }).uncheck();
+  await modal.getByRole("button", { name: "Pause 4 until mentioned" }).click();
+  await cleanup.getByText("Paused and deferred (6)").waitFor();
+  await cleanup.getByRole("button", { name: "Undo" }).click();
+  await archive.waitFor();
+  assert.deepEqual(batch.writes, ["pauseMany", "resumeMany"]);
+  await cleanup.getByRole("button", { name: "Open questions 2" }).click();
+  const quick = cleanup.getByRole("button", {
+    name: "Pause Where should we send the samples? until mentioned",
+  });
+  assert.equal(await quick.isVisible(), false);
+  await cleanup.getByText("Older entries (1)").click();
+  await quick.click();
+  await cleanup.getByText("Paused and deferred (3)").waitFor();
+  await cleanup.reload();
+  await cleanup.getByText("Paused and deferred (3)").click();
+  await cleanup.getByRole("button", { name: "Resume Where should we send the samples?" }).click();
+  await archive.waitFor();
+  await cleanup.getByRole("button", { name: "Explore all" }).click();
+  await cleanup.getByRole("searchbox", { name: "Search knowledge" }).fill("warehouse");
+  await cleanButton.click();
+  assert.deepEqual(await allTitles(), ["Confirm shipment with the warehouse"]);
+  await selectAll.check();
+  await modal.getByRole("button", { name: "Pause 1 until mentioned" }).click();
+  await cleanup.getByText("No matches.", { exact: true }).waitFor();
+  await cleanup.getByRole("button", { name: "Undo" }).click();
+  await cleanup.locator(".knowledge-result").getByText("Confirm shipment with the warehouse").waitFor();
+  assert.deepEqual(batch.writes, ["pauseMany", "resumeMany", "pause", "resume", "pauseMany", "resumeMany"]);
+  await cleanup.getByRole("button", { name: "Topics", exact: true }).click();
+  await cleanup.setViewportSize({ width: 360, height: 740 });
+  await cleanup.evaluate(() =>
+    localStorage.setItem("openmimi-prefs", JSON.stringify({ lang: "ja", theme: "dark" })),
+  );
+  await cleanup.reload();
+  await cleanup.getByRole("button", { name: "項目を整理" }).click();
+  await cleanup.getByRole("checkbox", { name: "該当する項目をすべて選択" }).check();
+  if (process.env.SHOTS) await cleanup.screenshot({ path: process.env.SHOTS + "/cleanup-mobile.png" });
+  for (const width of [390, 320]) {
+    await cleanup.setViewportSize({ width, height: 700 });
+    assert(await cleanup.locator("dialog").evaluate((el) => el.scrollWidth <= el.clientWidth));
+    assert(await cleanup.locator(".listing").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  }
+  await cleanup.close();
+
   const mobile = await browser.newPage({
     viewport: { width: 360, height: 820 },
     locale: "ja-JP",
@@ -534,6 +687,7 @@ await withBrowser(async (browser) => {
   await mobile.goto("https://workspace.test/folders/project/knowledge");
   await mobile.getByRole("heading", { name: "現在の状況" }).waitFor();
   assert.equal(await mobile.getByRole("button", { name: "項目を追加" }).count(), 0);
+  assert.equal(await mobile.getByRole("button", { name: /項目を整理|一時停止/ }).count(), 0);
   assert.equal(await mobile.getByRole("button", { name: "ナレッジの設定" }).count(), 0);
   assert.equal(await mobile.getByRole("button", { name: /を完了にする$/ }).count(), 0);
   await mobile.getByText("記録によって期限が異なります").waitFor();

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  canPauseEntry,
   kinds,
   type Command,
   type Entry,
@@ -12,6 +13,19 @@ import type { Folder } from "../shared/library";
 import { clock } from "../shared/transcript";
 import { knowledgeApi } from "./api/knowledge";
 import { ApiError } from "./api/transport";
+import { KnowledgeCleanup } from "./KnowledgeCleanup";
+import {
+  activityDate,
+  conflict,
+  DAY_MS,
+  daysUntil,
+  dayStart,
+  hasDeadline,
+  isWork,
+  knowledgeOrder,
+  olderEntry,
+  type KnowledgeSort,
+} from "./knowledgeOrder";
 import { fold, knowledgeTopics, searchable } from "./knowledgeTopics";
 import { NameAvatar } from "./people";
 import { message, T, TT, when } from "./prefs";
@@ -38,12 +52,8 @@ const dateLabel = (due: string) =>
     timeZone: "UTC",
   });
 const isReference = (kind: Kind) => kind === "person" || kind === "term";
-const isWork = (kind: Kind) => kind === "action" || kind === "deadline";
-const DAY_MS = 86_400_000;
-const dayStart = (now: Date) => Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 const parked = (entry: Entry, today: number) =>
   entry.pausedAt !== undefined || (!!entry.deferredUntil && Date.parse(entry.deferredUntil) > today);
-const daysUntil = (due: string, today: number) => (Date.parse(due) - today) / DAY_MS;
 const relativeDate = (due: string, today: number) => {
   const days = daysUntil(due, today);
   if (days < 0) return T(`${-days} ${days === -1 ? "day" : "days"} overdue`, `${-days} 日超過`);
@@ -111,19 +121,14 @@ const workState = (entry: Entry, today: number): WorkState => {
 const workMatches = (entry: Entry, state: WorkState, today: number) => {
   const current = workState(entry, today);
   if (state === "overdue" || state === "soon") {
-    if (
-      !entry.due ||
-      current === "done" ||
-      current === "tentative" ||
-      (entry.pending && entry.pending.status !== "proposed" && entry.pending.due !== entry.due)
-    )
-      return false;
+    if (!hasDeadline(entry) || current === "done") return false;
     const days = daysUntil(entry.due, today);
     return state === "overdue" ? days < 0 : days >= 0 && days <= 3;
   }
   return current === state;
 };
-const changeTime = (entry: Entry) => Math.max(entry.at, entry.pending?.at ?? 0, entry.proposal?.at ?? 0);
+const changeTime = (entry: Entry) =>
+  Math.max(entry.at, entry.pending?.at ?? 0, entry.proposal?.at ?? 0, entry.lastMentionedAt ?? 0);
 
 function EntryChanges({ entry, lastVisit }: { entry: Entry; lastVisit: number }) {
   if (!lastVisit || entry.at <= lastVisit) return null;
@@ -625,14 +630,15 @@ function EntryRow({
   const act = (op: Exclude<Extract<Command, { id: string }>["op"], "defer">) => () =>
     void run(() => change({ op, id }));
   const canManage = editable && !dismissed && isWork(entry.kind) && entry.status !== "resolved";
-  const canPause = canManage && !pending && !parked(entry, today);
+  const canPause = editable && canPauseEntry(entry) && !parked(entry, today);
   const defer = (days: number) => () => {
     const until = new Date(today + days * DAY_MS).toISOString().slice(0, 10);
     void run(() => change({ op: "defer", id, until }));
   };
   const menu: MenuItem[] = [
-    canPause && { label: T("Defer until tomorrow", "明日まで延期"), icon: "calendar", run: defer(1) },
-    canPause && { label: T("Defer for a week", "1週間延期"), icon: "calendar", run: defer(7) },
+    canManage &&
+      canPause && { label: T("Defer until tomorrow", "明日まで延期"), icon: "calendar", run: defer(1) },
+    canManage && canPause && { label: T("Defer for a week", "1週間延期"), icon: "calendar", run: defer(7) },
     canPause && {
       label: T("Pause until mentioned", "次に話題になるまで一時停止"),
       icon: "pause",
@@ -695,7 +701,15 @@ function EntryRow({
         ownerName={ownerTitle(currentDetails.owner)}
         changed={lastVisit > 0 && changeTime(entry) > lastVisit}
       >
-        {canManage && parked(entry, today) && (
+        {canPause && (
+          <IconButton
+            icon="pause"
+            label={T(`Pause ${title} until mentioned`, `次に話題になるまで「${title}」を一時停止`)}
+            disabled={busy}
+            onClick={act("pause")}
+          />
+        )}
+        {editable && !dismissed && parked(entry, today) && (
           <IconButton
             icon="restore"
             label={T(`Resume ${title}`, `${title}を再開`)}
@@ -845,13 +859,47 @@ function EntryRow({
   );
 }
 
-const conflict = (e: Entry) => Boolean(e.pending && e.pending.status !== "proposed");
 const tentative = (e: Entry) => e.status === "proposed";
 const complete = (e: Entry) =>
   e.status === "resolved" && !e.pending && ["action", "deadline", "question", "risk"].includes(e.kind);
 
+function KnowledgeSortMenu({ sort, change }: { sort: KnowledgeSort; change: (sort: KnowledgeSort) => void }) {
+  const labels = {
+    urgency: T("Urgency", "緊急度順"),
+    recent: T("Most recent", "更新が新しい順"),
+    deadline: T("Deadline", "期限が早い順"),
+  };
+  const label = T("Sort by", "並び順");
+  return (
+    <Menu
+      label={label}
+      items={(["urgency", "recent", "deadline"] as const).map((key) => ({
+        label: labels[key],
+        on: sort === key,
+        run: () => change(key),
+      }))}
+    >
+      <button type="button" className="knowledge-sort" aria-label={label + " " + labels[sort]}>
+        {labels[sort]} <Icon n="down" size={14} />
+      </button>
+    </Menu>
+  );
+}
+
+function TopicSignal({ entry, today }: { entry: Entry; today: number }) {
+  if (isWork(entry.kind) && hasDeadline(entry)) {
+    const days = daysUntil(entry.due, today);
+    if (days <= 3 && days >= -14)
+      return <small data-tone={days < 0 ? "overdue" : "soon"}>{relativeDate(entry.due, today)}</small>;
+  }
+  if (entry.progress === "blocked" && !olderEntry(entry, today))
+    return <small data-tone="blocked">{TT(WORK_STYLE.blocked.label)}</small>;
+  return null;
+}
+
 function Explorer({
   render,
+  cleanup,
   entries,
   open,
   lastVisit,
@@ -860,6 +908,7 @@ function Explorer({
   entries: Entry[];
   open: (entry: Entry) => void;
   render: (entry: Entry) => ReactNode;
+  cleanup: (entries: Entry[]) => ReactNode;
   lastVisit: number;
   today: number;
 }) {
@@ -877,23 +926,21 @@ function Explorer({
     return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
   };
   const keyword = fold(query);
-  const matches = entries
-    .filter(
-      (e) =>
-        (!kind || e.kind === kind) &&
-        (!owner || e.owner === owner) &&
-        (!month || period(e) === month) &&
-        (!status ||
-          (status === "current"
-            ? !complete(e)
-            : status === "conflict"
-              ? conflict(e)
-              : status === "tentative"
-                ? tentative(e) || e.proposal || e.pending?.status === "proposed"
-                : e.status === "resolved" && !conflict(e))) &&
-        (!keyword || searchable(e).includes(keyword)),
-    )
-    .sort((a, b) => changeTime(b) - changeTime(a));
+  const matches = entries.filter(
+    (e) =>
+      (!kind || e.kind === kind) &&
+      (!owner || e.owner === owner) &&
+      (!month || period(e) === month) &&
+      (!status ||
+        (status === "current"
+          ? !complete(e)
+          : status === "conflict"
+            ? conflict(e)
+            : status === "tentative"
+              ? tentative(e) || e.proposal || e.pending?.status === "proposed"
+              : e.status === "resolved" && !conflict(e))) &&
+      (!keyword || searchable(e).includes(keyword)),
+  );
   const topic = keyword && grouped && matches.length ? organize(matches) : null;
   const labels = {
     search: T("Search knowledge", "ナレッジを検索"),
@@ -960,6 +1007,7 @@ function Explorer({
               )
             : T("No matches.", "一致する項目がありません。")}
         </span>
+        {cleanup(matches)}
         {keyword && matches.length > 0 && (
           <button className="link" type="button" onClick={() => setGrouped(!grouped)}>
             {topic ? T("List results", "一覧に戻る") : T("View as topic", "トピックとして表示")}
@@ -1011,6 +1059,8 @@ function Explorer({
                       ? TT(WORK_STYLE[state].label)
                       : "";
             const date = new Date(e.source?.recordedAt ?? e.at);
+            const dated = state && state !== "done" && hasDeadline(e);
+            const older = olderEntry(e, today);
             return (
               <li key={e.id}>
                 <button className="knowledge-result" type="button" onClick={() => open(e)}>
@@ -1023,7 +1073,9 @@ function Explorer({
                         title={T("Changed since last visit", "前回の表示以降に変更")}
                       />
                     )}
-                    {note && <small>{note}</small>}
+                    {note && state !== "soon" && state !== "overdue" && <small>{note}</small>}
+                    {dated && <small>{relativeDate(e.due, today)}</small>}
+                    {older && <small className="knowledge-older">{T("Older", "以前の項目")}</small>}
                   </span>
                   <small>{e.owner}</small>
                   <small title={e.source?.recordedAt ? T("Recorded", "記録日") : T("Added", "追加日")}>
@@ -1046,49 +1098,46 @@ function Explorer({
 }
 
 type Group = { label: string; entries: Entry[]; search?: string; anchor?: string; filter?: WorkState };
-const byDate = (a: Entry, b: Entry) => (a.due || "9999").localeCompare(b.due || "9999") || b.at - a.at;
 function organize(entries: Entry[]) {
   const byName = (a: Entry, b: Entry) => a.title.localeCompare(b.title, T("en", "ja"));
-  const recent = (a: Entry, b: Entry) => b.at - a.at;
+  const recent = (a: Entry, b: Entry) => activityDate(b) - activityDate(a);
   const overview = entries.filter((entry) => entry.kind === "overview").sort(recent)[0];
   const work: Group[] = [
     {
       label: T("Actions and deadlines", "対応事項と期限"),
       anchor: "knowledge-actions",
-      entries: entries.filter((e) => e.kind === "action" || e.kind === "deadline").sort(byDate),
+      entries: entries.filter((e) => e.kind === "action" || e.kind === "deadline"),
     },
     {
       label: T("Decisions", "決定事項"),
-      entries: entries.filter((e) => e.kind === "decision" && !tentative(e) && !conflict(e)).sort(recent),
+      entries: entries.filter((e) => e.kind === "decision" && !tentative(e) && !conflict(e)),
     },
     {
       label: T("Scope", "対象範囲"),
-      entries: entries.filter((e) => e.kind === "scope" && !tentative(e) && !conflict(e)).sort(recent),
+      entries: entries.filter((e) => e.kind === "scope" && !tentative(e) && !conflict(e)),
     },
     {
       label: T("Proposals", "提案"),
-      entries: entries
-        .filter((e) => (e.kind === "decision" || e.kind === "scope") && tentative(e) && !conflict(e))
-        .sort(recent),
+      entries: entries.filter(
+        (e) => (e.kind === "decision" || e.kind === "scope") && tentative(e) && !conflict(e),
+      ),
     },
     {
       label: T("Conflicting entries", "記録の不一致"),
-      entries: entries
-        .filter((e) => (e.kind === "decision" || e.kind === "scope") && conflict(e))
-        .sort(recent),
+      entries: entries.filter((e) => (e.kind === "decision" || e.kind === "scope") && conflict(e)),
     },
     {
       label: T("Earlier updates", "過去の状況"),
-      entries: entries.filter((e) => e.kind === "overview" && e !== overview).sort(recent),
+      entries: entries.filter((e) => e.kind === "overview" && e !== overview),
     },
     {
       label: T("Risks", "リスク"),
       anchor: "knowledge-risks",
-      entries: entries.filter((e) => e.kind === "risk").sort(recent),
+      entries: entries.filter((e) => e.kind === "risk"),
     },
     {
       label: T("Open questions", "確認事項"),
-      entries: entries.filter((e) => e.kind === "question").sort(recent),
+      entries: entries.filter((e) => e.kind === "question"),
     },
   ];
   const context: Group[] = [
@@ -1114,8 +1163,10 @@ function GroupSection({
   group,
   render,
   controls,
+  foldOlder,
 }: {
   group: Group;
+  foldOlder?: number;
   render: (entry: Entry) => ReactNode;
   controls?: ReactNode;
 }) {
@@ -1123,9 +1174,15 @@ function GroupSection({
     [query, setQuery] = useState(""),
     [limit, setLimit] = useState(10);
   const keyword = fold(query);
-  const entries = keyword
+  const matches = keyword
     ? group.entries.filter((entry) => searchable(entry).includes(keyword))
     : group.entries;
+  const entries: Entry[] = [],
+    older: Entry[] = [];
+  for (const e of matches) {
+    if (foldOlder !== undefined && olderEntry(e, foldOlder)) older.push(e);
+    else entries.push(e);
+  }
   return (
     <section
       className="knowledge-section"
@@ -1160,7 +1217,15 @@ function GroupSection({
           )}
         </button>
       )}
-      {entries.length === 0 && (
+      {older.length > 0 && (
+        <details className="knowledge-archive knowledge-older">
+          <summary>
+            {T("Older entries", "以前の項目")} ({older.length})
+          </summary>
+          <ul>{older.map(render)}</ul>
+        </details>
+      )}
+      {matches.length === 0 && (
         <p className="hint" role="status">
           {T("No matches.", "一致する項目がありません。")}
         </p>
@@ -1352,6 +1417,7 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     [settingsOpen, setSettingsOpen] = useState(false),
     [recentOpen, setRecentOpen] = useState(false),
     [selectedStatus, setSelectedStatus] = useState<WorkFilter>(),
+    [sort, setSort] = useState<KnowledgeSort>("urgency"),
     [exploring, setExploring] = useState(false),
     [subject, setSubject] = useState(""),
     [section, setSection] = useState(""),
@@ -1446,12 +1512,16 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     };
   }, [running, auto, id, busy]);
 
+  const compare = useMemo(() => knowledgeOrder(sort, today), [sort, today]);
   const active = useMemo(
-    () => data?.entries.filter((e) => !e.dismissed && !parked(e, today)) ?? [],
-    [data, today],
+    () => data?.entries.filter((e) => !e.dismissed && !parked(e, today)).sort(compare) ?? [],
+    [data, today, compare],
   );
   const current = useMemo(() => active.filter((e) => !complete(e)), [active]);
-  const topics = useMemo(() => knowledgeTopics(current), [current]);
+  const topics = useMemo(
+    () => knowledgeTopics(current).sort((a, b) => compare(a.entries[0]!, b.entries[0]!)),
+    [current, compare],
+  );
   if (!data)
     return problem ? (
       <div className="knowledge-panel">
@@ -1482,7 +1552,9 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
     );
 
   const editable = level === 2,
-    inactive = data.entries.filter((entry) => !entry.dismissed && parked(entry, today)),
+    inactive = data.entries
+      .filter((entry) => !entry.dismissed && parked(entry, today))
+      .sort((a, b) => (b.pausedAt ?? 0) - (a.pausedAt ?? 0)),
     dismissed = data.entries.filter((entry) => entry.dismissed);
   const topic = topics.find((t) => t.label === subject);
   const detail = data.entries.find((e) => e.id === detailId && !e.dismissed);
@@ -1511,7 +1583,7 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
         label: T("Actions and deadlines", "対応事項と期限"),
         anchor: "knowledge-actions",
         filter,
-        entries: actions.filter((e) => workMatches(e, filter, today)).sort(byDate),
+        entries: actions.filter((e) => workMatches(e, filter, today)),
       },
     ];
   }
@@ -1529,7 +1601,8 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
   const recentLabel = T("Changes since last visit", "前回の表示以降の変更");
 
   const change = async (command: Command, rev = data.rev) => {
-    if (mutating.current) return;
+    if (mutating.current)
+      throw new Error(T("Please wait for the current change.", "変更が完了するまでお待ちください。"));
     mutating.current = true;
     setBusy(true);
     setUpdateProblem("");
@@ -1558,6 +1631,22 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
       (command.op === "save" && command.fact.status === "resolved")
     )
       setDetailId(undefined);
+    if (command.op === "pause" || command.op === "pauseMany") {
+      const ids = "ids" in command ? command.ids : [command.id];
+      say(
+        T(
+          ids.length === 1
+            ? "Paused for everyone until mentioned."
+            : `${ids.length} entries paused for everyone until mentioned.`,
+          `${ids.length} 件を次に話題になるまで全員の画面で一時停止しました。`,
+        ),
+        false,
+        {
+          label: T("Undo", "元に戻す"),
+          run: () => void change({ op: "resumeMany", ids }, rev + 1).catch((e) => say(message(e), true)),
+        },
+      );
+    }
     if (command.op === "dismiss" || command.op === "restore") {
       say(
         command.op === "dismiss"
@@ -1592,8 +1681,20 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
       onEdit={() => setEditing({ entry })}
     />
   );
+  const cleanup = (entries: Entry[]) =>
+    editable && (
+      <KnowledgeCleanup
+        entries={entries}
+        rev={data.rev}
+        today={today}
+        busy={busy}
+        kindLabel={(kind) => TT(KIND_NAMES[kind])}
+        pause={(ids) => change({ op: "pauseMany", ids })}
+      />
+    );
   const controls = (editable || lastVisit > 0) && (
     <div className="knowledge-tools">
+      {!exploring && cleanup(selected || topic || chosen ? work.flatMap((group) => group.entries) : current)}
       {lastVisit > 0 && (
         <IconButton
           icon="clock"
@@ -1669,6 +1770,7 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
                 <h2>{topic.label}</h2>
               </>
             )}
+            <KnowledgeSortMenu sort={sort} change={setSort} />
             <button type="button" aria-pressed={exploring} onClick={() => showExplorer(true)}>
               <Icon n="search" size={16} />
               {T("Explore all", "すべて検索")}
@@ -1678,6 +1780,7 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
       )}
       {exploring && (
         <Explorer
+          cleanup={cleanup}
           render={renderEntry}
           entries={active}
           open={(e) => setDetailId(e.id)}
@@ -1687,10 +1790,11 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
       )}
       {showDirectory && (
         <ul className="knowledge-directory">
-          {topics.map((t) => (
+          {topics.slice(0, 12).map((t) => (
             <li key={t.label}>
               <button type="button" onClick={() => setSubject(t.label)}>
                 <span>{t.label}</span>
+                {sort === "urgency" && <TopicSignal entry={t.entries[0]!} today={today} />}
                 <small>{T(`${t.entries.length} entries`, `${t.entries.length} 件`)}</small>
                 <Icon n="right" size={15} />
               </button>
@@ -1736,7 +1840,12 @@ export function ProjectKnowledge({ project }: { project: Folder }) {
           {work.length > 0 && (
             <div className="knowledge-column">
               {work.map((group) => (
-                <GroupSection key={subject + group.label + selected} group={group} render={renderEntry} />
+                <GroupSection
+                  key={subject + group.label + selected}
+                  group={group}
+                  render={renderEntry}
+                  foldOlder={sort === "urgency" ? today : undefined}
+                />
               ))}
             </div>
           )}

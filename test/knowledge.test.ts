@@ -3,7 +3,7 @@ import { beforeAll, afterAll, vi, test, expect } from "vitest";
 import { person, serveKeys, idOf } from "./people";
 import { meetingRow } from "./factories/meeting";
 import { syncKnowledge } from "../worker/knowledge";
-import type { Knowledge, Command } from "../shared/knowledge";
+import type { Knowledge, Command, Fact } from "../shared/knowledge";
 beforeAll(serveKeys);
 afterAll(() => vi.unstubAllGlobals());
 const me = person("editor-k@example.org"),
@@ -307,4 +307,127 @@ test("only a later meeting resumes paused work, even for a repeat mention of a m
   await post({ op: "update" });
   expect((await settled()).entries[0]).toMatchObject({ deferredUntil: "2030-02-10", due: draft.due });
   expect((await post({ op: "resume", id })).entries[0]?.deferredUntil).toBeUndefined();
+});
+
+test("cleanup checks the complete selection and commits and undoes it in one revision", async () => {
+  const { id, path, read, post, settled } = await setup(true);
+  const { currentFacts } = await import("../worker/knowledge");
+  const fact = {
+    kind: "question",
+    title: "Queue owner",
+    detail: "",
+    owner: "",
+    due: "",
+    status: "open",
+  } as const;
+  const create = async (f: Fact) => (await post({ op: "save", fact: f })).entries.at(-1)!.id;
+  const question = await create(fact);
+  const risk = await create({ ...fact, kind: "risk", title: "Queue size" });
+  const decision = await create({ ...fact, kind: "decision", title: "Queue limit" });
+  const done = await create({ ...fact, kind: "action", title: "Closed", status: "resolved" });
+  const hidden = await create({ ...fact, kind: "scope", title: "Hidden" });
+  const term = await create({ ...fact, kind: "term", title: "Word" });
+  const deferred = await create({ ...fact, kind: "action", title: "Later" });
+  await post({ op: "defer", id: deferred, until: "2099-02-01" });
+  await post({ op: "dismiss", id: hidden });
+  await me("/folders/" + id + "/sharing/" + (await idOf(other)), "PUT", { level: 1 });
+  const before = await read();
+  const ids = [question, risk, decision];
+  const batch = { op: "pauseMany", ids, rev: before.rev } as const;
+  expect((await other(path, "POST", batch)).status).toBe(403);
+  for (const invalid of [[], [question, question], null]) {
+    expect((await me(path, "POST", { ...batch, ids: invalid })).status).toBe(400);
+  }
+  for (const invalid of [done, hidden, term, deferred, "not-in-project"]) {
+    expect((await me(path, "POST", { ...batch, ids: [question, invalid] })).status).toBe(409);
+  }
+  expect(await read()).toEqual(before);
+  const paused = await post(batch);
+  expect(paused.rev).toBe(before.rev + 1);
+  expect((await me(path, "POST", batch)).status).toBe(409);
+  const query = "/knowledge?project=" + id + "&q=Queue";
+  expect(await (await me(query)).json()).toEqual([]);
+  expect((await currentFacts(env.DB, id)).some((e) => e.title.includes("Queue"))).toBe(false);
+  expect(paused.entries.filter((e) => e.pausedAt).map((e) => e.id)).toEqual(ids);
+  expect(paused.entries.filter((e) => !e.pausedAt)).toEqual(
+    before.entries.filter((e) => !ids.includes(e.id)),
+  );
+  const undo = await post({ op: "resumeMany", ids });
+  expect(undo.rev).toBe(paused.rev + 1);
+  expect(undo.entries).toEqual(before.entries);
+  expect(await (await me(query)).json()).toHaveLength(3);
+  await post({ op: "pause", id: risk });
+  await post({ op: "rebuild" });
+  expect((await settled()).entries.find((e) => e.id === risk)?.pausedAt).toBeDefined();
+  expect((await post({ op: "resume", id: risk })).entries).toEqual(before.entries);
+});
+
+test("an old import cannot clear a pause and a newer mention reopens only the matching entry", async () => {
+  const { record, post, settled } = await setup();
+  await record("Initial", 100);
+  await post({ op: "update" });
+  const draft = (await settled()).entries[0]!;
+  const other = (
+    await post({
+      op: "save",
+      fact: {
+        kind: "question",
+        status: "open",
+        title: "Is the report ready?",
+        detail: "",
+        owner: "",
+        due: "",
+      },
+    })
+  ).entries.at(-1)!;
+  const paused = await post({ op: "pauseMany", ids: [draft.id, other.id] });
+  const at = paused.entries[0]!.pausedAt!;
+  await record("Complete", at - 100);
+  await record("Moved", at);
+  await post({ op: "update" });
+  expect((await settled()).entries).toEqual(paused.entries);
+  await record("Mention draft", at + 100);
+  await post({ op: "update" });
+  const after = (await settled()).entries;
+  expect(after.find((e) => e.id === other.id)).toEqual(paused.entries.find((e) => e.id === other.id));
+  expect(after.find((e) => e.id === draft.id)).toEqual({ ...draft, lastMentionedAt: at + 100 });
+  await post({ op: "rebuild" });
+  const rebuilt = (await settled()).entries;
+  expect(rebuilt.find((e) => e.id === draft.id)?.pausedAt).toBeUndefined();
+  expect(rebuilt.find((e) => e.id === other.id)?.pausedAt).toBeDefined();
+});
+
+test("explicit mentions of a paused question can reach the prompt even after bulk cleanup", async () => {
+  const { edit, processSource } = await import("../worker/knowledge/engine");
+  const state: import("../worker/knowledge/engine").State = new Map();
+  for (let i = 0; i < 225; i++) {
+    const id = String(i);
+    const fact = {
+      kind: "question" as const,
+      title: `Who reviews invoice ${i}?`,
+      owner: "",
+      due: "",
+      status: "open" as const,
+      detail: "",
+    };
+    edit(state, { at: 1, command: { op: "save", id, fact } });
+    edit(state, { at: 2, command: { op: "pause", id } });
+  }
+  edit(state, { at: 2, command: { op: "resume", id: "223" } });
+  const title = state.get("224")!.title;
+  await processSource(
+    state,
+    { id: "recent", name: "Review", created: 3, revision: 1 },
+    [{ idx: 0, speaker: "A", start: 0, text: title }],
+    async ({ input }) => {
+      const { existing } = JSON.parse(input);
+      expect(existing.length).toBeLessThan(state.size);
+      expect(existing.some((e: { title: string }) => e.title === state.get("223")!.title)).toBe(true);
+      const match = existing.find((e: { title: string }) => e.title === title);
+      expect(match?.paused).toBe(true);
+      return { changes: [{ ...match, relation: "mention", segment: 0 }] };
+    },
+  );
+  expect([...state.values()].filter((e) => !e.pausedAt).map((e) => e.id)).toEqual(["223", "224"]);
+  expect(state.get("224")).toMatchObject({ lastMentionedAt: 3, locked: true, source: null, history: [] });
 });

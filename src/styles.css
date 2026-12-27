@@ -956,7 +956,17 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
 .knowledge-switch, .knowledge-switch button, .knowledge-directory button, .knowledge-index { display: flex; align-items: center; gap: 8px; }
 .knowledge-switch { flex-wrap: wrap; border-bottom: 1px solid var(--edge); color: var(--muted); }
 .knowledge-switch button { min-height: 40px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--body); font-weight: 500; }
-.knowledge-switch button:last-child { margin-left: auto; }
+.knowledge-switch > .menu-anchor { margin-inline-start: auto; }
+.knowledge-switch .knowledge-sort { gap: 4px; color: var(--muted); font-size: 13px; }
+.knowledge-switch > button:last-child { margin-inline-start: 12px; }
+.knowledge-directory small[data-tone] { color: var(--knowledge-tone); }
+.knowledge-older, .knowledge-result span small.knowledge-older { color: var(--muted); font-size: 13px; }
+@container (max-width: 420px) {
+  .knowledge-switch > button:last-child { margin-inline-start: auto; }
+  .knowledge-switch:has(h2) .menu-anchor { order: 1; }
+  .knowledge-switch { gap: 0 6px; }
+  .knowledge-switch button { gap: 4px; font-size: 13px; }
+}
 .knowledge-switch button:is(:hover,[aria-pressed=true]) { color: var(--blue); border-color: currentColor; }
 .knowledge-switch h2, .knowledge-index h2 { color: var(--ink); font-size: 15px; font-weight: 600; }
 .knowledge-index { flex-wrap: wrap; }
@@ -991,9 +1001,35 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
 .knowledge-section-head { display: flex; align-items: center; justify-content: space-between; gap: 5px 12px; min-height: 32px; margin-bottom: 2px; }
 .knowledge-section-head h2 { font-size: 15px; line-height: 22px; font-weight: 600; }
 .knowledge-panel > .knowledge-section > .knowledge-section-head h2 { font-size: 17px; }
-.knowledge-section-head input { width: min(48%, 170px); }
+.knowledge-section-head > input { width: min(48%, 170px); }
 .knowledge-tools, .knowledge-entry-tools { display: flex; align-items: center; flex: none; }
 .knowledge-tools { gap: 2px; }
+.knowledge-clean { display: inline-flex; gap: 5px; align-items: center; min-height: 32px; border-radius: 6px; padding: 0 8px; font-size: 13px; font-weight: 500; color: var(--body); }
+.knowledge-clean:enabled:hover { background: var(--hover); color: var(--ink); }
+.knowledge-section-head:has(.knowledge-clean) { flex-wrap: wrap; }
+.knowledge-cleanup { display: grid; gap: 12px; min-width: 0; color: var(--body); }
+.cleanup-inputs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.cleanup-inputs :is(input,.select) { min-width: 0; width: 100%; }
+.cleanup-all small { margin-inline-start: auto; font-weight: 400; }
+.cleanup-items { margin-top: -8px; overflow-y: auto; overscroll-behavior: contain; max-height: min(44dvh,440px); border-block: 1px solid var(--edge); }
+.cleanup-all, .cleanup-items label { display: flex; align-items: center; gap: 12px; cursor: pointer; padding: 8px; }
+.cleanup-all { font-weight: 500; color: var(--ink); }
+.cleanup-items label { min-height: 56px; color: var(--ink); }
+.cleanup-items label:hover { background: var(--hover); }
+.cleanup-items label:has(input:checked) { background: var(--blue-pale); }
+.cleanup-items li + li { border-top: 1px solid var(--line); }
+.cleanup-items span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cleanup-items small { display: block; }
+.cleanup-items label > small { font-variant-numeric: tabular-nums; }
+@media (max-width: 540px) {
+  .cleanup-inputs { grid-template-columns: minmax(0,1fr); }
+  dialog form:has(.knowledge-cleanup) { padding: 16px; gap: 10px; }
+  .knowledge-cleanup { gap: 8px; font-size: 13px; line-height: 19px; }
+  .cleanup-items label { display: grid; grid-template-columns: 16px minmax(0,1fr); gap: 0 10px; }
+  .cleanup-items label > small { grid-column: 2; }
+  .knowledge-cleanup + footer { flex-wrap: wrap; }
+  .knowledge-cleanup + footer .button { min-width: 0; padding: 4px 8px; white-space: normal; }
+}
 .knowledge-filters { display: flex; flex-wrap: wrap; gap: 5px 6px; margin-block: -7px 0; }
 .knowledge-filter { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 2px 8px; border: 1px solid var(--edge); border-radius: 6px; color: var(--body); font-size: 12px; line-height: 17px; }
 .knowledge-filter b { color: var(--ink); font-variant-numeric: tabular-nums; }

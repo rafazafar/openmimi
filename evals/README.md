@@ -1,6 +1,6 @@
 # Project knowledge evaluation plan
 
-Use Node 24. The current prompt version is `project-4`. The runner calls the same `processSource` code as the Worker. The chat adapter also matches the separate knowledge provider. Only synthetic transcripts are included. Reports stay under the ignored `evals/reports/` directory by default.
+Use Node 24. The current prompt version is `project-7`. The runner calls the same `processSource` code as the Worker. The chat adapter also matches the separate knowledge provider. Only synthetic transcripts are included. Reports stay under the ignored `evals/reports/` directory by default.
 
 ## Check the harness
 
