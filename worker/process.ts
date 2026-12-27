@@ -1,3 +1,6 @@
+import { languagePlan } from "./meetingLanguages";
+import { getTranslation } from "./meetings/translations";
+import { startTranslation, translateMinutes } from "./words";
 import { postMinutes } from "./discord";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
@@ -43,6 +46,7 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
           .catch((e) => console.error("An email was not sent", id, e));
     };
 
+    let detected: string | undefined;
     if (from === "audio") {
       try {
         // A link to a file is copied first, so that it can be played here and survives the original.
@@ -120,23 +124,25 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
             ),
           );
         });
-        await step.do("save transcript", RETRY, async () => {
-          const raw = await FILES.get(rawKey(id, run));
-          if (!raw) throw new NonRetryableError("The transcript is no longer in storage.");
-          const t = (await raw.json()) as Transcription & { segments?: ReturnType<typeof toSegments> },
-            segments = t.segments ?? toSegments(t.words);
-          if (!segments.length) throw new NonRetryableError("No speech was found in this recording.");
-          await saveTranscript(
-            DB,
-            id,
-            run,
-            segments,
-            t.speaker_names ?? {},
-            t.audio_duration_secs ?? segments.at(-1)!.end,
-          );
-          // A retry can resume after the transcript transaction committed.
-          await settleHighlights(DB, id, true, run);
-        });
+        detected =
+          (await step.do("save transcript", RETRY, async () => {
+            const raw = await FILES.get(rawKey(id, run));
+            if (!raw) throw new NonRetryableError("The transcript is no longer in storage.");
+            const t = (await raw.json()) as Transcription & { segments?: ReturnType<typeof toSegments> },
+              segments = t.segments ?? toSegments(t.words);
+            if (!segments.length) throw new NonRetryableError("No speech was found in this recording.");
+            await saveTranscript(
+              DB,
+              id,
+              run,
+              segments,
+              t.speaker_names ?? {},
+              t.audio_duration_secs ?? segments.at(-1)!.end,
+            );
+            // A retry can resume after the transcript transaction committed.
+            await settleHighlights(DB, id, true, run);
+            return t.language_code ?? null;
+          })) ?? undefined;
       } catch (e) {
         // Transcribing again must not hide a transcript that already worked.
         const kept = await step.do(
@@ -159,6 +165,26 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
         .do("apply automations", RETRY, () => applyRules(this.env, id, run))
         .catch((e) => console.error("Automations failed", id, e));
 
+    const plan =
+      from === "audio"
+        ? await step
+            .do("language preferences", RETRY, () => languagePlan(DB, id, run, detected))
+            .catch((e) => {
+              console.error("Language preferences unavailable", id, e);
+              return null;
+            })
+        : null;
+    if (plan?.translate) {
+      await step
+        .do("translate transcript", RETRY, async () => {
+          if (!(await enabled(this.env, "translate"))) return;
+          const existing = await getTranslation(DB, id, plan.target);
+          if (!existing || existing.status === "failed")
+            await startTranslation(this.env, id, plan.target, plan.owner);
+        })
+        .catch((e) => console.error("Automatic translation failed", id, e));
+    }
+
     if (!(await step.do("minutes configured", RETRY, () => enabled(this.env, "minutes")))) {
       await finish("finish without summary", "ready", null);
       if (from === "audio")
@@ -176,7 +202,10 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
         ]);
         if (!segments.length || !m)
           throw new NonRetryableError("There is no transcript to generate minutes from.");
-        const { template = m.template, language = m.minutesLanguage } = event.payload.minutes ?? {};
+        const { template = m.template, language: requested = m.minutesLanguage } =
+          event.payload.minutes ?? {};
+        if (plan?.pair && m.summary) return;
+        const language = requested ?? (plan?.pair ? plan.source : null);
         const summary = await summarize(
           await configured(this.env, "minutes"),
           { kind: "minutes", user: m?.owner ?? null },
@@ -188,7 +217,10 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
             background: await backgroundFor(DB, await reach(DB, { id: by }), id),
           },
         );
-        const saved = await writeMinutes(DB, id, m, language ?? "", summary, { template, run });
+        const saved = await writeMinutes(DB, id, m, language ?? "", summary, {
+          template,
+          run,
+        });
         if (!saved)
           throw new NonRetryableError("The meeting changed while the minutes were being generated.");
       });
@@ -197,7 +229,27 @@ export class ProcessMeeting extends WorkflowEntrypoint<Env, ProcessParams> {
       await finish("finish with summary error", "ready", `Minutes could not be generated. ${reason(e)}`);
       return;
     }
-    await finish("finish", "ready", null);
+    let warning: string | null = null;
+    if (plan?.pair) {
+      try {
+        await step.do("second minutes language", RETRY, async () => {
+          const m = await readMinutes(DB, id);
+          if (!m?.summary || (m.minutesLanguage !== "en" && m.minutesLanguage !== "ja")) return;
+          const language = m.minutesLanguage === "ja" ? "en" : "ja";
+          if (m.versions[language]) return;
+          const translated = await translateMinutes(this.env, m.owner, m.summary, language);
+          const saved = await writeMinutes(DB, id, m, language, translated, {
+            template: m.template,
+            run,
+            keepPrimary: true,
+          });
+          if (!saved) throw new NonRetryableError("The meeting changed during translation.");
+        });
+      } catch (e) {
+        warning = `The second minutes language could not be generated. ${reason(e)}`;
+      }
+    }
+    await finish("finish", "ready", warning);
     if (from === "audio")
       await step
         .do("deliver webhooks", RETRY, () => deliverWebhooks(this.env, id, run, origin))

@@ -17,6 +17,8 @@ import { adminOnly, type App, bad, changedOne, json, sendPicture, storePicture, 
 /** What each personal choice may be. */
 const SETTINGS: { [K in keyof Required<UserSettings>]: (v: unknown) => boolean } = {
   minutesLanguage: isWritten,
+  autoTranslate: (v) => typeof v === "boolean",
+  bilingualMinutes: (v) => typeof v === "boolean",
   live: (v) => typeof v === "boolean",
   mailReady: (v) => typeof v === "boolean",
   mailShared: (v) => typeof v === "boolean",

@@ -2,6 +2,7 @@ import type { Language } from "../../../shared/meetings";
 import type { SpeechEngine } from "../../../shared/accounts";
 import type { Word } from "../../../shared/transcript";
 export type Transcription = {
+  language_code?: string;
   words: Word[];
   audio_duration_secs?: number;
   speaker_names?: Record<string, string> | null;

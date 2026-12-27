@@ -321,25 +321,71 @@ function Preferences() {
         />
       </Row>
       <Row
+        name={T("Translate transcripts automatically", "文字起こしの自動翻訳")}
+        hint={T(
+          "Keep the original and add English for Japanese recordings or Japanese for English recordings. Extra AI usage may apply.",
+          "新しい録音の原文を残し、日本語には英訳、英語には和訳を追加します。AI の追加料金が発生する場合があります。",
+        )}
+      >
+        <Toggle
+          label={T("Translate transcripts automatically", "文字起こしの自動翻訳")}
+          on={session.me?.settings.autoTranslate ?? false}
+          onChange={(autoTranslate) =>
+            void attempt(async () => {
+              await accountApi.changeMe({ autoTranslate });
+              await refresh();
+            })
+          }
+        />
+      </Row>
+      <Row
         name={T("Minutes language", "議事録の言語")}
         hint={T(
-          "Minutes of new records are generated in this language.",
-          "新しい記録の議事録は、この言語で生成されます。",
+          "Choose English + Japanese to save minutes in both languages for new English or Japanese recordings. Extra AI charges may apply.",
+          "新しい録音に適用します。「英語＋日本語」では、英語または日本語の会議の議事録を両言語で作成します。AI の使用量が増えます。",
         )}
       >
         <Select
           aria-label={T("Minutes language", "議事録の言語")}
-          value={session.me?.settings.minutesLanguage ?? ""}
-          options={writtenChoices()}
+          value={
+            session.me?.settings.bilingualMinutes ? "pair" : (session.me?.settings.minutesLanguage ?? "")
+          }
+          options={[
+            ...writtenChoices().slice(0, 1),
+            ["pair", T("English + Japanese", "英語＋日本語")],
+            ...writtenChoices().slice(1),
+          ]}
           onChange={(l) =>
             void attempt(
               async () => {
-                await accountApi.changeMe({ minutesLanguage: (l || null) as Written | null });
+                await accountApi.changeMe({
+                  bilingualMinutes: l === "pair",
+                  minutesLanguage: l === "pair" ? null : ((l || null) as Written | null),
+                });
                 await refresh();
               },
               T("Saved.", "保存しました。"),
             )
           }
+        />
+      </Row>
+      <Row
+        name={T("Preferred minutes language", "議事録の優先表示言語")}
+        hint={T(
+          "Applies to saved versions in this browser. A choice for one meeting takes priority.",
+          "このブラウザで保存済みの議事録を開くときに適用します。会議ごとの選択を優先します。",
+        )}
+      >
+        <Select<Prefs["minutesFirst"]>
+          aria-label={T("Preferred minutes language", "議事録の優先表示言語")}
+          value={prefs.minutesFirst}
+          options={[
+            ["display", T("Display language", "表示言語")],
+            ["en", "English"],
+            ["ja", "日本語"],
+            ["default", T("Meeting default", "会議の既定言語")],
+          ]}
+          onChange={(minutesFirst) => setPref({ minutesFirst })}
         />
       </Row>
       <h2>{T("Email Settings", "メール設定")}</h2>

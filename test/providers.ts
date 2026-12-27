@@ -97,7 +97,10 @@ export async function providers(request: Request): Promise<Response> {
     };
     if (body.model !== MODELS[url.href])
       return Response.json({ error: { message: `No model ${body.model}` } }, { status: 404 });
-    if (body.input.includes("/400000"))
+    if (
+      body.input.includes("/400000") ||
+      (body.input.includes("/400001") && body.instructions.includes("minutes into Japanese"))
+    )
       return Response.json({ error: { message: "Bad key" } }, { status: 401 });
     const json = (x: unknown) =>
       Response.json({

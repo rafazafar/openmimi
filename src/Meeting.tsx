@@ -70,7 +70,7 @@ const PANELS = (): [Panel, IconName, string][] => [
 export function MeetingPage({ id }: { id: string }) {
   const { changed, folders, show, version, say, session, people, rescued, sendSaved } = useApp(),
     actions = useActions(),
-    { lang } = usePrefs();
+    { lang, minutesFirst } = usePrefs();
   const [notifyReady, setNotifyReady] = useState(false),
     [knownSpeakers, setKnownSpeakers] = useState<SpeakerSuggestion[]>([]),
     [projectPeople, setProjectPeople] = useState<SpeakerSuggestion[]>([]),
@@ -100,10 +100,12 @@ export function MeetingPage({ id }: { id: string }) {
       /* Storage is optional. */
     }
   };
-  const m = useMemo(
-    () => (record && language !== null ? selectVersion(record, language) : record),
-    [record, language],
-  );
+  const m = useMemo(() => {
+    if (!record) return null;
+    const preferred = minutesFirst === "display" ? lang : minutesFirst;
+    const initial = preferred === "default" ? record : selectVersion(record, preferred);
+    return language === null ? initial : selectVersion(initial, language);
+  }, [record, language, lang, minutesFirst]);
   const audio = useRef<Media>(null),
     start = useRef(Number(/^#t=([\d.]+)$/.exec(location.hash)?.[1] ?? 0)),
     [time, setTime] = useState(start.current),
@@ -384,7 +386,7 @@ export function MeetingPage({ id }: { id: string }) {
         )}
       </Confirm>,
     );
-  const translation = useTranslation(m, settled, load),
+  const translation = useTranslation(m, settled || (edits && m?.status === "summarizing" && !m.bot), load),
     asShown = () => withTranslation(m!, translation.shown);
   const link = m?.link ? readLink(m.link) : null,
     embed = useMemo(

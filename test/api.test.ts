@@ -668,3 +668,51 @@ test("shared-password sessions manage the same recorder and mutations always req
     (await call(target, "DELETE", undefined, { cookie: other, "If-Match": `"${updated.revision}"` })).status,
   ).toBe(204);
 });
+
+test("new audio can add the other transcript language and keep both minutes versions", async () => {
+  expect((await call("/me", "PATCH", { autoTranslate: "ja" })).status).toBe(400);
+  expect((await call("/me", "PATCH", { autoTranslate: true, bilingualMinutes: true })).status).toBe(204);
+  try {
+    for (const [language, source, target] of [
+      ["ja", "ja", "en"],
+      ["en", "en", "ja"],
+      ["ja+en", "ja", "en"],
+    ] as const) {
+      const { id } = await upload("paired", { language });
+      const m = await settled(id);
+      expect(m.status).toBe("ready");
+      expect(m.error).toBeFalsy();
+      expect(m.minutesLanguage).toBe(source);
+      const translated = m.versions?.[target]?.summary;
+      expect(translated?.title).toBe((target === "en" ? "English: " : "Japanese: ") + m.summary!.title);
+      const links = (summary: NonNullable<Meeting["summary"]>) =>
+        summary.sections.map((s) => s.blocks.map((b) => [b.kind, b.segment]));
+      expect(links(translated!)).toEqual(links(m.summary!));
+      expect(m.segments[0]?.text).toContain("リリース");
+      expect(m.translations.map((t) => t.language)).toEqual([target]);
+      await vi.waitFor(async () => {
+        const t = (await (await call(`/meetings/${id}/translations/${target}`)).json()) as Translation;
+        expect(t.status).toBe("ready");
+        expect(t.lines[0]).toContain(target === "en" ? "English:" : "Japanese:");
+      });
+    }
+  } finally {
+    await call("/me", "PATCH", { autoTranslate: null, bilingualMinutes: null });
+  }
+});
+
+test("a failed second language leaves the original minutes available without transcript translation", async () => {
+  await call("/me", "PATCH", { bilingualMinutes: true });
+  try {
+    const { id } = await upload("x".repeat(400001), { language: "en" });
+    const m = await settled(id);
+    expect(m.status).toBe("ready");
+    expect(m.error).toContain("second minutes language");
+    expect(m.minutesLanguage).toBe("en");
+    expect(asked(m)).toContain("Write everything in English");
+    expect(m.translations).toEqual([]);
+    expect(m.versions).toEqual({});
+  } finally {
+    await call("/me", "PATCH", { bilingualMinutes: null });
+  }
+});

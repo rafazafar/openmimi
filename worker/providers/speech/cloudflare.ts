@@ -6,7 +6,7 @@ import type { AudioInput, SpeechProvider, Transcription } from "./contract";
 type NovaWord = { word?: string; punctuated_word?: string; start?: number; end?: number; speaker?: number };
 type Nova = {
   metadata?: { duration?: number };
-  results?: { channels?: { alternatives?: { words?: NovaWord[] }[] }[] };
+  results?: { channels?: { detected_language?: string; alternatives?: { words?: NovaWord[] }[] }[] };
 };
 /** Nova-3 is the one speech model on Workers AI that tells speakers apart. `multi` follows people who switch between Japanese and English. */
 const NOVA_LANGUAGE = { auto: "multi", "ja+en": "multi", ja: "ja", en: "en" } as const satisfies Record<
@@ -40,7 +40,11 @@ export function fromNova(reply: Nova): Transcription {
     });
     before = text;
   }
-  return { words, audio_duration_secs: reply.metadata?.duration };
+  return {
+    words,
+    language_code: reply.results?.channels?.[0]?.detected_language,
+    audio_duration_secs: reply.metadata?.duration,
+  };
 }
 async function transcribeCloudflare(
   env: Env,

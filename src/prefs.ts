@@ -5,6 +5,7 @@ import { isLanguage, type Language, type Status } from "../shared/meetings";
 /** Choices that belong to this browser. The server does not know who is using it. */
 export type Prefs = {
   lang: "en" | "ja";
+  minutesFirst: "display" | "en" | "ja" | "default";
   theme: "light" | "dark" | "device";
   spoken: Language;
   /** Shows the original above each translated line. */ bilingual: boolean;
@@ -26,6 +27,10 @@ const stored = (): Partial<Prefs> => {
 const s = stored();
 let prefs: Prefs = {
   lang: s.lang === "ja" || s.lang === "en" ? s.lang : navigator.language.startsWith("ja") ? "ja" : "en",
+  minutesFirst:
+    s.minutesFirst === "en" || s.minutesFirst === "ja" || s.minutesFirst === "default"
+      ? s.minutesFirst
+      : "display",
   theme: s.theme === "dark" || s.theme === "device" ? s.theme : "light",
   spoken: isLanguage(s.spoken) ? s.spoken : "ja+en",
   bilingual: s.bilingual !== false,

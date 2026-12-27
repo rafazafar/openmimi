@@ -84,6 +84,53 @@ await withBrowser(async (browser) => {
       await page.goto("https://workspace.test/m/0");
     }
   }
+  session.summaries = true;
+  session.speech = "elevenlabs";
+  meeting.status = "summarizing";
+  await page.reload();
+  const translate = page.getByRole("button", { name: "Translate", exact: true });
+  await translate.click();
+  await page.getByRole("dialog", { name: "Translate transcript" }).waitFor();
+  const started = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/translations/ja"));
+  await page
+    .getByRole("dialog", { name: "Translate transcript" })
+    .getByRole("button", { name: "Translate", exact: true })
+    .click();
+  await started;
+  for (const [level, status] of [
+    [1, "summarizing"],
+    [2, "transcribing"],
+  ]) {
+    Object.assign(meeting, { level, status });
+    await page.reload();
+    await translate.waitFor();
+    assert(await translate.isDisabled());
+  }
+  Object.assign(meeting, {
+    level: 2,
+    status: "ready",
+    minutesLanguage: "ja",
+    versions: { en: { summary: meeting.summary, edited: false, template: null } },
+  });
+  await page.reload();
+  const savedLanguages = page.getByRole("group", { name: "Saved summaries" });
+  const english = savedLanguages.getByRole("button", { name: "English" });
+  const japanese = savedLanguages.getByRole("button", { name: "日本語" });
+  await english.waitFor();
+  assert.equal(await english.getAttribute("aria-pressed"), "true");
+  await japanese.click();
+  await page.reload();
+  await japanese.waitFor();
+  assert.equal(await japanese.getAttribute("aria-pressed"), "true");
+  await page.goto("https://workspace.test/settings/preferences");
+  const auto = page.waitForRequest((r) => r.url().endsWith("/api/me") && r.method() === "PATCH");
+  await page.getByRole("switch", { name: "Translate transcripts automatically" }).click();
+  assert.deepEqual((await auto).postDataJSON(), { autoTranslate: true });
+  await page.getByRole("combobox", { name: "Preferred minutes language" }).selectOption("ja");
+  const minutesLanguage = page.getByRole("combobox", { name: "Minutes language", exact: true });
+  const patch = page.waitForRequest((r) => r.url().endsWith("/api/me") && r.method() === "PATCH");
+  await minutesLanguage.selectOption("pair");
+  assert.deepEqual((await patch).postDataJSON(), { minutesLanguage: null, bilingualMinutes: true });
   assert.deepEqual(errors, []);
-  console.log("Minutes editing, keyboard focus, autosave and flush passed.");
+  console.log("Minutes editing, translation access and language preferences passed.");
 });

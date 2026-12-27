@@ -24,6 +24,8 @@ export type Member = Person & {
 };
 /** Choices that follow a person to every browser. */
 export type UserSettings = {
+  autoTranslate?: boolean;
+  bilingualMinutes?: boolean;
   /** The language minutes are written in. Missing: the language of the meeting. */ minutesLanguage?: Written;
   /** Ids of favourite templates. */ favorites?: string[];
   /** Shows the words while recording. */ live?: boolean;
