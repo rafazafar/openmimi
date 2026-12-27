@@ -10,6 +10,7 @@ export const failures = [
   "no-runner",
   "refused",
   "guest-blocked",
+  "signin-required",
   "not-admitted",
   "call-ended",
   "nobody-spoke",
@@ -18,7 +19,9 @@ export const failures = [
 ] as const;
 export type Failure = (typeof failures)[number];
 export type Slots = Partial<Record<Service, number>>;
-export type Online = { key: string; instance: string; free: Slots; capacity: Slots };
+export const googleStates = ["guest", "connecting", "ready", "expired", "checking", "error"] as const;
+export type GoogleState = (typeof googleStates)[number];
+export type Online = { google?: GoogleState; key: string; instance: string; free: Slots; capacity: Slots };
 export type Track = {
   person: { id: string; name: string } | null;
   file: string;

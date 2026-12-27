@@ -1,3 +1,4 @@
+import { GoogleRunner } from "./GoogleRunner";
 import { useEffect, useState } from "react";
 import { PROTOCOL, type Online, type Phase, type Service } from "../shared/runner";
 import { call, read, ApiError } from "./api/transport";
@@ -5,7 +6,7 @@ import { T, message } from "./prefs";
 import { useApp, type Place } from "./store";
 import { Row } from "./SettingsControls";
 
-type MeetStatus = "available" | "busy" | "missing" | "checking" | "error";
+type MeetStatus = "signin" | "available" | "busy" | "missing" | "checking" | "error";
 async function checkMeet(): Promise<MeetStatus> {
   try {
     return (await read<{ status: MeetStatus }>("/runners/meet")).status;
@@ -37,6 +38,7 @@ export function useMeetStatus() {
     hint: {
       available: undefined,
       checking: T("Checking runner…", "ランナーを確認中…"),
+      signin: T("Google sign-in required", "Google へのログインが必要です"),
       busy: T("Runner busy", "ランナーは使用中です"),
       missing: T("Runner not set up", "ランナーが未設定です"),
       error: T("Cannot check runner", "ランナーを確認できません"),
@@ -57,6 +59,10 @@ export const botPhase = (phase: Phase) =>
   })[phase];
 export const botError = (reason: string) =>
   new Map([
+    [
+      "signin-required",
+      T("Reconnect Google in runner settings.", "ランナー設定で Google に再接続してください。"),
+    ],
     [
       "guest-blocked",
       T(
@@ -259,6 +265,7 @@ export function Runners() {
                       .map(([s, n]) => s + " " + (n - (m.free[s as Service] ?? 0)) + "/" + n)
                       .join(" · ")}{" "}
                     {T("in use", "使用中")}
+                    <GoogleRunner runner={m} />
                   </span>
                 ))}
               </>

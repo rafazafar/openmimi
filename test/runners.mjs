@@ -27,7 +27,15 @@ await withBrowser(async (browser) => {
               ? { id: "key", secret }
               : {
                   keys: [{ name: "Runner", id: "key", version: 1 }],
-                  online: [{ instance: "node1", key: "key", capacity: { discord: 2 }, free: { discord: 1 } }],
+                  online: [
+                    {
+                      instance: "node1",
+                      google: "guest",
+                      key: "key",
+                      capacity: { discord: 2 },
+                      free: { discord: 1 },
+                    },
+                  ],
                 },
         });
       if (pathname === "/api/discord") return route.fulfill({ json: { links: [], configured: true } });
@@ -37,6 +45,11 @@ await withBrowser(async (browser) => {
     });
     await page.goto(origin + "/settings/runners");
     await page.getByText(/discord 1\/2/).waitFor();
+    await page.getByRole("button", { name: ja ? "Google にログイン" : "Sign in to Google" }).click();
+    await page
+      .getByRole("button", { name: ja ? "ランナーのブラウザを開く" : "Open runner browser" })
+      .waitFor();
+    await page.keyboard.press("Escape");
     await page.locator(".runner-form input").fill("home");
     assert.equal(await page.locator(".runner-form input[type=checkbox]").count(), 0);
     await page.locator(".runner-form button").click();

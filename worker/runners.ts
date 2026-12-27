@@ -2,7 +2,7 @@ import * as repo from "./repositories/runners";
 import { Hono } from "hono";
 import { PROTOCOL, services, meetLink, type Slots, type Call } from "../shared/runner";
 import { isLanguage } from "../shared/meetings";
-import { adminOnly, bad, json, text, type App } from "./http";
+import { adminOnly, firstAdminSet, bad, json, text, type App } from "./http";
 import { dispatch } from "./dispatch";
 import { enqueue, jobRoutes, stop, type RunnerApp } from "./jobs";
 
@@ -10,13 +10,27 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padSt
 const hash = async (secret: string) =>
   hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))));
 export const runners = new Hono<App>();
+runners.get("/runners/:key/:instance/google", adminOnly, firstAdminSet, async (c) => {
+  if (c.req.header("upgrade") !== "websocket" || c.req.header("origin") !== new URL(c.req.url).origin)
+    throw bad("Invalid origin.", 403);
+  const { key, instance } = c.req.param();
+  if (!/^[a-z0-9-]{36}$/.test(key) || !/^[a-zA-Z0-9_-]{1,80}$/.test(instance)) throw bad("Invalid runner.");
+  const response = await dispatch(c.env).fetch("https://dispatch/google", {
+    headers: { Upgrade: "websocket", key, instance },
+  });
+  return response.webSocket
+    ? new Response(null, { status: 101, webSocket: response.webSocket })
+    : new Response(null, { status: response.status });
+});
 runners.get("/runners/meet", async (c) => {
   const online = await dispatch(c.env).online();
   const status = online.some((r) => r.free.meet)
     ? "available"
-    : online.some((r) => r.capacity.meet)
-      ? "busy"
-      : "missing";
+    : online.some((r) => r.google === "expired" || r.google === "error")
+      ? "signin"
+      : online.some((r) => r.capacity.meet || r.google === "connecting" || r.google === "checking")
+        ? "busy"
+        : "missing";
   return c.json({ status });
 });
 runners.get("/runners", adminOnly, async (c) => {

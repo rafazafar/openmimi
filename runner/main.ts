@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import WebSocket from "ws";
 import { PROTOCOL, services, type Job, type Phase, type Service, type Slots } from "../shared/runner.ts";
 import { spool, wait, finish, type Requester } from "./audio.ts";
+import { googleProfile } from "./google.ts";
 import { discord } from "./discord.ts";
 
 const env = process.env,
@@ -40,6 +41,19 @@ let socket: WebSocket,
   claiming = false,
   another = false,
   worked = false;
+const google = slots.meet
+  ? googleProfile(
+      resolve(root, "google-profile"),
+      (message) => {
+        if (
+          socket?.readyState === WebSocket.OPEN &&
+          (socket.bufferedAmount < 500000 || !message.includes(":frame:"))
+        )
+          socket.send(message);
+      },
+      () => claiming || [...active.values()].some((j) => j.service === "meet"),
+    )
+  : undefined;
 function shutdown() {
   stopping = true;
   for (const job of active.values()) job.controller.abort("handoff");
@@ -97,8 +111,16 @@ async function run(job: Job, controller: AbortController) {
         result = {
           failure: await (
             await import("./meet.ts")
-          ).meet(call.url, call.locale === "ja", capture.push, signal, update),
+          ).meet(
+            call.url,
+            call.locale === "ja",
+            capture.push,
+            signal,
+            update,
+            google?.status === "ready" ? await google.browser() : undefined,
+          ),
         };
+      if ("failure" in result && result.failure === "signin-required") google?.expired();
       if (call.service === "test") {
         update("recording");
         const sample = env.TEST_PCM ? readFileSync(env.TEST_PCM) : Buffer.alloc(32000);
@@ -152,7 +174,9 @@ async function claim() {
       another = false;
       if (stopping || (once && worked)) return;
       const free = services.filter(
-        (s) => (slots[s] ?? 0) > [...active.values()].filter((j) => j.service === s).length,
+        (s) =>
+          (s !== "meet" || google?.status === "guest" || google?.status === "ready") &&
+          (slots[s] ?? 0) > [...active.values()].filter((j) => j.service === s).length,
       );
       if (!free.length) return;
       const job = (await (await request("/claim", "POST", { services: free })).json()) as Job | null;
@@ -175,6 +199,13 @@ async function claim() {
     claiming = false;
   }
 }
+const health = setInterval(
+  () => {
+    if (google && google.status !== "checking") void google.check().then(claim);
+  },
+  15 * 60 * 1000,
+);
+if (google?.status === "checking") await google.check();
 const poll = setInterval(() => void claim(), 60000);
 const retry = setInterval(() => void disk.drain().catch(() => {}), 5000);
 let delay = 1000;
@@ -187,6 +218,7 @@ while (!stopping) {
     socket.on("open", () => {
       delay = 1000;
       console.log("Connected", instance);
+      if (google) socket.send("status:" + google.status);
       void disk
         .drain()
         .then(claim)
@@ -194,7 +226,15 @@ while (!stopping) {
     });
     socket.on("message", (data) => {
       const message = data.toString();
-      if (message.startsWith("stop:")) active.get(message.slice(5))?.controller.abort("stop");
+      if (message.startsWith("google:")) {
+        if (message.endsWith(":open")) return;
+        void google
+          ?.message(message)
+          .then(() => {
+            if (google.status === "ready" || google.status === "guest") void claim();
+          })
+          .catch(() => console.error("Google session interrupted"));
+      } else if (message.startsWith("stop:")) active.get(message.slice(5))?.controller.abort("stop");
       else void claim();
     });
     socket.on("error", (e) => {
@@ -202,6 +242,7 @@ while (!stopping) {
       if (/401|409/.test(e.message)) shutdown();
     });
     socket.on("close", (code) => {
+      void google?.disconnect();
       if (code === 4001) shutdown();
       resolve();
     });
@@ -211,6 +252,8 @@ while (!stopping) {
     delay = Math.min(30000, delay * 2);
   }
 }
+clearInterval(health);
+await google?.close();
 clearInterval(poll);
 clearInterval(retry);
 await disk.drain().catch(() => {});

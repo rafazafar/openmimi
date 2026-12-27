@@ -1,4 +1,5 @@
-import { chromium, type Page } from "playwright-core";
+import { launchOptions } from "./google.ts";
+import { chromium, type BrowserContext, type Page } from "playwright-core";
 import { meetLink, type Failure, type Phase } from "../shared/runner.ts";
 import { wait, type Sink } from "./audio.ts";
 
@@ -9,6 +10,7 @@ export async function join(
   phase: (p: Phase) => void,
   timeout = 600000,
   step: (stage: string) => void = () => {},
+  authenticated = false,
 ): Promise<Failure | undefined> {
   const name = ja ? "OpenMimi • 録音中" : "OpenMimi • Recording";
   const input = page.getByRole("textbox", { name: /your name|名前/i }).first();
@@ -26,15 +28,19 @@ export async function join(
     })
     .first();
   step("prejoin");
-  await withoutDevices.or(blocked).or(input).first().waitFor({ timeout: 30000 });
+  const ready = authenticated ? input.or(ask) : input;
+  await withoutDevices.or(blocked).or(ready).first().waitFor({ timeout: 30000 });
   if (await withoutDevices.isVisible()) {
     step("continue-without-devices");
     await withoutDevices.click({ timeout: 5000 });
   }
-  await blocked.or(input).first().waitFor({ timeout: 15000 });
+  await blocked.or(ready).first().waitFor({ timeout: 15000 });
   if (await blocked.isVisible()) return "guest-blocked";
-  step("guest-name");
-  await input.fill(name, { timeout: 5000 });
+  if (authenticated && (await input.isVisible())) return "signin-required";
+  if (!authenticated) {
+    step("guest-name");
+    await input.fill(name, { timeout: 5000 });
+  }
   step("request-entry");
   await ask.click({ timeout: 15000 });
   step("admission");
@@ -102,6 +108,7 @@ export async function meet(
   push: Sink,
   signal: AbortSignal,
   phase: (p: Phase) => void,
+  profile?: BrowserContext,
 ) {
   if (!meetLink(url) || meetLink(url) !== url) return "refused";
   if (signal.aborted) return;
@@ -112,23 +119,24 @@ export async function meet(
     console.info("Meet", stage, Date.now() - started, "ms");
   };
   step("launch");
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "en_US.UTF-8" },
-    args: ["--autoplay-policy=no-user-gesture-required", "--disable-dev-shm-usage"],
-    chromiumSandbox: process.env.CHROMIUM_SANDBOX === "1",
-  });
+  const browser = profile ? undefined : await chromium.launch(launchOptions);
+  let page: Page | undefined;
+  const cleanup = async () => {
+    await page?.close().catch(() => {});
+    await browser?.close().catch(() => {});
+  };
   if (signal.aborted) {
-    await browser.close();
+    await cleanup();
     return;
   }
-  const close = () => void browser.close();
+  const close = () => void cleanup();
   signal.addEventListener("abort", close, { once: true });
-  let page: Page | undefined;
   let blockedNavigation = false;
   try {
     step("create-page");
-    page = await browser.newPage({ locale: "en-US", permissions: [], serviceWorkers: "block" });
+    page = profile
+      ? await profile.newPage()
+      : await browser!.newPage({ locale: "en-US", permissions: [], serviceWorkers: "block" });
     await page.route("**/*", (route) => {
       const u = new URL(route.request().url());
       const allowed =
@@ -158,6 +166,7 @@ export async function meet(
       },
       undefined,
       step,
+      !!profile,
     );
     if (result) console.warn("Meet", stage, result, Date.now() - started, "ms");
     return result;
@@ -179,7 +188,7 @@ export async function meet(
     return "refused";
   } finally {
     signal.removeEventListener("abort", close);
-    await browser.close();
+    await cleanup();
   }
 }
 

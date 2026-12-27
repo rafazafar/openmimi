@@ -26,6 +26,16 @@ test(
       "guest-blocked",
     );
     assert.deepEqual(steps, ["prejoin", "continue-without-devices"]);
+    await guest.setContent('<input aria-label="Your name"><button>Join now</button>');
+    assert.equal(
+      await join(guest, false, new AbortController().signal, () => assert.fail(), 100, undefined, true),
+      "signin-required",
+    );
+    await guest.setContent("<button>Join now</button><p>Access denied</p>");
+    assert.equal(
+      await join(guest, false, new AbortController().signal, () => {}, 100, undefined, true),
+      "refused",
+    );
     await guest.close();
     for (const result of ["refused", "not-admitted", "accepted"]) {
       const page = await browser.newPage(),

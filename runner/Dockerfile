@@ -5,7 +5,7 @@ WORKDIR /app/runner
 COPY runner/package*.json ./
 RUN npm ci --omit=dev
 COPY shared/runner.ts /app/shared/runner.ts
-COPY runner/main.ts runner/audio.ts runner/discord.ts runner/meet.ts runner/probe.ts ./
+COPY runner/google.ts runner/main.ts runner/audio.ts runner/discord.ts runner/meet.ts runner/probe.ts ./
 ENV CHROMIUM=/usr/bin/chromium MEET_SLOTS=1
 USER node
 ENTRYPOINT ["node", "main.ts"]

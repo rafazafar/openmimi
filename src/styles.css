@@ -1083,3 +1083,4 @@ dialog.under { position: fixed; inset: auto; margin: 0; overflow-y: auto; animat
   .knowledge-project-shortcut > span { display: none; }
   .knowledge-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.google-runner {display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-block:6px;}

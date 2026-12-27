@@ -321,3 +321,45 @@ test("late sound invalidates a partial mix without creating another meeting", as
     socket.close();
   }
 });
+
+test("Google session pairs one same-origin admin with the selected runner", async () => {
+  const { id, secret } = await key();
+  const ws = (await runner(secret)("/connect", undefined, { upgrade: "websocket" })).webSocket!;
+  ws.accept();
+  const path = "/runners/" + id + "/local/google",
+    headers = { origin: "https://mimi.test", upgrade: "websocket" };
+  const receive = (socket: WebSocket) =>
+    new Promise<string>((resolve) =>
+      socket.addEventListener("message", (e) => resolve(String(e.data)), { once: true }),
+    );
+  try {
+    expect((await member(path, "GET", undefined, headers)).status).toBe(403);
+    expect(
+      (await admin(path, "GET", undefined, { ...headers, origin: "https://elsewhere.test" })).status,
+    ).toBe(403);
+    ws.send("status:expired");
+    await vi.waitFor(async () =>
+      expect(await (await member("/runners/meet")).json()).toEqual({ status: "signin" }),
+    );
+    const opening = receive(ws);
+    const response = await admin(path, "GET", undefined, headers);
+    expect(response.status).toBe(101);
+    const viewer = response.webSocket!;
+    viewer.accept();
+    const prefix = (await opening).slice(0, -4);
+    expect(prefix).toMatch(/^google:[a-f0-9-]{36}:$/);
+    expect((await admin(path, "GET", undefined, headers)).status).toBe(409);
+    const command = receive(ws);
+    viewer.send('{"action":"login"}');
+    expect(await command).toBe(prefix + '{"action":"login"}');
+    const frame = receive(viewer);
+    ws.send(prefix + "frame:sample");
+    expect(await frame).toBe("frame:sample");
+    const stop = receive(ws);
+    viewer.close();
+    expect(await stop).toBe(prefix + "close");
+  } finally {
+    ws.close();
+    await admin("/runners/" + id, "DELETE");
+  }
+});

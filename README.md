@@ -227,6 +227,12 @@ Voice reception is experimental. Before use, test the bot in a private server. W
 
 ### Google Meet
 
+The runner starts in guest mode. For a dedicated Google account, open **Workspace settings → Runners** on a desktop. Select **Sign in to Google** next to the instance and then **Open runner browser**. Click the email field and sign in. Complete verification within ten minutes. Check for **Signed in**. Google can reject automated browsers. Use the Chrome extension if sign-in fails.
+
+The screen and keyboard input pass through your OpenMimi server to the runner. Trust both operators before you start. Use HTTPS. In a workspace with individual accounts, set `ADMIN_EMAIL`. In shared-password mode, everyone with that password has admin access. Use a dedicated account with no unrelated data. Protect the runner volume and its backups like account credentials.
+
+Keep the same data volume on restart. Each instance needs its own profile. The runner checks the saved login at startup and every 15 minutes when idle. If verification fails, Meet jobs pause on that instance. Select **Reconnect** to sign in again. **Sign out** removes the local profile and restores guest mode. Revoke access in Google separately if you lose the server. Signed-in meetings use the Google account name.
+
 Select **Send meeting bot** and paste a Google Meet link. Select **Send meeting bot** to confirm. You can also select **Send recorder** on a calendar event. This action sends one recorder. It does not enable automatic calendar access. Admit the named guest and allow meeting chat. Capture starts only after the bot sends the notice. Open the record to stop the bot. If the host refuses the guest or does not admit it within ten minutes, use the [Chrome extension](#chrome-extension). Guest access and the Meet interface can change.
 
 ### Recovery and scaling
