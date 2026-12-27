@@ -1,3 +1,4 @@
+import { desktop } from "./desktop.ts";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 import { existsSync, rmSync, mkdirSync } from "node:fs";
 import type { GoogleState } from "../shared/runner.ts";
@@ -8,9 +9,7 @@ export const launchOptions = {
   args: ["--autoplay-policy=no-user-gesture-required", "--disable-dev-shm-usage"],
   chromiumSandbox: process.env.CHROMIUM_SANDBOX === "1",
 };
-const accounts = "https://accounts.google.com";
 const home = "https://meet.google.com/";
-const login = accounts + "/ServiceLogin?continue=" + encodeURIComponent(home);
 export async function openProfile(dir: string) {
   mkdirSync(dir, { mode: 0o700, recursive: true });
   return chromium.launchPersistentContext(dir, {
@@ -37,7 +36,7 @@ export function googleProfile(dir: string, send: (s: string) => void, busy: () =
   let status: GoogleState = existsSync(dir) ? "checking" : "guest";
   let context: Promise<BrowserContext> | undefined;
   let session: string | undefined;
-  let page: Page | undefined;
+  let display: ReturnType<typeof desktop> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let previous: GoogleState = status;
   const browser = () =>
@@ -67,9 +66,11 @@ export function googleProfile(dir: string, send: (s: string) => void, busy: () =
   async function finish(id: string, next: GoogleState) {
     if (session !== id) return;
     session = undefined;
-    page = undefined;
+    const current = display;
+    display = undefined;
     clearTimeout(timer);
     set("checking");
+    await current?.close();
     await close();
     if (next === "guest") {
       try {
@@ -78,12 +79,15 @@ export function googleProfile(dir: string, send: (s: string) => void, busy: () =
         next = "error";
       }
     }
-    set(next);
-    reply(id, next);
+    if (next === "checking") {
+      reply(id, "verifying");
+      await check(true);
+    } else set(next);
+    reply(id, status);
     reply(id, "close");
   }
-  async function check() {
-    if (session || busy() || status === "guest") return;
+  async function check(afterLogin = false) {
+    if (session || (!afterLogin && busy()) || status === "guest") return;
     if (!existsSync(dir)) {
       set("expired");
       return;
@@ -120,35 +124,16 @@ export function googleProfile(dir: string, send: (s: string) => void, busy: () =
     set("connecting");
     timer = setTimeout(() => void finish(id, previous), 590000);
     try {
-      const ctx = await browser();
+      await close();
       if (session !== id) return;
-      const p = await ctx.newPage();
-      await ctx.route("**/*", (r) => {
-        const u = new URL(r.request().url());
-        if (
-          u.protocol !== "https:" ||
-          u.port ||
-          !/(^|\.)(google\.com|googleapis\.com|gstatic\.com|googleusercontent\.com)$/.test(u.hostname)
-        )
-          return r.abort();
-        if (r.request().isNavigationRequest() && ![accounts, new URL(home).origin].includes(u.origin))
-          return r.abort();
-        return r.continue();
-      });
-      ctx.on("page", (popup) => void popup.close().catch(() => {}));
-      await p.goto(login, { waitUntil: "domcontentloaded" });
-      page = p;
-      let away = 0;
-      while (session === id) {
-        if (await signedIn(p)) return await finish(id, "ready");
-        if (new URL(p.url()).origin === accounts) {
-          away = 0;
-          const frame = await p.screenshot({ type: "jpeg", quality: 75, timeout: 5000 }).catch(() => null);
-          if (frame && session === id && new URL(p.url()).origin === accounts)
-            reply(id, "frame:" + frame.toString("base64"));
-        } else if (++away > 30) return await finish(id, "error");
-        await new Promise((r) => setTimeout(r, 450));
-      }
+      display = desktop(
+        dir,
+        (jpeg) => {
+          if (session === id) reply(id, "frame:" + jpeg);
+        },
+        () => void finish(id, "error"),
+      );
+      await display.start();
     } catch {
       await finish(id, "error");
     }
@@ -169,25 +154,9 @@ export function googleProfile(dir: string, send: (s: string) => void, busy: () =
       session = id;
       return finish(id, "guest");
     }
-    const p = page;
-    if (!p || session !== id || new URL(p.url()).origin !== accounts) return;
-    if (Number.isFinite(cmd.x) && Number.isFinite(cmd.y)) await p.mouse.click(cmd.x, cmd.y);
-    else if (typeof cmd.text === "string" && cmd.text.length <= 512) await p.keyboard.insertText(cmd.text);
-    else if (
-      [
-        "Tab",
-        "Enter",
-        "ArrowDown",
-        "ArrowUp",
-        "ArrowLeft",
-        "ArrowRight",
-        "Backspace",
-        "Delete",
-        "Escape",
-      ].includes(cmd.key)
-    )
-      await p.keyboard.press(cmd.key);
-    else if (Number.isFinite(cmd.scroll)) await p.mouse.wheel(0, cmd.scroll);
+    if (session !== id || !display) return;
+    if (cmd.action === "verify") return finish(id, "checking");
+    await display.input(cmd);
   }
   return {
     get status() {
@@ -196,7 +165,10 @@ export function googleProfile(dir: string, send: (s: string) => void, busy: () =
     browser,
     check,
     message,
-    close,
+    close: async () => {
+      if (session) await finish(session, previous);
+      await close();
+    },
     expired: () => set("expired"),
     disconnect: () => (session ? finish(session, previous) : Promise.resolve()),
   };

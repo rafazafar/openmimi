@@ -90,7 +90,7 @@ function GoogleSession({ runner, logout }: { runner: Online; logout: boolean }) 
     };
     ws.onclose = () => {
       display("");
-      set((s) => (["waiting", "active"].includes(s) ? "error" : s));
+      set((s) => (["waiting", "active", "verifying"].includes(s) ? "error" : s));
     };
   }
   const close = () => show(null);
@@ -107,6 +107,11 @@ function GoogleSession({ runner, logout }: { runner: Online; logout: boolean }) 
           <button className="button" onClick={close}>
             {T("Close", "閉じる")}
           </button>
+          {state === "active" && (
+            <button className="button primary" onClick={() => send({ action: "verify" })}>
+              {T("Verify sign-in", "ログインを確認")}
+            </button>
+          )}
           {state === "idle" && (
             <button className="button primary" onClick={start}>
               {logout ? title : T("Open runner browser", "ランナーのブラウザを開く")}
@@ -131,8 +136,8 @@ function GoogleSession({ runner, logout }: { runner: Online; logout: boolean }) 
         <>
           <p>
             {T(
-              "Click a field to type. Complete Google verification within 10 minutes. This window closes the connection when you leave.",
-              "入力欄をクリックして、10 分以内に Google の認証を完了してください。画面を閉じると接続を終了します。",
+              "Sign in within 10 minutes. When Google Meet opens, select Verify sign-in. Closing this window cancels setup.",
+              "10 分以内にログインしてください。Google Meet が開いたら「ログインを確認」を選択してください。画面を閉じると設定を中止します。",
             )}
           </p>
           <canvas
@@ -161,20 +166,27 @@ function GoogleSession({ runner, logout }: { runner: Online; logout: boolean }) 
         </>
       )}
       <p role="status">
-        {state === "waiting"
-          ? T("Connecting…", "接続中…")
-          : state === "ready"
-            ? T("Google connected.", "Google に接続しました。")
-            : state === "guest"
-              ? T("Guest mode enabled.", "ゲストに戻しました。")
-              : state === "busy"
-                ? T("Runner busy. Try again later.", "ランナーは使用中です。後で再試行してください。")
-                : state === "error"
-                  ? T(
-                      "Session ended. Check the runner and try again.",
-                      "接続が終了しました。ランナーを確認して再試行してください。",
-                    )
-                  : ""}
+        {state === "verifying"
+          ? T("Checking the saved Google session…", "保存したログイン状態を確認中…")
+          : state === "expired"
+            ? T(
+                "Google Meet did not confirm sign-in. Close this window and reconnect.",
+                "ログインを確認できません。画面を閉じて再接続してください。",
+              )
+            : state === "waiting"
+              ? T("Connecting…", "接続中…")
+              : state === "ready"
+                ? T("Google connected.", "Google に接続しました。")
+                : state === "guest"
+                  ? T("Guest mode enabled.", "ゲストに戻しました。")
+                  : state === "busy"
+                    ? T("Runner busy. Try again later.", "ランナーは使用中です。後で再試行してください。")
+                    : state === "error"
+                      ? T(
+                          "Session ended. Check the runner and try again.",
+                          "接続が終了しました。ランナーを確認して再試行してください。",
+                        )
+                      : ""}
       </p>
     </Dialog>
   );

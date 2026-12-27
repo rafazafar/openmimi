@@ -44,3 +44,34 @@ test(
     assert.equal(existsSync(dir), false);
   },
 );
+
+test(
+  "an interrupted setup releases the runner without deleting an existing profile",
+  { skip: !process.env.CHROMIUM },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "mimi-signin-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const messages: string[] = [];
+    const g = googleProfile(
+      dir,
+      (s) => messages.push(s),
+      () => false,
+    );
+    const id = "google:" + crypto.randomUUID() + ":";
+    const ctx = await g.browser();
+    await ctx.route("**/*", (r) =>
+      r.fulfill({
+        contentType: "text/html",
+        body: '<a href="https://accounts.google.com/ServiceLogin">Sign in</a>',
+      }),
+    );
+    await g.check();
+    assert.equal(g.status, "expired");
+    const start = g.message(id + '{"action":"login"}');
+    await g.disconnect();
+    await start;
+    assert.ok(existsSync(dir));
+    assert.equal(g.status, "expired");
+    assert.ok(messages.includes(id + "close"));
+  },
+);

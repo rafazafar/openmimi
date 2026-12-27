@@ -227,7 +227,7 @@ Voice reception is experimental. Before use, test the bot in a private server. W
 
 ### Google Meet
 
-The runner starts in guest mode. For a dedicated Google account, open **Workspace settings → Runners** on a desktop. Select **Sign in to Google** next to the instance and then **Open runner browser**. Click the email field and sign in. Complete verification within ten minutes. Check for **Signed in**. Google can reject automated browsers. Use the Chrome extension if sign-in fails.
+The runner starts in guest mode. For a dedicated Google account, open **Workspace settings → Runners** on a desktop. Select **Sign in to Google** next to the instance and then **Open runner browser**. Click the email field and sign in. Complete verification within ten minutes. When Google Meet opens, select **Verify sign-in**. The runner closes the interactive Chromium window and checks the saved profile. Check for **Signed in**. Google can still reject a session. Use the Chrome extension if sign-in fails.
 
 The screen and keyboard input pass through your OpenMimi server to the runner. Trust both operators before you start. Use HTTPS. In a workspace with individual accounts, set `ADMIN_EMAIL`. In shared-password mode, everyone with that password has admin access. Use a dedicated account with no unrelated data. Protect the runner volume and its backups like account credentials.
 
