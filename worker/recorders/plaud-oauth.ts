@@ -302,9 +302,10 @@ type ClientRow = {
   client_secret_iv: string | null;
   client_secret_key_id: string | null;
   redirect_uri: string;
-  authorization_server: string;
   token_endpoint: string;
   authorization_endpoint: string;
+  registration_endpoint: string | null;
+  resource: string | null;
 };
 
 export async function invalidatePlaudClient(env: Env, origin: string): Promise<void> {
@@ -328,7 +329,8 @@ export async function getOrRegisterPlaudClient(
     if (
       cached &&
       cached.redirect_uri === redirectUri &&
-      cached.authorization_server === metadata.authorizationServer
+      cached.token_endpoint === metadata.tokenEndpoint &&
+      cached.authorization_endpoint === metadata.authorizationEndpoint
     ) {
       const clientSecret =
         cached.client_secret_ciphertext && cached.client_secret_iv && cached.client_secret_key_id
@@ -343,7 +345,7 @@ export async function getOrRegisterPlaudClient(
         clientId: cached.client_id,
         clientSecret,
         redirectUri: cached.redirect_uri,
-        authorizationServer: cached.authorization_server,
+        authorizationServer: metadata.authorizationServer,
         tokenEndpoint: cached.token_endpoint,
         authorizationEndpoint: cached.authorization_endpoint,
       };
@@ -391,6 +393,12 @@ export async function getOrRegisterPlaudClient(
     typeof regBody.client_secret === "string" && regBody.client_secret.trim()
       ? regBody.client_secret.trim()
       : null;
+  const authMethod =
+    typeof regBody.token_endpoint_auth_method === "string" && regBody.token_endpoint_auth_method.trim()
+      ? regBody.token_endpoint_auth_method.trim()
+      : clientSecret
+        ? "client_secret_post"
+        : "none";
   const sealedSecret: Envelope | null = clientSecret
     ? await seal(ring, binding, "oauth_client_secret", clientSecret)
     : null;
@@ -398,31 +406,35 @@ export async function getOrRegisterPlaudClient(
 
   await env.DB.prepare(
     `INSERT INTO plaud_oauth_clients (
-      origin, client_id, client_secret_ciphertext, client_secret_iv, client_secret_key_id,
-      redirect_uri, authorization_server, token_endpoint, authorization_endpoint, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      origin, redirect_uri, authorization_endpoint, token_endpoint, registration_endpoint, resource,
+      client_id, client_secret_ciphertext, client_secret_iv, client_secret_key_id,
+      token_endpoint_auth_method, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(origin) DO UPDATE SET
+      redirect_uri = excluded.redirect_uri,
+      authorization_endpoint = excluded.authorization_endpoint,
+      token_endpoint = excluded.token_endpoint,
+      registration_endpoint = excluded.registration_endpoint,
+      resource = excluded.resource,
       client_id = excluded.client_id,
       client_secret_ciphertext = excluded.client_secret_ciphertext,
       client_secret_iv = excluded.client_secret_iv,
       client_secret_key_id = excluded.client_secret_key_id,
-      redirect_uri = excluded.redirect_uri,
-      authorization_server = excluded.authorization_server,
-      token_endpoint = excluded.token_endpoint,
-      authorization_endpoint = excluded.authorization_endpoint,
+      token_endpoint_auth_method = excluded.token_endpoint_auth_method,
       updated_at = excluded.updated_at`,
   )
     .bind(
       origin,
+      redirectUri,
+      metadata.authorizationEndpoint,
+      metadata.tokenEndpoint,
+      metadata.registrationEndpoint,
+      metadata.resource,
       clientId,
       sealedSecret?.ciphertext ?? null,
       sealedSecret?.iv ?? null,
       sealedSecret?.keyId ?? null,
-      redirectUri,
-      metadata.authorizationServer,
-      metadata.tokenEndpoint,
-      metadata.authorizationEndpoint,
-      now,
+      authMethod,
       now,
     )
     .run();
@@ -534,7 +546,7 @@ export async function startPlaudOAuth(
     env.DB.prepare("DELETE FROM plaud_oauth_states WHERE expires_at < ?").bind(now),
     env.DB.prepare(
       `INSERT INTO plaud_oauth_states (
-        state_hash, user_id, origin, verifier_ciphertext, verifier_iv, verifier_key_id, config, created_at, expires_at
+        state_hash, user_id, origin, code_verifier_ciphertext, code_verifier_iv, code_verifier_key_id, config, created_at, expires_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       stateHash,
@@ -631,9 +643,9 @@ type StateRow = {
   state_hash: string;
   user_id: string;
   origin: string;
-  verifier_ciphertext: string;
-  verifier_iv: string;
-  verifier_key_id: string;
+  code_verifier_ciphertext: string;
+  code_verifier_iv: string;
+  code_verifier_key_id: string;
   config: string;
   expires_at: number;
 };
@@ -677,9 +689,9 @@ export async function completePlaudOAuth(
     { user_id: user.id, id: stateHash, provider: "plaud" },
     "oauth_verifier",
     {
-      ciphertext: consumed.verifier_ciphertext,
-      iv: consumed.verifier_iv,
-      keyId: consumed.verifier_key_id,
+      ciphertext: consumed.code_verifier_ciphertext,
+      iv: consumed.code_verifier_iv,
+      keyId: consumed.code_verifier_key_id,
     },
   );
   const config = JSON.parse(consumed.config) as PlaudOAuthStateConfig;

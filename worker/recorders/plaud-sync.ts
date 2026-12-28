@@ -7,6 +7,7 @@ import {
 import { UpstreamError } from "../../shared/recorders/http";
 import { normalizeRecording, recording } from "../../shared/recorders/normalize";
 import type { HttpTransport } from "../../shared/recorders/ports";
+import type { NormalizedAudio } from "../../shared/recorders/types";
 import { PLAUD_MCP } from "../../shared/recorders/providers/plaud/adapter";
 import {
   createPlaudMcpClient,
@@ -112,11 +113,34 @@ async function importSinglePlaudFile(
     }
   }
 
-  const baseRecord = recording("plaud", "files", detail.id, detail.name, detail.createdAt, {
-    segments: syncOptions.preferOpenMimiTranscription && detail.presignedAudioUrl ? [] : segments,
-    summary: syncOptions.preferOpenMimiTranscription && detail.presignedAudioUrl ? null : summary,
-    duration: detail.durationSeconds ?? undefined,
-  });
+  const audioMarker: NormalizedAudio | undefined = detail.presignedAudioUrl
+    ? {
+        kind: "url",
+        url: detail.presignedAudioUrl,
+        expiresAt: Date.now() + 60_000,
+        refresh: async () => {
+          throw new Error("Refresh handled by sync caller.");
+        },
+      }
+    : undefined;
+
+  if (!detail.presignedAudioUrl && !segments.length && !summary) {
+    return "skipped";
+  }
+
+  const { audio: _unusedAudio, ...baseRecord } = recording(
+    "plaud",
+    "files",
+    detail.id,
+    detail.name,
+    detail.createdAt,
+    {
+      segments: syncOptions.preferOpenMimiTranscription && detail.presignedAudioUrl ? [] : segments,
+      summary: syncOptions.preferOpenMimiTranscription && detail.presignedAudioUrl ? null : summary,
+      duration: detail.durationSeconds ?? undefined,
+    },
+    audioMarker,
+  );
 
   if (detail.presignedAudioUrl) {
     const attemptStream = async (url: string) =>
