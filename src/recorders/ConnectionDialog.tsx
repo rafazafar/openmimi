@@ -3,7 +3,7 @@ import { catalog, manifests } from "../../shared/recorders/catalog";
 import { toolFields, type Connection, type Options } from "../../shared/recorders/connections";
 import type { Provider, NormalizedRecording } from "../../shared/recorders/types";
 import { folderPath } from "../../shared/library";
-import { createConnection, editConnection, sendRecording } from "../api/recorders";
+import { createConnection, editConnection, sendRecording, startPlaudOAuth } from "../api/recorders";
 import { inOrder } from "../New";
 import { T } from "../prefs";
 import { Row } from "../SettingsControls";
@@ -61,6 +61,8 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
   const o = draft.options,
     v = visible(draft),
     name = names[provider];
+  const oauthCreate = !old && v.oauth;
+  const oauthEdit = !!old && draft.authMode === "oauth";
   const update = (fields: Partial<Draft>) => set({ ...draft, ...fields });
   const option = (fields: Partial<Options>) => update({ options: { ...o, ...fields } });
   const paths = catalog.filter(
@@ -71,6 +73,7 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
   );
   const unavailable = !!o.folderId && !targets.some(({ f }) => f.id === o.folderId);
   const valid = !busy && complete(draft) && !unavailable;
+  const oauthReady = !busy && !!draft.label.trim() && !unavailable;
   const begin = useProofLifetime();
   useLayoutEffect(() => {
     onLock?.(locked || !!pending);
@@ -78,6 +81,24 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
   }, [locked, pending, onLock]);
   const close = () => (old ? show(null) : back());
   const [title, hint] = method ? methods()[method] : [];
+  async function beginOAuth(connectionId?: string) {
+    if (!oauthReady) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { authorizeUrl } = await startPlaudOAuth({
+        connectionId,
+        label: draft.label.trim(),
+        folderId: o.folderId,
+        autoSync: draft.autoSync,
+        syncOptions: draft.syncOptions,
+      });
+      window.location.assign(authorizeUrl);
+    } catch (e) {
+      setError(feedback(e));
+      setBusy(false);
+    }
+  }
   // A cancelled picker or an empty recording must never create a saved recorder.
   async function importLive(record: NormalizedRecording) {
     const active = begin();
@@ -217,7 +238,20 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
                 />
               </Suspense>
             )}
-            {!live && (
+            {!live && oauthCreate && (
+              <button
+                type="button"
+                className="button primary"
+                disabled={!oauthReady}
+                onClick={() => void beginOAuth()}
+              >
+                <Icon n="cloud" size={17} />
+                {busy
+                  ? T("Redirecting to Plaud…", "Plaud へ移動中…")
+                  : T("Sign in with Plaud", "Plaud でサインイン")}
+              </button>
+            )}
+            {!live && !oauthCreate && (
               <button className="button primary" disabled={!valid}>
                 {busy
                   ? T("Saving…", "保存中…")
@@ -301,7 +335,97 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
               "記録はプロジェクトのアクセス権とワークスペースの既定設定を継承します。音声のみの場合は文字起こしが始まり、料金が発生する場合があります。",
             )}
           </small>
-          {old && paths.length > 1 && (
+          {(oauthCreate || oauthEdit) && (
+            <div className="plaud-oauth-options">
+              <label className="inline-check">
+                <Checkbox
+                  label={T("Auto-sync every 15 minutes", "15 分ごとに自動同期")}
+                  on={draft.autoSync}
+                  onChange={(autoSync) => update({ autoSync })}
+                />
+                {T("Auto-sync every 15 minutes", "15 分ごとに自動同期")}
+              </label>
+              <label className="field">
+                <span>{T("Initial sync range", "初回同期の範囲")}</span>
+                <Select
+                  value={String(draft.syncOptions.initialLookbackDays)}
+                  onChange={(days) =>
+                    update({
+                      syncOptions: { ...draft.syncOptions, initialLookbackDays: Number(days) },
+                    })
+                  }
+                  options={[
+                    ["7", T("Last 7 days", "直近 7 日間")],
+                    ["30", T("Last 30 days", "直近 30 日間")],
+                    ["90", T("Last 90 days", "直近 90 日間")],
+                    ["365", T("Last 365 days", "直近 365 日間")],
+                  ]}
+                />
+              </label>
+              <label className="inline-check">
+                <Checkbox
+                  label={T("Always transcribe audio with OpenMimi", "音声は常に OpenMimi で文字起こし")}
+                  on={draft.syncOptions.preferOpenMimiTranscription}
+                  onChange={(preferOpenMimiTranscription) =>
+                    update({
+                      syncOptions: { ...draft.syncOptions, preferOpenMimiTranscription },
+                    })
+                  }
+                />
+                {T("Always transcribe audio with OpenMimi", "音声は常に OpenMimi で文字起こし")}
+              </label>
+            </div>
+          )}
+          {oauthEdit && old.status === "needs_reconnect" && (
+            <div className="notice bad">
+              <p>
+                {T(
+                  "Your Plaud session expired. Reconnect to resume automatic syncing.",
+                  "Plaud のセッションが期限切れです。自動同期を再開するには再接続してください。",
+                )}
+              </p>
+              <button
+                type="button"
+                className="button primary"
+                disabled={!oauthReady}
+                onClick={() => void beginOAuth(old.id)}
+              >
+                {T("Reconnect Plaud", "Plaud を再接続")}
+              </button>
+            </div>
+          )}
+          {oauthCreate && (
+            <div className="plaud-checklist">
+              <b>{T("Before you sign in", "サインイン前の確認")}</b>
+              <ul>
+                <li>
+                  {T(
+                    "Use your Plaud Personal account (Email, Google, or Apple).",
+                    "Plaud の個人アカウント（メール・Google・Apple）でサインインしてください。",
+                  )}
+                </li>
+                <li>
+                  {T(
+                    "Turn on Private Cloud Sync in the Plaud app (included in the free Starter plan).",
+                    "Plaud アプリで「プライベートクラウド同期」をオンにしてください（無料 Starter プランでも利用可能です）。",
+                  )}
+                </li>
+                <li>
+                  {T(
+                    "Tip: Turn off Auto-transcribe in Plaud to save Plaud minutes. OpenMimi automatically transcribes untranscribed audio.",
+                    "ヒント：Plaud 側の自動文字起こしをオフにしても、未文字起こしの音声を OpenMimi が自動で文字起こしします。",
+                  )}
+                </li>
+                <li>
+                  {T(
+                    "Plaud’s official MCP server (mcp.plaud.ai) routes requests through Plaud’s US cloud before OpenMimi downloads audio to your workspace.",
+                    "Plaud 公式 MCP サーバー（mcp.plaud.ai）は Plaud の米国クラウドを経由し、その後 OpenMimi が音声をワークスペースへ直接取り込みます。",
+                  )}
+                </li>
+              </ul>
+            </div>
+          )}
+          {old && !oauthEdit && paths.length > 1 && (
             <fieldset>
               <legend>{T("Connection methods", "接続方法")}</legend>
               {paths.map((p) => (
@@ -320,37 +444,73 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
               ))}
             </fieldset>
           )}
-          {v.dual && (
-            <details open={o.local}>
-              <summary>{T("Local tools", "ローカルツール")}</summary>
-              {check(
-                "local",
-                T(
-                  "Allow local MCP bridge imports (no hosted token needed)",
-                  "ローカル MCP ブリッジから取り込む（ホスト用トークン不要）",
-                ),
-              )}
+          {oauthCreate ? (
+            <details className="plaud-manual-fallback">
+              <summary>{T("Advanced: Manual MCP Token", "詳細設定：手動 MCP トークン")}</summary>
+              <div className="plaud-manual-body">
+                {v.auth && (
+                  <label className="field">
+                    <span>{T("API key or access token", "API キーまたはアクセストークン")}</span>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      spellCheck={false}
+                      maxLength={16384}
+                      value={draft.token}
+                      placeholder={T("Paste your key here", "キーを貼り付けます")}
+                      onChange={(e) => update({ token: e.target.value, clear: false })}
+                    />
+                  </label>
+                )}
+                {v.dual &&
+                  check(
+                    "local",
+                    T(
+                      "Allow local MCP bridge imports (no hosted token needed)",
+                      "ローカル MCP ブリッジから取り込む（ホスト用トークン不要）",
+                    ),
+                  )}
+                <button type="submit" className="button" disabled={!valid}>
+                  {busy ? T("Saving…", "保存中…") : T("Save manual token", "手動トークンを保存")}
+                </button>
+              </div>
             </details>
+          ) : (
+            <>
+              {v.dual && !oauthEdit && (
+                <details open={o.local}>
+                  <summary>{T("Local tools", "ローカルツール")}</summary>
+                  {check(
+                    "local",
+                    T(
+                      "Allow local MCP bridge imports (no hosted token needed)",
+                      "ローカル MCP ブリッジから取り込む（ホスト用トークン不要）",
+                    ),
+                  )}
+                </details>
+              )}
+              {v.auth && (
+                <label className="field">
+                  <span>{T("API key or access token", "API キーまたはアクセストークン")}</span>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    maxLength={16384}
+                    value={draft.token}
+                    placeholder={
+                      draft.saved && !draft.clear
+                        ? T("•••••••• Saved · leave blank to keep", "•••••••• 保存済み・空欄で維持")
+                        : T("Paste your key here", "キーを貼り付けます")
+                    }
+                    onChange={(e) => update({ token: e.target.value, clear: false })}
+                  />
+                </label>
+              )}
+            </>
           )}
-          {v.auth && (
-            <label className="field">
-              <span>{T("API key or access token", "API キーまたはアクセストークン")}</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                spellCheck={false}
-                maxLength={16384}
-                value={draft.token}
-                placeholder={
-                  draft.saved && !draft.clear
-                    ? T("•••••••• Saved · leave blank to keep", "•••••••• 保存済み・空欄で維持")
-                    : T("Paste your key here", "キーを貼り付けます")
-                }
-                onChange={(e) => update({ token: e.target.value, clear: false })}
-              />
-            </label>
-          )}
-          {draft.saved &&
+          {!oauthEdit &&
+            draft.saved &&
             !draft.token &&
             (v.auth ? (
               <Row

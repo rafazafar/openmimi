@@ -9,6 +9,7 @@ import { ConnectionDialog, sharedWarning } from "./ConnectionDialog";
 import { families } from "./families";
 import { Device } from "./icons";
 import { AudioUpload, MethodPicker, type Method } from "./MethodPicker";
+import { feedback } from "./Proof";
 import { StorageImport, storageName } from "./StorageImport";
 import { RecorderPanel } from "./RecorderPanel";
 
@@ -19,7 +20,7 @@ export function RecordersPage() {
   const title = T("Recorders", "レコーダー"),
     catalog = useCatalog(true, true),
     data = catalog?.data;
-  const { session, show, changed, dialog } = useApp();
+  const { session, show, changed, dialog, say } = useApp();
   const [selection, select] = useState<Provider>();
   const [method, choose] = useState<Method>();
   const [adding, setAdding] = useState(false);
@@ -27,6 +28,48 @@ export function RecordersPage() {
   const [locked, setLocked] = useState(false);
   const [working, setWorking] = useState<string>();
   const [created, setCreated] = useState<string>();
+  const [oauthNotice, setOauthNotice] = useState<{ bad: boolean; text: string } | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("plaud");
+    if (!status) return;
+    const oauthProvider = (Object.keys(manifests) as Provider[]).find((p) => manifests[p].oauth);
+    if (oauthProvider) {
+      select(oauthProvider);
+      setOpen(true);
+    }
+    const id = params.get("id");
+    const reason = params.get("reason");
+    if (status === "connected" || status === "reconnected") {
+      if (id) setCreated(id);
+      const message =
+        status === "reconnected"
+          ? T(
+              "Plaud reconnected. Sync started in the background.",
+              "Plaud を再接続しました。バックグラウンドで同期を開始しました。",
+            )
+          : T(
+              "Plaud connected. Initial sync started in the background.",
+              "Plaud を接続しました。バックグラウンドで初回同期を開始しました。",
+            );
+      setOauthNotice({ bad: false, text: message });
+      say(message);
+      changed();
+    } else if (status === "error") {
+      const message = feedback(reason ?? "oauth_error");
+      setOauthNotice({ bad: true, text: message });
+      say(message, true);
+    }
+    params.delete("plaud");
+    params.delete("id");
+    params.delete("reason");
+    const nextSearch = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + (nextSearch ? "?" + nextSearch : "") + window.location.hash,
+    );
+  }, [changed, say]);
   // Move focus to the saved settings after the catalog refreshes.
   useEffect(() => {
     if (!created || dialog || !data?.sources.some((s) => s.id === created)) return;
@@ -154,6 +197,14 @@ export function RecordersPage() {
           <p>{T("Choose your recorder to get started.", "お使いのレコーダーを選択してください。")}</p>
           <AudioUpload />
         </header>
+        {oauthNotice && (
+          <div className={"notice" + (oauthNotice.bad ? " bad" : "")} role="status">
+            <p>{oauthNotice.text}</p>
+            <button className="button plain" onClick={() => setOauthNotice(null)}>
+              {T("Dismiss", "閉じる")}
+            </button>
+          </div>
+        )}
         {catalog?.stale && (
           <div className="notice bad" role="status">
             <p>

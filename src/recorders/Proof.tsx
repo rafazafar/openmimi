@@ -47,6 +47,34 @@ export function feedback(e: unknown, fallback?: string) {
         "Enter a new API key or token, then test again.",
         "API キーまたはトークンを再入力し、テストしてください。",
       );
+    case "invalid_grant":
+      return T(
+        "Your Plaud session expired. Reconnect your Plaud account to resume syncing.",
+        "Plaud のセッションが期限切れです。同期を再開するには Plaud を再接続してください。",
+      );
+    case "oauth_denied":
+      return T("Plaud sign-in was cancelled.", "Plaud のサインインがキャンセルされました。");
+    case "invalid_oauth_state":
+    case "invalid_oauth_callback":
+      return T(
+        "Plaud sign-in expired. Please click Sign in with Plaud again.",
+        "Plaud のサインインが期限切れです。もう一度「Plaud でサインイン」を押してください。",
+      );
+    case "invalid_client":
+      return T(
+        "Plaud registration refreshed. Please click Sign in with Plaud again.",
+        "Plaud のクライアント登録を更新しました。もう一度「Plaud でサインイン」を押してください。",
+      );
+    case "oauth_discovery_failed":
+    case "oauth_registration_failed":
+    case "oauth_exchange_failed":
+    case "oauth_error":
+      return T(
+        "Could not complete Plaud sign-in. Check your network and try again.",
+        "Plaud のサインインを完了できませんでした。通信環境を確認してもう一度お試しください。",
+      );
+    case "sync_in_progress":
+      return T("Plaud sync is already running.", "Plaud の同期はすでに実行中です。");
     case "unsupported":
       return T(
         "Check the service address and read tools.",

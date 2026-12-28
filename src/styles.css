@@ -414,6 +414,17 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .recorder-form input, .recorder-form .select, .recorder-form select { min-width: 0; max-width: 100%; }
 .recorder-form .row { flex-wrap: wrap; }
 .recorder-form .row > div { flex: 1 1 220px; }
+.plaud-oauth-options { display: grid; gap: 10px; }
+.plaud-checklist { display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px; background: var(--shell); font-size: 13px; line-height: 1.5; color: var(--body); }
+.plaud-checklist b { font-size: 13px; font-weight: 600; color: var(--ink); }
+.plaud-checklist ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.plaud-manual-fallback { padding-top: 4px; }
+.plaud-manual-body { display: grid; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: var(--shell); }
+.plaud-title { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.plaud-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px; }
+.plaud-badge.ok { color: var(--green); background: light-dark(#e7f6ec, #143624); }
+.plaud-badge.syncing { color: var(--blue); background: light-dark(#e8f1fd, #19324e); }
+.plaud-badge.bad { color: var(--red, #c53030); background: light-dark(#fdecec, #431c1c); }
 @media (max-width: 520px) {
   .recorder-source .button, .device-step .button { min-height: 44px; }
   .recorder-copy .button { min-width: 40px; padding-inline: 8px; }

@@ -8,7 +8,7 @@ export function Row({
   why,
   children,
 }: {
-  name: string;
+  name: ReactNode;
   hint?: ReactNode;
   off?: boolean;
   why?: string;
