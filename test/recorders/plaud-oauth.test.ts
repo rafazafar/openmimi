@@ -553,12 +553,10 @@ test("PlaudTokenLock Durable Object serializes concurrent token refreshes and ha
     { http: mock.http },
   );
 
-  // Intercept globalThis.fetch so the real PlaudTokenLock Durable Object hits our single-use mock
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
     mock.http(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, init ?? {}),
   );
 
-  // Fire 3 concurrent refreshes through the real PlaudTokenLock Durable Object!
   const [t1, t2, t3] = await Promise.all([
     getFreshPlaudAccessToken(env, connectionId, testUser.id),
     getFreshPlaudAccessToken(env, connectionId, testUser.id),
@@ -569,7 +567,6 @@ test("PlaudTokenLock Durable Object serializes concurrent token refreshes and ha
   expect(t3).toBe("tok-rotated-fresh");
   expect(upstreamRefreshCount).toBe(1);
 
-  // Now simulate revoked refresh token -> 400 invalid_grant marks needs_reconnect cleanly
   currentRefreshToken = "revoked-elsewhere";
   await expect(
     getFreshPlaudAccessToken(env, connectionId, testUser.id, { force: true }),
@@ -624,7 +621,6 @@ test("Streamable HTTP Plaud MCP client parses SSE, propagates Mcp-Session-Id, re
     await client.close();
   }
 
-  // 429 rate-limit classification with Retry-After
   const rateLimitedClient = createPlaudMcpClient({
     http: async () => new Response("Too Many Requests", { status: 429, headers: { "Retry-After": "45" } }),
     getAccessToken: async () => "tok-fresh",
@@ -635,7 +631,6 @@ test("Streamable HTTP Plaud MCP client parses SSE, propagates Mcp-Session-Id, re
 });
 
 test("Plaud sync uses UTC 24h-overlap window, streams presigned audio to R2, transcribes audio-only files, dedupes re-syncs, and preserves recordings on disconnect", async () => {
-  // Verify UTC cursor window math
   const now = Date.UTC(2026, 11, 28, 12, 0, 0);
   expect(plaudDateWindow(null, { initialLookbackDays: 30, preferOpenMimiTranscription: false }, now)).toEqual(
     {
@@ -698,7 +693,6 @@ test("Plaud sync uses UTC 24h-overlap window, streams presigned audio to R2, tra
     { http: mock.http },
   );
 
-  // First sync imports both: audio-only triggers transcription run; transcribed stores audio + transcript + summary
   const firstRun = await syncPlaudOAuthConnection(env, connectionId, testUser.id, "job-sync-1", {
     http: mock.http,
     now: () => now,
@@ -708,7 +702,6 @@ test("Plaud sync uses UTC 24h-overlap window, streams presigned audio to R2, tra
   expect(firstRun.failed).toBe(0);
   expect(mock.stats.audioDownloads).toBe(2);
 
-  // Verify both meetings exist, audio streamed to R2, and NO presigned URL persisted anywhere
   const rows = (
     await env.DB.prepare(
       `SELECT m.id, m.title, m.status, m.run_id, m.size, m.source_url, m.summary
@@ -735,7 +728,6 @@ test("Plaud sync uses UTC 24h-overlap window, streams presigned audio to R2, tra
 
   expect(audioOnly.source_url).toBeNull();
   expect(audioOnly.size).toBe(minimalWav.byteLength);
-  // Untranscribed audio-only file automatically entered OpenMimi's transcription pipeline!
   expect(audioOnly.status).not.toBe("uploading");
   expect(audioOnly.run_id).toBeTruthy();
   const r2Wav = await env.FILES.head(audioKey(audioOnly.id));
@@ -747,7 +739,6 @@ test("Plaud sync uses UTC 24h-overlap window, streams presigned audio to R2, tra
   const r2Mp3 = await env.FILES.head(audioKey(withText.id));
   expect(r2Mp3?.size).toBe(minimalMp3.byteLength);
 
-  // Second sync over overlapping 24h window -> 0 duplicates, 0 extra audio downloads!
   const secondRun = await syncPlaudOAuthConnection(env, connectionId, testUser.id, "job-sync-2", {
     http: mock.http,
     now: () => now + 15 * 60 * 1000,
@@ -756,20 +747,16 @@ test("Plaud sync uses UTC 24h-overlap window, streams presigned audio to R2, tra
   expect(secondRun.existing).toBe(2);
   expect(secondRun.failed).toBe(0);
   expect(mock.stats.audioDownloads).toBe(2);
-  // Verify the second sync used last_sync_at - 24h overlap
   expect(mock.stats.listFilesArgs[1]?.date_from).toBe("2026-12-27");
 
-  // Cron pollPlaudConnections queues eligible connection once interval passes, skips needs_reconnect
   const queued = await pollPlaudConnections(env, now + 45 * 60 * 1000);
   expect(queued.queued).toBeGreaterThanOrEqual(1);
 
-  // Connection summary reflects OAuth status, summary, and audio capability
   const connSummary = summary(env, await owned(env, connectionId, testUser.id));
   expect(connSummary.authMode).toBe("oauth");
   expect(connSummary.audio).toBe(true);
   expect(connSummary.lastSyncSummary?.existing).toBe(2);
 
-  // Disconnect deletes connection/tokens while preserving all imported meetings & R2 audio!
   await disconnectPlaudOAuth(env, testUser, connectionId);
   const afterDisconnect = await env.DB.prepare("SELECT id FROM recorder_connections WHERE id = ?")
     .bind(connectionId)
@@ -792,7 +779,6 @@ test("HTTP /api/integrations/plaud routes start OAuth, handle callback errors, a
   );
   const cookie = loginRes.headers.get("set-cookie")!.split(";")[0]!;
 
-  // POST without X-Requested-With rejected by CSRF middleware
   const noCsrf = await exports.default.fetch(
     new Request("https://mimi.test/api/integrations/plaud/start", {
       method: "POST",
@@ -802,7 +788,6 @@ test("HTTP /api/integrations/plaud routes start OAuth, handle callback errors, a
   );
   expect(noCsrf.status).toBe(400);
 
-  // GET /callback with error=access_denied redirects cleanly to /recorders?plaud=error&reason=oauth_denied
   const denied = await exports.default.fetch(
     new Request("https://mimi.test/api/integrations/plaud/callback?error=access_denied", {
       method: "GET",

@@ -417,7 +417,7 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .plaud-oauth-options { display: grid; gap: 10px; }
 .plaud-checklist { display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px; background: var(--shell); font-size: 13px; line-height: 1.5; color: var(--body); }
 .plaud-checklist b { font-size: 13px; font-weight: 600; color: var(--ink); }
-.plaud-checklist ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.plaud-checklist ul { margin: 0; padding-left: 18px; list-style: disc; display: grid; gap: 6px; }
 .plaud-manual-fallback { padding-top: 4px; }
 .plaud-manual-body { display: grid; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: var(--shell); }
 .plaud-title { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
