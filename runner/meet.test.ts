@@ -86,7 +86,14 @@ test(
     await page.exposeFunction("receivePCM", (data: string) => {
       received += Buffer.from(data, "base64").length;
     });
-    await page.goto("data:text/html,<title>Local WebRTC fixture</title>");
+    // Use an allowed origin under the runner's browser policy. Serve the fixture locally.
+    const fixture = "https://meet.google.com/";
+    await page.route("**/*", (route) =>
+      route.request().url() === fixture
+        ? route.fulfill({ contentType: "text/html", body: "<title>Local WebRTC fixture</title>" })
+        : route.abort(),
+    );
+    await page.goto(fixture);
     await page.evaluate(() => {
       const stream = new AudioContext().createMediaStreamDestination().stream;
       const peer = new RTCPeerConnection();
