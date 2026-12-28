@@ -213,6 +213,8 @@ To build the runner locally, run this command from the repository root.
 docker build -f runner/Dockerfile -t ghcr.io/rafazafar/openmimi-runner:browser .
 ```
 
+**Weekly runner checks** rebuilds the image for Linux AMD64 and ARM64 each Monday at 04:23 UTC. You can also start it from the Actions tab. It runs the tests in each image. The check fails if Trivy finds a high or critical vulnerability with an available fix. Review the job logs for details. This workflow does not publish images or upload build artifacts.
+
 The manual **Publish runner image** workflow builds one image for Linux AMD64 and ARM64. It publishes the same image as `:browser` and `:latest`. The runner has one Discord slot, one Google Meet slot and one finishing slot by default. Adjust `DISCORD_SLOTS`, `FINISH_SLOTS`, and `MEET_SLOTS` to match the host. Use zero to disable a service. Keep at least one finishing slot available across the workspace.
 
 ### Discord

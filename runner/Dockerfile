@@ -6,7 +6,8 @@ RUN mkdir -p /etc/chromium/policies/managed && printf '%s\n' \
   > /etc/chromium/policies/managed/runner.json
 WORKDIR /app/runner
 COPY runner/package*.json ./
-RUN npm ci --omit=dev
+# The runner uses Node directly. Keep npm and its archive tools out of the runtime filesystem.
+RUN npm ci --omit=dev && npm uninstall --global npm
 COPY shared/runner.ts /app/shared/runner.ts
 COPY runner/desktop.ts runner/google.ts runner/main.ts runner/audio.ts runner/discord.ts runner/meet.ts runner/probe.ts ./
 ENV CHROMIUM=/usr/bin/chromium MEET_SLOTS=1
