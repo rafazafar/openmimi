@@ -43,6 +43,7 @@ export function classify(e: unknown): Failure | "configuration_changed" {
   if (e instanceof RecorderError) {
     if (["encryption_unavailable", "decryption_failed"].includes(e.code)) return "encryption";
     if (e.code === "destination_forbidden") return "destination";
+    if (e.code === "invalid_grant") return "invalid_grant";
     if (["configuration_changed", "connection_not_found", "stale_connection"].includes(e.code))
       return "configuration_changed";
   }

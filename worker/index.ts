@@ -3,7 +3,16 @@ import { assistantKeys, mcp } from "./mcp";
 import { commands, discord } from "./discord";
 import { runnerApi, runners } from "./runners";
 export { Dispatch } from "./dispatch";
-import { RecorderError, bridgeHeader, hooks, recorders, cleanup, uploads } from "./recorders";
+import {
+  RecorderError,
+  bridgeHeader,
+  hooks,
+  plaudRoutes,
+  pollPlaudConnections,
+  recorders,
+  cleanup,
+  uploads,
+} from "./recorders";
 import { type ErrorHandler, Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
@@ -34,7 +43,7 @@ import { rules, sweep } from "./rules";
 import { vocabulary } from "./words";
 import { getWorkspace, workspace } from "./workspace";
 
-export { SyncRecorders } from "./recorders";
+export { PlaudTokenLock, SyncRecorders } from "./recorders";
 export { ProcessMeeting } from "./process";
 export { TranslateMeeting } from "./words";
 
@@ -50,6 +59,10 @@ const failed: ErrorHandler<App> = (e, c) => {
 app.onError(failed);
 app.notFound((c) => c.json({ error: "Not found." }, 404));
 app.use("/recorders/*", async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
+  await next();
+});
+app.use("/integrations/plaud/*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
   await next();
 });
@@ -131,6 +144,7 @@ app
   .route("/", discord)
   .route("/", runners)
   .route("/", recorders)
+  .route("/", plaudRoutes)
   .route("/", people)
   .route("/", publicLinks)
   .route("/", library)
@@ -158,5 +172,7 @@ export default Object.assign(site, {
   scheduled: (event: ScheduledController, env: Env) =>
     event.cron === "*/5 * * * *"
       ? Promise.all([syncKnowledge(env), dispatchScheduledBots(env, enqueue)]).then(() => undefined)
-      : Promise.all([sweep(env), cleanup(env)]).then(() => undefined),
+      : event.cron === "*/15 * * * *"
+        ? pollPlaudConnections(env).then(() => undefined)
+        : Promise.all([sweep(env), cleanup(env)]).then(() => undefined),
 });

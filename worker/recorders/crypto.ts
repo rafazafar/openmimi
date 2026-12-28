@@ -23,9 +23,14 @@ export function sameHash(a: string, b: string) {
   ).timingSafeEqual(encoder.encode(a), encoder.encode(b));
 }
 
-export async function keyring(env: Pick<Env, "ENCRYPTION_KEY">) {
+export async function keyring(env: Pick<Env, "ENCRYPTION_KEY"> & { INTEGRATION_ENCRYPTION_KEY?: string }) {
   try {
-    return await encryptionKeys(env);
+    let raw = env.ENCRYPTION_KEY;
+    if (!raw && env.INTEGRATION_ENCRYPTION_KEY) {
+      const candidate = env.INTEGRATION_ENCRYPTION_KEY.trim();
+      raw = candidate.includes(":") ? candidate : `k1:${candidate}`;
+    }
+    return await encryptionKeys({ ENCRYPTION_KEY: raw });
   } catch {
     throw new RecorderError(
       503,
@@ -37,15 +42,21 @@ export async function keyring(env: Pick<Env, "ENCRYPTION_KEY">) {
 export type Ring = Awaited<ReturnType<typeof keyring>>;
 export const purposes = ["credentials", "webhook_secret", "previous_webhook_secret"] as const;
 export type Purpose = (typeof purposes)[number];
+export type SecretPurpose = Purpose | "oauth_client_secret" | "oauth_verifier";
 export type Envelope = { ciphertext: string; iv: string; keyId: string };
 type Binding = { user_id: string; id: string; provider: string };
-function params(row: Binding, purpose: Purpose, keyId: string, iv: Uint8Array<ArrayBuffer>) {
+function params(row: Binding, purpose: SecretPurpose, keyId: string, iv: Uint8Array<ArrayBuffer>) {
   const additionalData = encoder.encode(
     JSON.stringify(["openmimi.recorder.v1", row.user_id, row.id, row.provider, purpose, keyId]),
   );
   return { name: "AES-GCM", tagLength: 128, additionalData, iv };
 }
-export async function seal(ring: Ring, row: Binding, purpose: Purpose, text: string): Promise<Envelope> {
+export async function seal(
+  ring: Ring,
+  row: Binding,
+  purpose: SecretPurpose,
+  text: string,
+): Promise<Envelope> {
   const iv = crypto.getRandomValues(new Uint8Array(12)),
     keyId = ring.active;
   const result = await crypto.subtle.encrypt(
@@ -61,7 +72,7 @@ export const corrupt = () =>
     "decryption_failed",
     "Recorder secrets could not be opened. Check the Worker keyring.",
   );
-export async function open(ring: Ring, row: Binding, purpose: Purpose, value: Envelope) {
+export async function open(ring: Ring, row: Binding, purpose: SecretPurpose, value: Envelope) {
   try {
     const key = await ring.derive(value.keyId, "recorder", purpose),
       iv = bytes(value.iv);
@@ -71,7 +82,8 @@ export async function open(ring: Ring, row: Binding, purpose: Purpose, value: En
         await crypto.subtle.decrypt(params(row, purpose, value.keyId, iv), key, bytes(value.ciphertext)),
       ),
     );
-    if (purpose !== "credentials" && !/^[\w-]{43}$/.test(text)) throw corrupt();
+    if ((purpose === "webhook_secret" || purpose === "previous_webhook_secret") && !/^[\w-]{43}$/.test(text))
+      throw corrupt();
     return text;
   } catch {
     throw corrupt();

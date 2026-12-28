@@ -10,10 +10,16 @@ import { principal, type Source } from "./config";
 import { maintenance, resolveSource } from "./connections";
 import { assemble, discard, staging } from "./live";
 import { ingest, ingestCloud } from "./media";
+import {
+  pollPlaudConnections as pollPlaudWithEnqueue,
+  syncPlaudOAuthConnection,
+  triggerPlaudSync as triggerPlaudWithEnqueue,
+} from "./plaud-sync";
 import { current, digest, guard } from "./store";
 
 export type Command =
   | { operation: "pull" | "sync"; query: Query; selection: Selection; ref?: Reference; restart?: boolean }
+  | { operation: "plaud_sync" }
   | { operation: "event" }
   | { operation: "live"; capture: string };
 type Job = { id: string; user_id: string; source_id: string; provider: string; input: string };
@@ -37,7 +43,12 @@ export async function enqueue(env: Env, s: Source, command: Command, snapshot?: 
   const id = crypto.randomUUID(),
     g = guard(s);
   if (snapshot) await env.FILES.put(staging(id), JSON.stringify(snapshot));
-  const filter = command.operation === "sync" ? await digest([command.query, command.selection]) : null;
+  const filter =
+    command.operation === "sync"
+      ? await digest([command.query, command.selection])
+      : command.operation === "plaud_sync"
+        ? await digest(["plaud_sync"])
+        : null;
   const [job] = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO recorder_jobs (id,user_id,source_id,provider,operation,input,receipt,state,created_at,filter_hash)
@@ -89,7 +100,7 @@ async function execute(
   env: Env,
   job: Job,
   s: Source,
-  command: Command,
+  command: Exclude<Command, { operation: "plaud_sync" }>,
 ): Promise<Report & { checkpoint?: D1PreparedStatement }> {
   const user = await principal(env, s);
   await current(env, user, s);
@@ -146,12 +157,44 @@ async function execute(
   }
 }
 
+export async function enqueuePlaudSync(env: Env, s: Source) {
+  return enqueue(env, s, { operation: "plaud_sync" });
+}
+
+export async function pollPlaudConnections(env: Env, now = Date.now()) {
+  return pollPlaudWithEnqueue(env, enqueuePlaudSync, now);
+}
+
+export async function triggerPlaudSync(
+  env: Env,
+  user: Parameters<typeof triggerPlaudWithEnqueue>[1],
+  connectionId: string,
+  options?: { skipRateLimit?: boolean },
+) {
+  return triggerPlaudWithEnqueue(env, user, connectionId, enqueuePlaudSync, options);
+}
+
 export async function runJob(env: Env, id: string) {
   const job = await env.DB.prepare("SELECT * FROM recorder_jobs WHERE id=? AND state IN ('queued','running')")
     .bind(id)
     .first<Job>();
   if (!job) return;
   const command: Command & { ingestRevision?: number } = JSON.parse(job.input);
+  if (command.operation === "plaud_sync") {
+    const s = await resolveSource(env, job.source_id, job.user_id, "metadata", undefined, {
+      provider: job.provider,
+      ingestRevision: command.ingestRevision,
+    });
+    if (s.provider !== job.provider || command.ingestRevision !== s.ingestRevision) throw changed();
+    const summary = await syncPlaudOAuthConnection(env, job.source_id, job.user_id, id);
+    const g = guard(s);
+    await env.DB.prepare(
+      `UPDATE recorder_jobs SET input=NULL,state='done',result=? WHERE id=? AND state IN ('queued','running') AND ${g.sql}`,
+    )
+      .bind(JSON.stringify({ items: [], summary }), id, ...g.args)
+      .run();
+    return;
+  }
   const hosted = command.operation === "pull" || command.operation === "sync";
   const s = await resolveSource(env, job.source_id, job.user_id, hosted ? "cloud" : "metadata", undefined, {
     provider: job.provider,
@@ -196,9 +239,9 @@ async function failJob(env: Env, id: string, failure: string) {
     ...(rev && failure !== "configuration_changed"
       ? [
           env.DB.prepare(
-            `UPDATE recorder_connections SET status='error',last_error=?
+            `UPDATE recorder_connections SET status=CASE WHEN status='needs_reconnect' THEN 'needs_reconnect' WHEN ?='invalid_grant' THEN 'needs_reconnect' ELSE 'error' END,last_error=?
       WHERE changes()=1 AND id=? AND user_id=? AND ingest_revision=? AND EXISTS (SELECT 1 FROM recorder_jobs WHERE id=? AND state='failed')`,
-          ).bind(failure, job.source_id, job.user_id, rev, id),
+          ).bind(failure, failure, job.source_id, job.user_id, rev, id),
         ]
       : []),
   ]);
@@ -268,6 +311,7 @@ export async function cleanup(env: Env) {
   await DB.prepare("DELETE FROM recorder_jobs WHERE created_at<?")
     .bind(cutoff - 6 * 86400000)
     .run();
+  await DB.prepare("DELETE FROM plaud_oauth_states WHERE expires_at<?").bind(Date.now()).run();
   const attachments = await DB.prepare(
     "SELECT meeting_id,claim_id,upload_id FROM recorder_attachments WHERE lease_until<? LIMIT 10",
   )

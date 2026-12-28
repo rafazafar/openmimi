@@ -2,13 +2,17 @@ import { hasWebhook, catalog, manifests, cloudPath } from "../../shared/recorder
 import {
   capabilities,
   credentialKeys,
+  defaultPlaudSyncOptions,
   isConnection,
   localPaths,
   sameTools,
+  type AuthMode,
   type Catalog,
   type Connection,
   type Options,
+  type PlaudSyncOptions,
   type Summary,
+  type SyncSummary,
 } from "../../shared/recorders/connections";
 import { https } from "../../shared/recorders/http";
 import { usesAccess, type User } from "../auth";
@@ -30,9 +34,10 @@ import {
   type Ring,
 } from "./crypto";
 import { discard, staging } from "./live";
+import { isPlaudOAuthBundle, parsePlaudSyncOptions } from "./plaud-oauth";
 import { credentials, destination, endpoint, validate } from "./validation";
 
-type Row = {
+export type Row = {
   id: string;
   user_id: string;
   label: string;
@@ -57,6 +62,15 @@ type Row = {
   status: Connection["status"];
   last_sync_at: number | null;
   last_error: Connection["lastError"];
+  auth_mode: AuthMode;
+  account_id: string | null;
+  account_label: string | null;
+  token_expires_at: number | null;
+  oauth_origin: string | null;
+  auto_sync: number;
+  sync_options: string | null;
+  last_sync_summary: string | null;
+  last_error_detail: string | null;
   created_at: number;
   updated_at: number;
   revision: number;
@@ -64,6 +78,7 @@ type Row = {
 };
 const metadata = `id,user_id,label,provider,paths,uid,folder_id,organization,audio_hosts,model,firmware,endpoint,tools,
   local,unofficial,experimental,webhook_id,rotated_at,bridge_token_created_at,status,last_sync_at,last_error,
+  auth_mode,account_id,account_label,token_expires_at,oauth_origin,auto_sync,sync_options,last_sync_summary,last_error_detail,
   created_at,updated_at,revision,ingest_revision,bridge_token_hash IS NOT NULL AS has_token,
   credentials_ciphertext IS NOT NULL AS has_credentials`;
 type Encrypted = Record<`${Purpose}_${"ciphertext" | "iv" | "key_id"}`, string | null>;
@@ -125,9 +140,44 @@ function requireCallback(env: Env, origin: string, provider: string, id: string)
   if (!url) throw bad("Set a public HTTPS APP_URL for recorder webhooks.", 503);
   return url;
 }
+function parseSyncSummary(raw: string | null): SyncSummary | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<SyncSummary>;
+    if (
+      typeof v.imported === "number" &&
+      typeof v.skipped === "number" &&
+      typeof v.failed === "number" &&
+      typeof v.at === "number"
+    ) {
+      return {
+        imported: v.imported,
+        existing: typeof v.existing === "number" ? v.existing : 0,
+        skipped: v.skipped,
+        failed: v.failed,
+        at: v.at,
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function safeSyncOptions(raw: string | null): PlaudSyncOptions {
+  if (!raw) return { ...defaultPlaudSyncOptions };
+  try {
+    return parsePlaudSyncOptions(JSON.parse(raw));
+  } catch {
+    return { ...defaultPlaudSyncOptions };
+  }
+}
+
 export function summary(env: Env, r: Row): Connection {
   const options = settings(r),
-    paths: string[] = JSON.parse(r.paths);
+    paths: string[] = JSON.parse(r.paths),
+    isOAuth = r.auth_mode === "oauth",
+    caps = capabilities(paths, !!r.has_credentials, options.audioHosts, options.local);
   return {
     managedBy: "user",
     id: r.id,
@@ -141,6 +191,13 @@ export function summary(env: Env, r: Row): Connection {
     status: r.status,
     lastSyncAt: r.last_sync_at,
     lastError: r.last_error,
+    authMode: r.auth_mode ?? "manual",
+    accountId: r.account_id,
+    accountLabel: r.account_label,
+    autoSync: !!r.auto_sync,
+    syncOptions: isOAuth ? safeSyncOptions(r.sync_options) : undefined,
+    lastSyncSummary: parseSyncSummary(r.last_sync_summary),
+    lastErrorDetail: r.last_error_detail,
     revision: r.revision,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -150,7 +207,8 @@ export function summary(env: Env, r: Row): Connection {
     rotatedAt: r.rotated_at,
     hasBridgeToken: !!r.has_token,
     bridgeTokenCreatedAt: r.bridge_token_created_at,
-    ...capabilities(paths, !!r.has_credentials, options.audioHosts, options.local),
+    ...caps,
+    audio: caps.audio || (isOAuth && !!r.has_credentials),
   };
 }
 function describe(s: Source): Summary {
@@ -250,7 +308,10 @@ async function decrypt(ring: Ring, row: Row & Encrypted, p: Purpose) {
   const value = await open(ring, row, p, envelope(row, p));
   if (p === "credentials") {
     try {
-      if (!credentials(row.provider, JSON.parse(value))) throw corrupt();
+      const parsed: unknown = JSON.parse(value);
+      const ok =
+        row.auth_mode === "oauth" ? isPlaudOAuthBundle(parsed) : Boolean(credentials(row.provider, parsed));
+      if (!ok) throw corrupt();
     } catch {
       throw corrupt();
     }
@@ -349,7 +410,11 @@ const clearPrevious = { ...columns("previous_webhook_secret"), rotated_at: null 
 const revoke = { bridge_token_hash: null, bridge_token_created_at: null };
 export async function save(env: Env, user: User, origin: string, input: unknown, row?: Row) {
   const old = row && summary(env, row);
-  const { label, provider, paths, options, secret, push } = validate(input, [env.APP_URL, origin], old);
+  const { label, provider, paths, options, secret, push, autoSync, syncOptions } = validate(
+    input,
+    [env.APP_URL, origin],
+    old,
+  );
   await destination(env.DB, user, options.folderId);
   const rebind =
     push &&
@@ -364,6 +429,10 @@ export async function save(env: Env, user: User, origin: string, input: unknown,
     const id = row?.id ?? identifier("rc"),
       binding = { id, user_id: user.id, provider };
     const values: Columns = { label, paths: JSON.stringify(paths), ...optionsSQL(options) };
+    if (old?.authMode === "oauth") {
+      if (autoSync !== undefined) values.auto_sync = Number(autoSync);
+      if (syncOptions !== undefined) values.sync_options = JSON.stringify(syncOptions);
+    }
     if (row && old) {
       // Object key order has no effect on the provider's pagination contract.
       if (sameTools(options.tools, old.options.tools)) delete values.tools;
@@ -397,12 +466,19 @@ export async function save(env: Env, user: User, origin: string, input: unknown,
       Object.assign(values, { webhook_id: null }, clearPrevious, columns("webhook_secret"));
     try {
       if (row) {
-        if (Object.keys(values).some((k) => k !== "label"))
-          Object.assign(values, {
-            ingest_revision: row.ingest_revision + 1,
-            status: "untested",
-            last_error: null,
-          });
+        const metadataOnlyKeys = new Set(["label", "auto_sync", "sync_options"]);
+        if (Object.keys(values).some((k) => !metadataOnlyKeys.has(k))) {
+          Object.assign(
+            values,
+            old?.authMode === "oauth"
+              ? { ingest_revision: row.ingest_revision + 1 }
+              : {
+                  ingest_revision: row.ingest_revision + 1,
+                  status: "untested",
+                  last_error: null,
+                },
+          );
+        }
         // A no-op PATCH still checks the revision.
         if (!Object.keys(values).length) values.label = label;
         await update(
