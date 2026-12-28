@@ -13,8 +13,16 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "openmimi-files" }],
   // Transcribes and writes minutes when ELEVENLABS_API_KEY or OPENAI_API_KEY is not set. Needs no key.
   "ai": { "binding": "AI", "remote": true },
-  "durable_objects": { "bindings": [{ "name": "DISPATCH", "class_name": "Dispatch" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dispatch"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "DISPATCH", "class_name": "Dispatch" },
+      { "name": "PLAUD_LOCK", "class_name": "PlaudTokenLock" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Dispatch"] },
+    { "tag": "v2", "new_sqlite_classes": ["PlaudTokenLock"] }
+  ],
   "workflows": [
     { "binding": "PROCESS", "name": "openmimi-process", "class_name": "ProcessMeeting" },
     { "binding": "RECORDER_SYNC", "name": "openmimi-recorder-sync", "class_name": "SyncRecorders" },
@@ -22,7 +30,8 @@
   ],
   // Once a day, at night in Japan: runs the auto-deletion rules, if anyone made some, and trims the activity log.
   // Every five minutes, resume queued work and check projects with automatic knowledge enabled.
-  "triggers": { "crons": ["17 18 * * *", "*/5 * * * *"] },
+  // Every fifteen minutes, poll active Plaud OAuth connections with auto-sync enabled.
+  "triggers": { "crons": ["17 18 * * *", "*/5 * * * *", "*/15 * * * *"] },
   "ratelimits": [{ "name": "RECORDER_LIMIT", "namespace_id": "4202", "simple": { "limit": 600, "period": 60 } }, { "name": "LOGIN_LIMIT", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }],
   "vars": {
     "ELEVENLABS_BASE_URL": "https://api.elevenlabs.io"
