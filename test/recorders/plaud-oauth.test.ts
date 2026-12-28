@@ -96,8 +96,7 @@ function makePlaudMock(options: {
   };
   let activeSessionId = "sess-plaud-1";
 
-  const http: HttpTransport = async (input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const http: HttpTransport = async (url, init) => {
     const u = new URL(url);
 
     if (u.pathname === "/.well-known/oauth-protected-resource/mcp") {
@@ -555,7 +554,9 @@ test("PlaudTokenLock Durable Object serializes concurrent token refreshes and ha
   );
 
   // Intercept globalThis.fetch so the real PlaudTokenLock Durable Object hits our single-use mock
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => mock.http(input, init));
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+    mock.http(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, init ?? {}),
+  );
 
   // Fire 3 concurrent refreshes through the real PlaudTokenLock Durable Object!
   const [t1, t2, t3] = await Promise.all([
