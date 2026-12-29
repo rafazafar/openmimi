@@ -69,6 +69,7 @@ export type Row = {
   oauth_origin: string | null;
   auto_sync: number;
   sync_options: string | null;
+  plaud_progress: string | null;
   last_sync_summary: string | null;
   last_error_detail: string | null;
   created_at: number;
@@ -78,7 +79,7 @@ export type Row = {
 };
 const metadata = `id,user_id,label,provider,paths,uid,folder_id,organization,audio_hosts,model,firmware,endpoint,tools,
   local,unofficial,experimental,webhook_id,rotated_at,bridge_token_created_at,status,last_sync_at,last_error,
-  auth_mode,account_id,account_label,token_expires_at,oauth_origin,auto_sync,sync_options,last_sync_summary,last_error_detail,
+  auth_mode,account_id,account_label,token_expires_at,oauth_origin,auto_sync,sync_options,plaud_progress,last_sync_summary,last_error_detail,
   created_at,updated_at,revision,ingest_revision,bridge_token_hash IS NOT NULL AS has_token,
   credentials_ciphertext IS NOT NULL AS has_credentials`;
 type Encrypted = Record<`${Purpose}_${"ciphertext" | "iv" | "key_id"}`, string | null>;

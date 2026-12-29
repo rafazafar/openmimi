@@ -244,15 +244,23 @@ export async function syncPlaudOAuthConnection(
     },
   });
 
-  const { dateFrom, dateTo } = plaudDateWindow(row.last_sync_at, syncOptions, now);
+  // Keep the same window across jobs, even when a backfill crosses midnight.
+  const progress: { dateFrom: string; dateTo: string; startedAt: number; page: number; cursor?: string } =
+    row.plaud_progress
+      ? JSON.parse(row.plaud_progress)
+      : {
+          ...plaudDateWindow(row.last_sync_at, syncOptions, now),
+          startedAt: now,
+          page: 1,
+        };
+  const { dateFrom, dateTo, startedAt } = progress;
   let imported = 0;
   let existing = 0;
   let skipped = 0;
   let failed = 0;
   let lastItemError: string | null = null;
   let completedAllPages = false;
-  let page = 1;
-  let cursor: string | undefined;
+  let { page, cursor } = progress;
 
   try {
     for (let i = 0; i < MAX_PAGES_PER_SYNC; i++) {
@@ -292,16 +300,12 @@ export async function syncPlaudOAuthConnection(
         break;
       }
       if (listing.nextCursor) {
-        if (listing.nextCursor === cursor) {
-          completedAllPages = true;
-          break;
-        }
+        if (listing.nextCursor === cursor) throw new Error("Plaud repeated a page.");
         cursor = listing.nextCursor;
       } else if (listing.nextPage) {
         page = listing.nextPage;
       } else {
-        completedAllPages = true;
-        break;
+        throw new Error("Missing Plaud page.");
       }
     }
 
@@ -315,22 +319,29 @@ export async function syncPlaudOAuthConnection(
       `UPDATE recorder_connections
       SET status = ?,
           last_sync_at = CASE WHEN ? = 1 THEN ? ELSE last_sync_at END,
+          plaud_progress = ?,
           last_sync_summary = ?,
           last_error = ?,
           last_error_detail = ?,
           updated_at = ?
-      WHERE id = ? AND user_id = ? AND auth_mode = 'oauth' AND status <> 'needs_reconnect'`,
+      WHERE id = ? AND user_id = ? AND ingest_revision = ? AND auth_mode = 'oauth' AND status <> 'needs_reconnect'`,
     )
       .bind(
         nextStatus,
         Number(advanceCursor),
-        finishedAt,
+        startedAt,
+        failed
+          ? row.plaud_progress
+          : completedAllPages
+            ? null
+            : JSON.stringify({ dateFrom, dateTo, startedAt, page, cursor }),
         JSON.stringify(summary),
         nextError,
         failed > 0 ? lastItemError : null,
         finishedAt,
         connectionId,
         userId,
+        row.ingest_revision,
       )
       .run();
 
@@ -357,9 +368,9 @@ export async function syncPlaudOAuthConnection(
           last_error = ?,
           last_error_detail = ?,
           updated_at = ?
-      WHERE id = ? AND user_id = ? AND auth_mode = 'oauth' AND status <> 'needs_reconnect'`,
+      WHERE id = ? AND user_id = ? AND ingest_revision = ? AND auth_mode = 'oauth' AND status <> 'needs_reconnect'`,
     )
-      .bind(status, code, detail.slice(0, 300), failedAt, connectionId, userId)
+      .bind(status, code, detail.slice(0, 300), failedAt, connectionId, userId, row.ingest_revision)
       .run();
     throw error;
   } finally {
@@ -437,9 +448,10 @@ export async function triggerPlaudSync(
   }
   await env.DB.prepare(
     `UPDATE recorder_connections SET status = 'syncing', updated_at = ?
-    WHERE id = ? AND user_id = ? AND auth_mode = 'oauth' AND status <> 'needs_reconnect'`,
+    WHERE id = ? AND user_id = ? AND auth_mode = 'oauth' AND status <> 'needs_reconnect'
+    AND EXISTS (SELECT 1 FROM recorder_jobs WHERE id = ? AND state IN ('queued','running'))`,
   )
-    .bind(Date.now(), connectionId, user.id)
+    .bind(Date.now(), connectionId, user.id, jobId)
     .run();
   return { jobId, status: "syncing" };
 }

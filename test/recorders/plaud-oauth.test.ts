@@ -18,7 +18,7 @@ import {
   syncPlaudOAuthConnection,
 } from "../../worker/recorders";
 import { maintenance, owned, summary } from "../../worker/recorders/connections";
-import { keyring } from "../../worker/recorders/crypto";
+import { tokenHash, keyring } from "../../worker/recorders/crypto";
 
 const keyMaterial = (v: number) => btoa(String.fromCharCode(...new Uint8Array(32).fill(v)));
 const K1 = "k1:" + keyMaterial(11);
@@ -276,13 +276,15 @@ function makePlaudMock(options: {
               {
                 type: "text",
                 text: JSON.stringify({
-                  files: (options.files ?? []).map((f) => ({
-                    id: f.id,
-                    name: f.name,
-                    created_at: f.created_at,
-                    duration: f.duration,
-                  })),
-                  has_more: false,
+                  files: (options.files ?? [])
+                    .slice((Number(args.page) - 1) * 20, Number(args.page) * 20)
+                    .map((f) => ({
+                      id: f.id,
+                      name: f.name,
+                      created_at: f.created_at,
+                      duration: f.duration,
+                    })),
+                  has_more: Number(args.page) * 20 < (options.files?.length ?? 0),
                 }),
               },
             ],
@@ -788,13 +790,61 @@ test("HTTP /api/integrations/plaud routes start OAuth, handle callback errors, a
   );
   expect(noCsrf.status).toBe(400);
 
-  const denied = await exports.default.fetch(
-    new Request("https://mimi.test/api/integrations/plaud/callback?error=access_denied", {
-      method: "GET",
-      headers: { cookie },
-      redirect: "manual",
-    }),
+  const callback = await exports.default.fetch(
+    new Request("https://mimi.test/api/integrations/plaud/callback?code=private-value"),
   );
-  expect(denied.status).toBe(302);
-  expect(denied.headers.get("location")).toBe("/recorders?plaud=error&reason=oauth_denied");
+  expect(callback.status).toBe(200);
+  expect(callback.headers.get("cache-control")).toContain("no-store");
+  expect(await callback.text()).not.toContain("private-value");
+  const finish = (session: string) =>
+    exports.default.fetch(
+      new Request("https://mimi.test/api/integrations/plaud/finish", {
+        method: "POST",
+        headers: { cookie: session, "content-type": "application/json", "x-requested-with": "test" },
+        body: JSON.stringify({ state: "example", error: "access_denied" }),
+      }),
+    );
+  expect((await finish("")).status).toBe(401);
+  expect(await (await finish(cookie)).json()).toMatchObject({ reason: "invalid_oauth_state" });
+  expect(
+    await (await finish(cookie + "; plaud_return=" + (await tokenHash("example")))).json(),
+  ).toMatchObject({ reason: "oauth_denied" });
+});
+
+test("Plaud resumes a large import and resets progress when the account changes", async () => {
+  const mock = makePlaudMock({
+    files: Array.from({ length: 201 }, (_, i) => ({
+      id: "file-" + i,
+      name: "File",
+      created_at: "2026-12-28T10:30:00Z",
+      duration: 5000,
+      hasTranscript: false,
+      hasNote: false,
+    })),
+  });
+  const deps = { http: mock.http };
+  const connect = async (connectionId?: string) => {
+    const started = await startPlaudOAuth(env, testUser, "https://mimi.test", { connectionId }, deps);
+    const state = new URL(started.authorizeUrl).searchParams.get("state")!;
+    return completePlaudOAuth(env, testUser, "https://mimi.test", { code: "code-sync", state }, deps);
+  };
+  const { connectionId } = await connect();
+  await syncPlaudOAuthConnection(env, connectionId, testUser.id, "job-1", deps);
+  expect((await owned(env, connectionId, testUser.id)).plaud_progress).toBeTruthy();
+  await syncPlaudOAuthConnection(env, connectionId, testUser.id, "job-2", deps);
+  expect(mock.stats.listFilesArgs.map((a) => a.page)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  const row = await owned(env, connectionId, testUser.id);
+  expect(row.plaud_progress).toBeNull();
+  expect(row.last_sync_at).toBeTruthy();
+  await connect(connectionId);
+  expect((await owned(env, connectionId, testUser.id)).last_sync_at).toBe(row.last_sync_at);
+  await env.DB.prepare("UPDATE recorder_connections SET account_id='other', plaud_progress='{}' WHERE id=?")
+    .bind(connectionId)
+    .run();
+  await connect(connectionId);
+  expect(await owned(env, connectionId, testUser.id)).toMatchObject({
+    last_sync_at: null,
+    last_sync_summary: null,
+    plaud_progress: null,
+  });
 });

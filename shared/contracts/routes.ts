@@ -110,6 +110,7 @@ export const routes = {
     "/hooks/recorders/pocket/:source",
     "/integrations/plaud/:id/disconnect",
     "/integrations/plaud/:id/sync",
+    "/integrations/plaud/finish",
     "/integrations/plaud/start",
     "/links",
     "/live",

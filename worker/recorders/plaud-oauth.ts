@@ -773,8 +773,11 @@ export async function completePlaudOAuth(
           credentials_ciphertext = ?,
           credentials_iv = ?,
           credentials_key_id = ?,
-          account_id = COALESCE(?, account_id),
-          account_label = COALESCE(?, account_label),
+          last_sync_at = CASE WHEN account_id = ? THEN last_sync_at END,
+          last_sync_summary = CASE WHEN account_id = ? THEN last_sync_summary END,
+          plaud_progress = CASE WHEN account_id = ? THEN plaud_progress END,
+          account_id = ?,
+          account_label = ?,
           token_expires_at = ?,
           oauth_origin = ?,
           auto_sync = ?,
@@ -791,6 +794,9 @@ export async function completePlaudOAuth(
         sealed.ciphertext,
         sealed.iv,
         sealed.keyId,
+        accountId,
+        accountId,
+        accountId,
         accountId,
         accountLabel,
         bundle.expiresAt,
@@ -1004,9 +1010,18 @@ export async function refreshPlaudTokenDirect(
         last_error = CASE WHEN last_error = 'invalid_grant' THEN NULL ELSE last_error END,
         last_error_detail = CASE WHEN last_error = 'invalid_grant' THEN NULL ELSE last_error_detail END,
         updated_at = ?
-    WHERE id = ? AND user_id = ? AND auth_mode = 'oauth'`,
+    WHERE id = ? AND user_id = ? AND auth_mode = 'oauth' AND credentials_iv = ?`,
   )
-    .bind(sealed.ciphertext, sealed.iv, sealed.keyId, updatedBundle.expiresAt, now, connectionId, userId)
+    .bind(
+      sealed.ciphertext,
+      sealed.iv,
+      sealed.keyId,
+      updatedBundle.expiresAt,
+      now,
+      connectionId,
+      userId,
+      row.credentials_iv,
+    )
     .run();
 
   return { ok: true, accessToken: updatedBundle.accessToken, expiresAt: updatedBundle.expiresAt };

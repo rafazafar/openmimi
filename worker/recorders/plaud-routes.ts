@@ -1,3 +1,5 @@
+import { getCookie, setCookie } from "hono/cookie";
+import { proof, tokenHash } from "./crypto";
 import { Hono } from "hono";
 import { type App } from "../http";
 import { RecorderError, recorderError } from "./body";
@@ -13,30 +15,66 @@ plaudRoutes.post("/start", async (c) => {
   const origin = new URL(c.req.url).origin;
   const payload = c.req.raw.body ? await managementBody(c.req.raw) : {};
   const result = await startPlaudOAuth(c.env, c.var.user, origin, payload);
+  const state = new URL(result.authorizeUrl).searchParams.get("state")!;
+  setCookie(c, "plaud_return", await tokenHash(state), {
+    path: "/api/integrations/plaud/finish",
+    httpOnly: true,
+    secure: origin.startsWith("https:"),
+    sameSite: "Strict",
+    maxAge: 600,
+  });
   return c.json(result);
 });
 
-plaudRoutes.get("/callback", async (c) => {
-  const url = new URL(c.req.url);
-  const origin = url.origin;
+// The cross-site redirect has no Strict cookies. Only the same-site POST can link an account.
+export const plaudReturn = new Hono<App>().basePath("/integrations/plaud");
+plaudReturn.get("/callback", (c) => {
+  const nonce = proof();
+  c.header("Referrer-Policy", "no-referrer");
+  c.header(
+    "Content-Security-Policy",
+    `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'`,
+  );
+  return c.html(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>OpenMimi · Plaud</title><p>Connecting Plaud…</p>
+    <noscript>Enable JavaScript and try again.</noscript>
+    <script nonce="${nonce}">
+      const params = new URLSearchParams(location.search);
+      history.replaceState(null, "", location.pathname);
+      fetch("/api/integrations/plaud/finish", {
+        method: "POST", redirect: "error",
+        headers: {"Content-Type":"application/json","X-Requested-With":"OpenMimi"},
+        body: JSON.stringify({code:params.get("code"),state:params.get("state"),error:params.get("error")})
+      }).then(async response => {
+        const result = await response.json();
+        if (!response.ok) throw new Error();
+        location.replace("/recorders?" + new URLSearchParams(result));
+      }).catch(() => location.replace("/recorders?plaud=error&reason=invalid_oauth_state"));
+    </script>`);
+});
+
+plaudRoutes.post("/finish", async (c) => {
+  const origin = new URL(c.req.url).origin;
+  const input = await managementBody(c.req.raw);
+  if (typeof input.state !== "string" || getCookie(c, "plaud_return") !== (await tokenHash(input.state))) {
+    return c.json({ plaud: "error", reason: "invalid_oauth_state" });
+  }
+  setCookie(c, "plaud_return", "", { path: "/api/integrations/plaud/finish", maxAge: 0 });
   try {
     const { connectionId, reconnected } = await completePlaudOAuth(c.env, c.var.user, origin, {
-      code: c.req.query("code") ?? undefined,
-      state: c.req.query("state") ?? undefined,
-      error: c.req.query("error") ?? undefined,
-      errorDescription: c.req.query("error_description") ?? undefined,
+      code: typeof input.code === "string" ? input.code : undefined,
+      state: input.state,
+      error: typeof input.error === "string" ? input.error : undefined,
     });
-    await triggerPlaudSync(c.env, c.var.user, connectionId, { skipRateLimit: true }).catch(() => undefined);
-    const dest = new URL("/recorders", origin);
-    dest.searchParams.set("plaud", reconnected ? "reconnected" : "connected");
-    dest.searchParams.set("id", connectionId);
-    return c.redirect(dest.pathname + dest.search, 302);
+    const queued = await triggerPlaudSync(c.env, c.var.user, connectionId, { skipRateLimit: true }).catch(
+      () => null,
+    );
+    return c.json({
+      plaud: queued ? (reconnected ? "reconnected" : "connected") : "pending",
+      id: connectionId,
+    });
   } catch (error) {
-    const dest = new URL("/recorders", origin);
-    dest.searchParams.set("plaud", "error");
-    const reason = error instanceof RecorderError ? error.code : "oauth_error";
-    dest.searchParams.set("reason", reason);
-    return c.redirect(dest.pathname + dest.search, 302);
+    return c.json({ plaud: "error", reason: error instanceof RecorderError ? error.code : "oauth_error" });
   }
 });
 

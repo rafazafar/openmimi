@@ -40,7 +40,16 @@ export function RecordersPage() {
     }
     const id = params.get("id");
     const reason = params.get("reason");
-    if (status === "connected" || status === "reconnected") {
+    if (status === "pending") {
+      if (id) setCreated(id);
+      setOauthNotice({
+        bad: false,
+        text: T(
+          "Plaud connected. Select Sync now to import recordings.",
+          "Plaud を接続しました。「今すぐ同期」で録音を取り込んでください。",
+        ),
+      });
+    } else if (status === "connected" || status === "reconnected") {
       if (id) setCreated(id);
       const message =
         status === "reconnected"

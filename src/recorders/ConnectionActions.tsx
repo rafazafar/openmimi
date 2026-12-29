@@ -100,6 +100,19 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
           {summaryText}
         </small>
       )}
+      {oauth &&
+        s.status === "active" &&
+        s.lastSyncSummary &&
+        !s.lastSyncSummary.imported &&
+        !s.lastSyncSummary.existing &&
+        !s.lastSyncSummary.failed && (
+          <small>
+            {T(
+              "No recordings in this sync. Check Plaud Cloud Sync in the Plaud app. After upload, select Sync now.",
+              "今回の同期では録音が見つかりませんでした。Plaud アプリでクラウド同期を確認し、アップロード後に「今すぐ同期」を選択してください。",
+            )}
+          </small>
+        )}
       {s.hasWebhookSecret && !s.webhookUrl && (
         <p className="problem" role="status">
           {T(

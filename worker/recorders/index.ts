@@ -14,7 +14,7 @@ export {
   refreshPlaudTokenDirect,
   startPlaudOAuth,
 } from "./plaud-oauth";
-export { plaudRoutes } from "./plaud-routes";
+export { plaudReturn, plaudRoutes } from "./plaud-routes";
 export {
   disconnectPlaudOAuth,
   plaudDateWindow,

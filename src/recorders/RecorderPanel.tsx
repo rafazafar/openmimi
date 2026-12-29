@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { syncRequest, waitForImport, type Report } from "./model/sync";
 import { manifests } from "../../shared/recorders/catalog";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -184,6 +185,8 @@ export function RecorderPanel({
     await attempt(async () => {
       try {
         const { authorizeUrl } = await startPlaudOAuth({ connectionId: source.id });
+        // Release the unsaved-recording warning before leaving for Plaud.
+        flushSync(() => setBusy(false));
         window.location.assign(authorizeUrl);
       } catch (error) {
         if (error instanceof ApiError && error.code) throw new Error(feedback(error));

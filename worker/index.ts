@@ -7,6 +7,7 @@ import {
   RecorderError,
   bridgeHeader,
   hooks,
+  plaudReturn,
   plaudRoutes,
   pollPlaudConnections,
   recorders,
@@ -67,6 +68,7 @@ app.use("/integrations/plaud/*", async (c, next) => {
   await next();
 });
 app.route("/", hooks);
+app.route("/", plaudReturn);
 
 // Other sites cannot add this header without permission, so they cannot make a signed-in browser change anything here.
 app.use(async (c, next) => {

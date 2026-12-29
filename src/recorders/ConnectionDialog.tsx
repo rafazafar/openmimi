@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { lazy, Suspense, useLayoutEffect, useState, type ComponentProps } from "react";
 import { catalog, manifests } from "../../shared/recorders/catalog";
 import { toolFields, type Connection, type Options } from "../../shared/recorders/connections";
@@ -93,6 +94,8 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
         autoSync: draft.autoSync,
         syncOptions: draft.syncOptions,
       });
+      // Release the unsaved-recording warning before leaving for Plaud.
+      flushSync(() => setBusy(false));
       window.location.assign(authorizeUrl);
     } catch (e) {
       setError(feedback(e));
@@ -400,8 +403,8 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
               <ul>
                 <li>
                   {T(
-                    "Use your Plaud Personal account (Email, Google, or Apple).",
-                    "Plaud の個人アカウント（メール・Google・Apple）でサインインしてください。",
+                    "Link your recorder in the Plaud mobile app. Sign in here with the same personal account.",
+                    "Plaud モバイルアプリでレコーダーを登録し、同じ個人アカウントでサインインしてください。",
                   )}
                 </li>
                 <li>
@@ -412,8 +415,8 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
                 </li>
                 <li>
                   {T(
-                    "Tip: Turn off Auto-transcribe in Plaud to save Plaud minutes. OpenMimi automatically transcribes untranscribed audio.",
-                    "ヒント：Plaud 側の自動文字起こしをオフにしても、未文字起こしの音声を OpenMimi が自動で文字起こしします。",
+                    "Approve access in Plaud. OpenMimi then imports available recordings automatically.",
+                    "Plaud でアクセスを許可すると、OpenMimi が利用可能な録音を自動で取り込みます。",
                   )}
                 </li>
                 <li>
