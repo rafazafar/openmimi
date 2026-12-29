@@ -200,9 +200,9 @@ ${lines.map(([speaker, time, text], n) => `<div class="line" id="line-${n}"><b>$
     [
       "Google Meet & Discord",
       t(
-        "Host a Docker runner to send a guest to Meet or record a Discord voice channel. Discord audio is experimental. Use a trusted host. Its operator can hear the call.",
-        "Docker でランナーを運用し、Meet にゲストを送るか、Discord の音声を録音します。Discord の録音は試験段階です。管理者が音声を聞けるため、信頼できるホストを使用してください。",
-        "自托管 Docker 运行器，派访客加入 Meet 或录制 Discord 语音频道。Discord 录音仍在试验中。主机管理员可以听到通话，请使用可信主机。",
+        "Host a Docker runner to record Google Meet or a Discord voice channel. The runner can join Meet as a guest or with a dedicated Google account. Discord audio is experimental. Use a trusted host. Its operator can hear the call.",
+        "Docker でランナーを運用し、Google Meet または Discord の音声を録音します。Meet にはゲストまたは専用の Google アカウントで参加できます。Discord の録音は試験段階です。管理者が音声を聞けるため、信頼できるホストを使用してください。",
+        "使用自托管的 Docker 运行器录制 Google Meet 会议或 Discord 语音频道。运行器可作为访客或使用专用 Google 账号加入 Meet。Discord 录音仍在试验中。主机管理员可以听到通话，请使用可信主机。",
       ) + guide("meeting-runners", setup),
     ],
   ])}</div></div>
@@ -216,9 +216,9 @@ ${lines.map(([speaker, time, text], n) => `<div class="line" id="line-${n}"><b>$
     [
       icon("microphone") + t("Plaud, Omi & Pocket", "Plaud、Omi、Pocket", "Plaud、Omi 和 Pocket"),
       t(
-        "Import existing transcripts without paying for a second transcription.",
-        "文字起こし済みのテキストを取り込めば、再度の文字起こし料金はかかりません。",
-        "直接导入已有的转写文本，省去重复转写的费用。",
+        "Import existing transcripts without paying for a second transcription. Sign in with Plaud to sync recordings and notes.",
+        "文字起こし済みのテキストを取り込めば、再度の文字起こし料金はかかりません。Plaud にサインインすると、録音とメモを同期できます。",
+        "直接导入已有的转写文本，省去重复转写的费用。登录 Plaud 即可同步录音和笔记。",
       ),
     ],
     [
@@ -312,9 +312,9 @@ ${guide("deploy-to-cloudflare", t("Read the setup guide", "設定ガイド", "�
       [
         t("When do I need an API key?", "API キーは必要ですか？", "什么时候需要 API 密钥？"),
         t(
-          "ElevenLabs is required for live transcription, custom vocabulary and YouTube or TikTok imports. For AI notes, you can use Workers AI or connect OpenAI or a compatible Responses API server.",
-          "リアルタイム文字起こし、単語登録、YouTube と TikTok の取り込みには ElevenLabs が必要です。議事録には Workers AI、OpenAI、または Responses API 互換サーバーを利用できます。",
-          "实时转写、自定义词汇和导入 YouTube 或 TikTok 需要 ElevenLabs。纪要可使用 Workers AI、OpenAI 或兼容 Responses API 的服务。",
+          "ElevenLabs is required for live transcription, custom vocabulary and YouTube or TikTok imports. For AI notes, you can use Workers AI or connect OpenAI or a server that supports the OpenAI Responses or Chat Completions API.",
+          "リアルタイム文字起こし、単語登録、YouTube と TikTok の取り込みには ElevenLabs が必要です。議事録には Workers AI、OpenAI、または Responses API または Chat Completions API に対応したサーバーを利用できます。",
+          "实时转写、自定义词汇和导入 YouTube 或 TikTok 需要 ElevenLabs。纪要可使用 Workers AI、OpenAI 或兼容 Responses API 或 Chat Completions API 的服务。",
         ),
       ],
       [
