@@ -1,0 +1,17 @@
+# OpenMimi website
+
+Use Node.js 22 or later. Run these commands from the site directory.
+
+```sh
+npm ci
+npm run build
+npx wrangler dev
+```
+
+Edit the homepages in `src/build.mjs`. Each call to `t` contains English, Japanese and Simplified Chinese in that order. The privacy page text is in `src/privacy*.html`. Edit the interactions in `src/site.js` and the styles in `public/style.css`.
+
+Commit the generated HTML, JavaScript, fonts and sitemap in `public/` with the source changes. Cloudflare serves this directory directly. The website does not require access to an OpenMimi installation.
+
+Check all three languages at desktop and phone widths. Select each timestamp in the sample meeting. Check the links and privacy pages with JavaScript disabled. Test the optional read-aloud control on a device with a speech voice for the selected language.
+
+See [credits](public/credits.txt) for artwork, type and code sources.

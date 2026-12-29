@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://openmimi.zafar.dev/</loc></url>
-  <url><loc>https://openmimi.zafar.dev/ja</loc></url>
   <url><loc>https://openmimi.zafar.dev/privacy</loc></url>
-  <url><loc>https://openmimi.zafar.dev/privacy-ja</loc></url>
   <url><loc>https://openmimi.zafar.dev/privacy-calendar</loc></url>
+  <url><loc>https://openmimi.zafar.dev/ja</loc></url>
+  <url><loc>https://openmimi.zafar.dev/privacy-ja</loc></url>
   <url><loc>https://openmimi.zafar.dev/privacy-calendar-ja</loc></url>
+  <url><loc>https://openmimi.zafar.dev/zh</loc></url>
+  <url><loc>https://openmimi.zafar.dev/privacy-zh</loc></url>
+  <url><loc>https://openmimi.zafar.dev/privacy-calendar-zh</loc></url>
 </urlset>

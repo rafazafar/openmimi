@@ -1,0 +1,19 @@
+<main class="wrap policy">
+<h1>日历隐私政策</h1>
+<p>上次更新于 2026 年 12 月 23 日</p>
+<p>连接 Google 日历或 Outlook 后，你可以查看近期日程、加入会议并录制。OpenMimi 由你或所在组织在自己的服务器上运营。开发者不会收到日历数据。</p>
+<h2>读取的数据</h2>
+<ul><li>所选日历从今天起最多 14 天内的日程，包括标题、起止时间、地点、参会链接、日程链接和是否接受邀请。对于 Google 日历，还会在描述中查找会议链接。</li><li>日历名称，供你选择要显示的日历。默认显示主日历。</li><li>日历账户的电子邮件地址，用于显示已连接的账户。</li></ul>
+<p>OpenMimi 只读日程，无法添加、修改或删除日程。Google 允许读取所有日历，但 OpenMimi 仅请求所选日历的数据。</p>
+<h2>读取时间和保存内容</h2>
+<p>打开显示日程的页面时，OpenMimi 向 Google 或 Microsoft 请求日程。页面保持打开时会再次请求。系统不保存日程列表，其他用户也看不到这个列表。</p>
+<p>数据库保存以下四项内容。</p>
+<ul><li>Google 或 Microsoft 提供的日历访问密钥，已加密。</li><li>日历账户的电子邮件地址。</li><li>所选日历的 ID，可能是电子邮件地址。</li><li>所录日程的标题和 ID，随录音保存。标题用作录音名称，有权打开录音的人都能看到。</li></ul>
+<h2>数据去向</h2>
+<p>OpenMimi 不出售日历数据，也不将其用于广告或训练 AI 模型。日程列表不会转发给任何人。从日程标题生成的录音名称可能发送给配置的邮件或 AI 服务。请查看<a href="https://github.com/rafazafar/openmimi#what-leaves-your-account">外部服务列表</a>或询问管理员。</p>
+<p>OpenMimi 使用和传输从 Google API 获取的信息时遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 服务用户数据政策</a>，包括有限使用要求。</p>
+<h2>断开连接和删除数据</h2>
+<p>在集成与应用中选择断开连接。OpenMimi 删除密钥、电子邮件地址和日历选择，并通知 Google 撤销访问权限。你也可以在 <a href="https://myaccount.google.com/connections">Google 账户</a>或 <a href="https://account.microsoft.com/privacy">Microsoft 账户</a>中撤销权限。录音将保留到你删除为止。</p>
+<h2>问题</h2>
+<p>请在 <a href="https://github.com/rafazafar/openmimi/issues">GitHub</a> 提问。问题是公开的，请勿提交隐私信息。你也可以查看<a href="https://github.com/rafazafar/openmimi/blob/main/worker/calendar.ts">日历源代码</a>。</p>
+</main>

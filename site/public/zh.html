@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenMimi — 开源会议转写与 AI 纪要</title>
+<meta name="description" content="录制、转写、搜索会议。点击 AI 纪要中的链接就能找到发言原文。部署在你自己的 Cloudflare 账户中。">
+<link rel="canonical" href="https://openmimi.zafar.dev/zh">
+<link rel="alternate" hreflang="en" href="https://openmimi.zafar.dev/">
+<link rel="alternate" hreflang="ja" href="https://openmimi.zafar.dev/ja">
+<link rel="alternate" hreflang="zh-Hans" href="https://openmimi.zafar.dev/zh">
+<link rel="alternate" hreflang="x-default" href="https://openmimi.zafar.dev/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/site.js"></script>
+<meta property="og:title" content="OpenMimi — 开源会议转写与 AI 纪要">
+<meta property="og:description" content="录制、转写、搜索会议。点击 AI 纪要中的链接就能找到发言原文。部署在你自己的 Cloudflare 账户中。">
+<meta property="og:url" content="https://openmimi.zafar.dev/zh">
+<meta property="og:image" content="https://openmimi.zafar.dev/img/zh/og.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<main>
+<section class="hero">
+<div class="landscape"><img class="scene" src="/img/meadow.webp" width="1672" height="941" fetchpriority="high" alt=""></div>
+<header><a class="brand" href="/zh"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M11 20.500v7M17.500 16v16M24 20v8M30.500 12v24M37 19v10" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/></svg>
+OpenMimi</a><nav><a href="#features">功能</a><a href="#integrations">集成</a><a href="#recorders">录音设备</a><a href="#pricing">费用</a><a href="#faq">常见问题</a></nav>
+  <details class="language"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M22 12C22 13.3132 21.7413 14.6136 21.2388 15.8268C20.7362 17.0401 19.9997 18.1425 19.0711 19.0711C18.1425 19.9997 17.0401 20.7362 15.8268 21.2388C14.6136 21.7413 13.3132 22 12 22C10.6868 22 9.38642 21.7413 8.17317 21.2388C6.95991 20.7362 5.85752 19.9997 4.92893 19.0711C4.00035 18.1425 3.26375 17.0401 2.7612 15.8268C2.25866 14.6136 2 13.3132 2 12C2 10.6868 2.25866 9.38642 2.76121 8.17316C3.26375 6.95991 4.00035 5.85752 4.92893 4.92893C5.85752 4.00035 6.95991 3.26375 8.17317 2.7612C9.38642 2.25866 10.6868 2 12 2C13.3132 2 14.6136 2.25866 15.8268 2.76121C17.0401 3.26375 18.1425 4.00035 19.0711 4.92893C19.9997 5.85752 20.7362 6.95991 21.2388 8.17317C21.7413 9.38642 22 10.6868 22 12L22 12Z"/><path d="M16 12C16 13.3132 15.8965 14.6136 15.6955 15.8268C15.4945 17.0401 15.1999 18.1425 14.8284 19.0711C14.457 19.9997 14.016 20.7362 13.5307 21.2388C13.0454 21.7413 12.5253 22 12 22C11.4747 22 10.9546 21.7413 10.4693 21.2388C9.98396 20.7362 9.54301 19.9997 9.17157 19.0711C8.80014 18.1425 8.5055 17.0401 8.30448 15.8268C8.10346 14.6136 8 13.3132 8 12C8 10.6868 8.10346 9.38642 8.30448 8.17316C8.5055 6.95991 8.80014 5.85752 9.17157 4.92893C9.54301 4.00035 9.98396 3.26375 10.4693 2.7612C10.9546 2.25866 11.4747 2 12 2C12.5253 2 13.0454 2.25866 13.5307 2.76121C14.016 3.26375 14.457 4.00035 14.8284 4.92893C15.1999 5.85752 15.4945 6.95991 15.6955 8.17317C15.8965 9.38642 16 10.6868 16 12L16 12Z"/><path d="M2 12H22"/></g></svg>简体中文<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9L12 15L5 9"/></svg></summary><div><a lang="en" hreflang="en" href="/" >English</a><a lang="ja" hreflang="ja" href="/ja" >日本語</a><a lang="zh-Hans" hreflang="zh-Hans" href="/zh" aria-current="page">简体中文</a></div></details><a class="git" href="https://github.com/rafazafar/openmimi">GitHub <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a>
+  <details class="mobile"><summary aria-label="菜单"><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M20 7L4 7"/><path d="M20 12L4 12"/><path d="M20 17L4 17"/></g></svg></summary><div><a href="#features">功能</a><a href="#integrations">集成</a><a href="#recorders">录音设备</a><a href="#pricing">费用</a><a href="#faq">常见问题</a><a href="https://github.com/rafazafar/openmimi">GitHub <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></details></header>
+<div class="intro"><h1><span>每一次会议，</span><br><em>都记得。</em></h1>
+<p>开源会议转写与 AI 纪要。<br>用自己的 Cloudflare 账户录制和分享。</p>
+<div class="actions"><a class="button" href="#deploy">开始使用<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 12H20M14 18L20 12L14 6"/></svg></a><a class="button ghost" href="#proof"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M11 20.500v7M17.500 16v16M24 20v8M30.500 12v24M37 19v10" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/></svg>
+体验演示</a></div></div>
+<div class="player">
+<button hidden class="speak" data-play="朗读示例" data-stop="停止" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M20.4086 9.35258C22.5305 10.5065 22.5305 13.4935 20.4086 14.6474L7.59662 21.6145C5.53435 22.736 3 21.2763 3 18.9671L3 5.0329C3 2.72368 5.53435 1.26402 7.59661 2.38548L20.4086 9.35258Z"/></svg><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M2 6C2 4.11438 2 3.17157 2.58579 2.58579C3.17157 2 4.11438 2 6 2C7.88562 2 8.82843 2 9.41421 2.58579C10 3.17157 10 4.11438 10 6V18C10 19.8856 10 20.8284 9.41421 21.4142C8.82843 22 7.88562 22 6 22C4.11438 22 3.17157 22 2.58579 21.4142C2 20.8284 2 19.8856 2 18V6Z"/><path fill="currentColor" d="M14 6C14 4.11438 14 3.17157 14.5858 2.58579C15.1716 2 16.1144 2 18 2C19.8856 2 20.8284 2 21.4142 2.58579C22 3.17157 22 4.11438 22 6V18C22 19.8856 22 20.8284 21.4142 21.4142C20.8284 22 19.8856 22 18 22C16.1144 22 15.1716 22 14.5858 21.4142C14 20.8284 14 19.8856 14 18V6Z"/></svg></button>
+<div class="clip"><div><b>发布会议</b><small>会议示例</small></div>
+<div class="wave" aria-hidden="true"><i style="height:12%"></i><i style="height:23%"></i><i style="height:15%"></i><i style="height:48%"></i><i style="height:69%"></i><i style="height:48%"></i><i style="height:33%"></i><i style="height:86%"></i><i style="height:92%"></i><i style="height:43%"></i><i style="height:49%"></i><i style="height:87%"></i><i style="height:71%"></i><i style="height:23%"></i><i style="height:40%"></i><i style="height:45%"></i><i style="height:25%"></i><i style="height:12%"></i><i style="height:22%"></i><i style="height:40%"></i><i style="height:38%"></i><i style="height:22%"></i><i style="height:69%"></i><i style="height:84%"></i><i style="height:48%"></i><i style="height:43%"></i><i style="height:92%"></i><i style="height:87%"></i><i style="height:34%"></i><i style="height:49%"></i><i style="height:72%"></i><i style="height:51%"></i><i style="height:15%"></i><i style="height:26%"></i><i style="height:17%"></i><i style="height:19%"></i><i style="height:14%"></i><i style="height:44%"></i><i style="height:65%"></i><i style="height:46%"></i><i style="height:32%"></i><i style="height:84%"></i><i style="height:91%"></i><i style="height:43%"></i><i style="height:50%"></i><i style="height:89%"></i><i style="height:74%"></i><i style="height:24%"></i><i style="height:43%"></i><i style="height:50%"></i><i style="height:29%"></i><i style="height:12%"></i><i style="height:18%"></i><i style="height:35%"></i><i style="height:35%"></i><i style="height:21%"></i><i style="height:66%"></i><i style="height:82%"></i><i style="height:48%"></i><i style="height:42%"></i><i style="height:92%"></i><i style="height:88%"></i><i style="height:34%"></i><i style="height:51%"></i><i style="height:76%"></i><i style="height:55%"></i><i style="height:16%"></i><i style="height:29%"></i><i style="height:22%"></i><i style="height:16%"></i><i style="height:14%"></i><i style="height:40%"></i><i style="height:60%"></i><i style="height:44%"></i><i style="height:31%"></i><i style="height:83%"></i><i style="height:90%"></i><i style="height:43%"></i></div>
+<span class="said">我们把发布日期改到周五吧。</span></div>
+<a href="#proof" aria-label="体验演示"><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M11 22H13C16.7712 22 18.6569 22 19.8284 20.8284C21 19.6569 21 17.7712 21 14V10C21 6.22876 21 4.34315 19.8284 3.17157C18.6569 2 16.7712 2 13 2H11C7.22876 2 5.34315 2 4.17157 3.17157C3 4.34315 3 6.22876 3 10V14C3 17.7712 3 19.6569 4.17157 20.8284C5.34315 22 7.22876 22 11 22Z"/><path d="M8 12H16"/><path d="M8 8H16"/><path d="M8 16H13"/></g></svg></a>
+</div></section>
+<section class="wrap block" id="proof">
+<div class="center"><h2>上次开会定了什么？</h2>
+<p>点击纪要，看看是谁在什么时候说的。</p></div>
+<div class="proof"><svg class="connector" aria-hidden="true"><path pathLength="1"/><circle r="4"/></svg><div><h3>会议纪要</h3>
+<a class="cite" href="#line-1"><time>08:42</time>改到周五发布</a><a class="cite" href="#line-2"><time>09:06</time>Sam 今天更新邮件</a><a class="cite" href="#line-3"><time>09:18</time>Aki 通知客服团队</a>
+</div><div><h3>转写原文</h3>
+<div class="line" id="line-0"><b>Sam</b><time>08:31</time><div>我们还是周四发布吗？</div></div><div class="line" id="line-1"><b>Aki</b><time>08:42</time><div>我们把发布日期改到周五吧。</div></div><div class="line" id="line-2"><b>Sam</b><time>09:06</time><div>我今天会更新发布邮件。</div></div><div class="line" id="line-3"><b>Aki</b><time>09:18</time><div>我来通知客服团队。</div></div></div></div>
+</section>
+<section class="sky" id="features"><div class="wrap block">
+<div class="center"><h2>两种语言，一场对话。</h2>
+<p>会议中可以交替使用日语和英语。保留双语原文，还能翻译成 18 种语言。下图为英文界面，应用也提供日文界面。</p></div>
+<a class="screen" href="/img/en/meeting.webp"><img loading="lazy" width="2040" height="1290" src="/img/en/meeting.webp" alt="放大查看转写和纪要"></a>
+<div class="pair"><div><h3>校对转写</h3><p>更改发言人姓名，合并发言，或用查找替换一次修正所有人名。</p></div>
+<div><h3>按需生成纪要</h3><p>选择模板，保存多种语言的纪要，或用思维导图回顾讨论。</p></div></div></div></section>
+<section class="wrap block split" id="integrations">
+<div><h2>把会议录下来。</h2>
+<div class="rows"><details name="integrations" open><summary>现场或线上录制</summary><div class="fold"><div>录制麦克风、标签页、屏幕或摄像头。可从手机或电脑浏览器安装应用。录制前请征得所有参与者的同意。</div></div></details>
+<details name="integrations"><summary>文件和录音设备</summary><div class="fold"><div>上传最大 4 GB 的文件或粘贴文件链接。YouTube 和 TikTok 链接需要 ElevenLabs。请查看设备支持列表。<a class="link" href="#recorders">支持的设备</a></div></div></details>
+<details name="integrations"><summary>Chrome 扩展程序</summary><div class="fold"><div>手动安装扩展程序。切换到其他标签页时也能继续录制会议和麦克风音频。<a class="link" href="https://github.com/rafazafar/openmimi#chrome-extension">开始使用 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></div></details>
+<details name="integrations"><summary>Google Calendar & Outlook</summary><div class="fold"><div>使用 Cloudflare Access 连接日历，从日程中加入会议、录制和回放。<a class="link" href="https://github.com/rafazafar/openmimi#calendars">开始使用 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></div></details>
+<details name="integrations"><summary>Google Meet & Discord</summary><div class="fold"><div>自托管 Docker 运行器，派访客加入 Meet 或录制 Discord 语音频道。Discord 录音仍在试验中。主机管理员可以听到通话，请使用可信主机。<a class="link" href="https://github.com/rafazafar/openmimi#meeting-runners">开始使用 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></div></details></div></div>
+<div class="phone art"><img loading="lazy" width="780" height="1600" src="/img/en/phone.webp" alt="手机界面"></div>
+</section>
+<section class="wrap block split recorders" id="recorders">
+<figure><img src="/img/recorders.webp" width="1254" height="1254" loading="lazy" alt="便携录音设备和存储卡示意图"></figure>
+<div><h2>多台设备，<br>一个录音库。</h2>
+<p>每台设备单独归档，所有对话一次搜索。</p>
+<div class="rows"><details name="recorders" open><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M12 16C9.23858 16 7 13.7614 7 11V8C7 5.23858 9.23858 3 12 3C14.7614 3 17 5.23858 17 8V11C17 13.7614 14.7614 16 12 16Z"/><path d="M13 8L17 8"/><path d="M13 11L17 11"/><path d="M20 10V11C20 15.4183 16.4183 19 12 19C7.58172 19 4 15.4183 4 11V10"/><path d="M12 19V22"/></g></svg>Plaud、Omi 和 Pocket</summary><div class="fold"><div>直接导入已有的转写文本，省去重复转写的费用。</div></div></details>
+<details name="recorders"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M12 22C7.28595 22 4.92893 22 3.46447 20.5355C2 19.0711 2 16.714 2 12C2 7.28595 2 4.92893 3.46447 3.46447C4.92893 2 7.28595 2 12 2C12.3415 2 12.5122 2 12.6858 2.01515C13.4951 2.08581 14.2874 2.414 14.9097 2.93631C15.0431 3.04835 15.1668 3.17206 15.4142 3.41944L20.5806 8.58578C20.828 8.83317 20.9516 8.95687 21.0637 9.09034C21.586 9.71257 21.9142 10.5049 21.9848 11.3142C22 11.4878 22 11.6585 22 12C22 16.714 22 19.0711 20.5355 20.5355C19.0711 22 16.714 22 12 22Z"/><path d="M7 6V9"/><path d="M10 6V9"/><path d="M13 6V9"/></g></svg>USB 录音笔和 SD 卡</summary><div class="fold"><div>从文件夹选取 MP3 或 PCM WAV 文件，也可通过 USB 连接 reSpeaker Clip。</div></div></details>
+<details name="recorders"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M21 17V12C21 7.02944 16.9706 3 12 3C7.02944 3 3 7.02944 3 12V17"/><path d="M22 15.5V17.5"/><path d="M2 15.5V17.5"/><path d="M5.89227 20.8275C6.73944 20.9945 7.16302 21.078 7.47564 20.9021C7.591 20.8372 7.69296 20.7493 7.77572 20.6434C8 20.3565 8 19.9078 8 19.0104V13.8446C8 13.0802 8 12.698 7.82526 12.4323C7.73733 12.2985 7.62061 12.188 7.4844 12.1095C7.21371 11.9535 6.84812 11.9896 6.11694 12.0617C4.88487 12.1831 4.26884 12.2439 3.82737 12.5764C3.60394 12.7448 3.41638 12.9593 3.27646 13.2067C3 13.6955 3 14.3395 3 15.6276V17.1933C3 18.4685 3 19.1061 3.28198 19.5986C3.38752 19.7829 3.51981 19.9491 3.67416 20.0913C4.08652 20.4714 4.68844 20.5901 5.89227 20.8275Z"/><path d="M18.1077 20.8275C17.2606 20.9945 16.837 21.078 16.5244 20.9021C16.409 20.8372 16.307 20.7493 16.2243 20.6434C16 20.3565 16 19.9078 16 19.0104V13.8446C16 13.0802 16 12.698 16.1747 12.4323C16.2627 12.2985 16.3794 12.188 16.5156 12.1095C16.7863 11.9535 17.1519 11.9896 17.8831 12.0617C19.1151 12.1831 19.7312 12.2439 20.1726 12.5764C20.3961 12.7448 20.5836 12.9593 20.7235 13.2067C21 13.6955 21 14.3395 21 15.6276V17.1933C21 18.4685 21 19.1061 20.718 19.5986C20.6125 19.7829 20.4802 19.9491 20.3258 20.0913C19.9135 20.4714 19.3116 20.5901 18.1077 20.8275Z"/></g></svg>Nothing Ear (note) · OneMira C1</summary><div class="fold"><div>通过 Essential MCP 连接 Nothing Ear (note)。OneMira C1 笔记支持 Markdown 和 MCP 导入。</div></div></details>
+<details name="recorders"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M19 7.80374L18.1594 7.31987L9.74872 2.49415M9.74872 2.49415L2.65093 14.7455C1.31093 17.0584 2.10615 20.0159 4.42709 21.3513C6.74803 22.6867 9.7158 21.8942 11.0558 19.5813L12.5511 17.0003M9.74872 2.49415L8.91283 2M12.5511 17.0003L14.1886 14.1738L15.902 11.2163L18.1594 7.31987M15.902 11.2163L13.344 9.74451M14.1886 14.1738L9.98568 11.7556M12.5511 17.0003L9.93838 15.4971"/><path d="M22 14.9167C22 16.0673 21.1046 17 20 17C18.8954 17 18 16.0673 18 14.9167C18 14.1968 18.783 13.2359 19.3691 12.6175C19.7161 12.2514 20.2839 12.2514 20.6309 12.6175C21.217 13.2359 22 14.1968 22 14.9167Z"/></g></svg>Comu 和 HiDock 预览版</summary><div class="fold"><div>试用 Comu 转写和摘要导入。HiDock 的 USB 导入为非官方实验功能。</div></div></details></div>
+<a class="link" href="https://github.com/rafazafar/openmimi/blob/main/docs/voice-recorder-adapters.md#support-matrix">查看支持的设备 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a>
+</div></section>
+<section class="night"><div class="wrap block split">
+<div><h2>向会议记录提问。</h2>
+<p>到底是周四还是周五？让 AI 从一场或所有会议中查找答案，点击引用即可核对原文。</p>
+<a class="link" href="#proof">核对决定<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 12H20M14 18L20 12L14 6"/></svg></a>
+</div><img loading="lazy" width="1012" height="640" src="/img/en/ask.webp" alt="带原文引用的 AI 回答">
+</div></section>
+<section class="wrap block split share">
+<div><h2>由你选择分享对象。</h2>
+<p>通过 Cloudflare Access 共享录音或文件夹。为访客创建公开链接，设置密码和到期日。</p>
+<p>播放带翻译字幕的视频，添加书签、评论和附件，或导出 Markdown、纯文本和字幕。</p></div>
+<div class="art"><img loading="lazy" width="1022" height="1164" src="/img/en/share.webp" alt="分享设置"></div></section>
+<section class="wrap block rules">
+<div class="center"><h2>录音自动归档。</h2>
+<p>按项目和文件夹分类，设置规则自动整理、翻译或删除旧录音。按 ⌘ K 搜索标题和转写内容。</p></div>
+<img loading="lazy" width="1720" height="587" src="/img/en/rules.webp" alt="自动化规则"></section>
+<section class="wrap block pricing" id="pricing">
+<div class="center"><h2>团队一起用，不按人数收费。</h2>
+<p>Cloudflare 托管费用<b>每月 5 美元起</b>。</p></div>
+<div class="rates">
+<div class="providers">
+<h3>免费转写额度</h3>
+<div><h4>ElevenLabs Scribe v3 <span>推荐</span></h4>
+<strong>每月约 4.5 至 5 小时</strong>
+<p>10,000 积分可转写约 9 至 10 场半小时会议。</p>
+<small>标准费率 · 每小时 $0.20</small></div>
+<div><h4>Cloudflare Workers AI · Nova-3</h4>
+<strong>每天约 21 分钟</strong>
+<p>30 天约 10.5 小时。AI 纪要共用每日额度。</p>
+<small>超出额度后 · 每小时约 $0.31</small></div>
+</div>
+<div class="archive">
+<h3>录音录像存储</h3>
+<fieldset><legend>录制格式</legend>
+<input type="radio" id="audio" name="format" checked><label for="audio">纯音频</label>
+<input type="radio" id="video" name="format"><label for="video">含视频</label>
+<div class="capacity audio">
+    <strong>≈ 347 <span>小时</span></strong>
+    <p>存入 R2 的 10 GB 免费空间</p>
+    <div class="scale" aria-hidden="true" style="--share:69.4%"><i></i></div>
+    <div class="scale-labels"><span>0</span><span>500 小时</span></div>
+    <div class="archive-total"><span>存储 500 小时</span><b>$0.08/月</b></div></div><div class="capacity video">
+    <strong>≈ 14 <span>小时</span></strong>
+    <p>存入 R2 的 10 GB 免费空间</p>
+    <div class="scale" aria-hidden="true" style="--share:2.8%"><i></i></div>
+    <div class="scale-labels"><span>0</span><span>500 小时</span></div>
+    <div class="archive-total"><span>存储 500 小时</span><b>$5.13/月</b></div></div></fieldset>
+</div></div>
+<details class="assumptions"><summary>费用如何计算</summary>
+<dl>
+<dt>Cloudflare Workers Paid</dt><dd>部署需要付费套餐。免费套餐每个工作流步骤只有 10 毫秒 CPU 时间。</dd>
+<dt>ElevenLabs</dt><dd>每月 10,000 积分全部用于录后转写。API 常见问题列出 4.5 小时，套餐表列出 5 小时。实时转写每小时 $0.22，自定义词汇每小时另加 $0.05。</dd>
+<dt>Nova-3</dt><dd>每天 10,000 个神经元，每分钟消耗 472.73 个。当天未用完的额度不能结转。</dd>
+<dt>R2 Standard</dt><dd>音频按 64 kbps、含声音的视频按 1.564 Mbps 估算。每日峰值取平均后向上取整至 GB。实际文件大小会有差异。</dd>
+<dt>存储费率</dt><dd>超过 10 GB 的部分每 GB 每月 $0.015。新订阅自 2027 年 1 月 1 日、已有订阅自 3 月 15 日起调至 $0.0185。</dd>
+</dl>
+<p>按 2026 年 12 月美元费率及完整免费额度估算。其他用量可能另收费。</p>
+<div><a href="https://elevenlabs.io/pricing">ElevenLabs Free</a><a href="https://elevenlabs.io/pricing/api">ElevenAPI</a><a href="https://developers.cloudflare.com/workers-ai/platform/pricing/">Workers AI</a><a href="https://developers.cloudflare.com/workers-ai/models/nova-3/">Nova-3</a><a href="https://developers.cloudflare.com/r2/pricing/">R2</a><a href="https://developers.cloudflare.com/workers/platform/pricing/">Workers</a><a href="https://developers.cloudflare.com/workflows/reference/limits/">Workflows</a></div></details>
+</section>
+<section class="sky" id="deploy"><div class="wrap block split">
+<div><h2>自己的账户，<br>自己的会议。</h2>
+<p>OpenMimi 采用 MIT 开源许可。需要 Cloudflare Workers 付费套餐。存储、计算和 AI 用量可能产生费用。</p>
+<a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi">部署到 Cloudflare<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div>
+<div class="steps"><h3>部署应用</h3><p>通过 Cloudflare 复制仓库，设置登录密码并部署。</p><h3>试录一段</h3><p>登录新地址，录一段语音并检查纪要。Workers AI 无需外部密钥。</p><h3>查看数据流向</h3><p>录音存入 R2，转写存入 D1。使用可选外部服务时，相应服务会收到音频或文本。</p>
+<a class="link" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">部署指南 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a> <a class="link" href="https://github.com/rafazafar/openmimi#what-leaves-your-account">数据流向 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div>
+</div></section>
+<section class="wrap block faq" id="faq"><h2>常见问题</h2><div class="rows"><details name="faq" open><summary>支持哪些语言？</summary><div class="fold"><div>应用界面支持英语和日语。转写文本可以翻译成 18 种语言。官网也提供简体中文。</div></div></details>
+<details name="faq"><summary>什么时候需要 API 密钥？</summary><div class="fold"><div>实时转写、自定义词汇和导入 YouTube 或 TikTok 需要 ElevenLabs。纪要可使用 Workers AI、OpenAI 或兼容 Responses API 的服务。</div></div></details>
+<details name="faq"><summary>团队可以共用密码吗？</summary><div class="fold"><div>可以，但持有密码的人能编辑和删除所有内容。如需个人账户和权限，请使用 Cloudflare Access。<a class="link" href="https://github.com/rafazafar/openmimi#who-can-sign-in">登录方式 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></div></details>
+<details name="faq"><summary>可以不用机器人录制吗？</summary><div class="fold"><div>可以。保持会议标签页打开并录制其音频。请先征得所有参与者的同意。</div></div></details></div></section>
+<section class="closing"><h2>下一场会议，用 OpenMimi。</h2><a class="button" href="#deploy">开始使用<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 12H20M14 18L20 12L14 6"/></svg></a></section>
+</main><footer class="wrap"><a class="brand" href="/zh"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M11 20.500v7M17.500 16v16M24 20v8M30.500 12v24M37 19v10" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/></svg>
+OpenMimi</a><a href="https://github.com/rafazafar/openmimi">GitHub</a><a href="https://github.com/rafazafar/openmimi/blob/main/LICENSE">MIT</a>
+  <a href="/privacy-zh">扩展程序隐私政策</a>
+  <a href="/privacy-calendar-zh">日历隐私政策</a><a href="/credits.txt">鸣谢</a></footer></body></html>

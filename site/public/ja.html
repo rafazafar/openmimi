@@ -3,157 +3,146 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenMimi｜会議の文字起こしと共有をひとつにまとめたオープンソースのプラットフォーム</title>
-<meta name="description" content="OpenMimi は、会議の録音、文字起こし、議事録、検索、共有をまとめて行える、オープンソースのプラットフォームです。データは自社の Cloudflare アカウントに保存されます。Notta の代わりに使えます。">
+<title>OpenMimi — オープンソースの文字起こしと AI 議事録</title>
+<meta name="description" content="会議を録音して文字起こし。AI 議事録から、元の発言をすぐに確認できます。ご自身の Cloudflare アカウントで運用できます。">
 <link rel="canonical" href="https://openmimi.zafar.dev/ja">
 <link rel="alternate" hreflang="en" href="https://openmimi.zafar.dev/">
 <link rel="alternate" hreflang="ja" href="https://openmimi.zafar.dev/ja">
+<link rel="alternate" hreflang="zh-Hans" href="https://openmimi.zafar.dev/zh">
 <link rel="alternate" hreflang="x-default" href="https://openmimi.zafar.dev/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#ffffff">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://openmimi.zafar.dev/ja">
-<meta property="og:locale" content="ja_JP">
-<meta property="og:site_name" content="OpenMimi">
-<meta property="og:title" content="会議の文字起こしから共有まで、これひとつで。">
-<meta property="og:description" content="会議の文字起こしと共有をまとめて行える、オープンソースのプラットフォームです。データは自社の Cloudflare アカウントに保存されます。">
-<meta property="og:image" content="https://openmimi.zafar.dev/img/ja/og.png">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "OpenMimi", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "inLanguage": ["ja", "en"], "description": "OpenMimi は、会議の録音、文字起こし、議事録、検索、共有をまとめて行える、オープンソースのプラットフォームです。データは自社の Cloudflare アカウントに保存されます。Notta の代わりに使えます。", "license": "https://github.com/rafazafar/openmimi/blob/main/LICENSE", "url": "https://openmimi.zafar.dev/ja", "sameAs": "https://github.com/rafazafar/openmimi", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<link rel="preload" href="/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
-<script src="/site.js" defer></script>
+<script defer src="/site.js"></script>
+<meta property="og:title" content="OpenMimi — オープンソースの文字起こしと AI 議事録">
+<meta property="og:description" content="会議を録音して文字起こし。AI 議事録から、元の発言をすぐに確認できます。ご自身の Cloudflare アカウントで運用できます。">
+<meta property="og:url" content="https://openmimi.zafar.dev/ja">
+<meta property="og:image" content="https://openmimi.zafar.dev/img/ja/og.png">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
-<header class="wrap top">
-  <a class="logo" href="/ja"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" aria-hidden="true"><path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6"/></svg>openmimi</a>
-  <a href="https://github.com/rafazafar/openmimi">GitHub</a><a href="/" hreflang="en" lang="en">English</a>
-</header>
 <main>
-  <section class="hero wrap">
-    <h1>会議の文字起こしから共有まで、これひとつで。</h1>
-    <p class="lead">OpenMimi は、会議の録音、文字起こし、議事録、検索、共有をまとめて行える、オープンソースのプラットフォームです。データは自社の Cloudflare アカウントに保存されます。</p>
-    <div class="actions"><a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi">Cloudflare にデプロイ</a><a class="plain" href="#proof">議事録の例を試す</a></div>
-    <figure><div class="shot"><img src="/img/ja/meeting.webp" width="2040" height="1290" alt="OpenMimi の会議画面。左に日本語と英語が混ざった文字起こし、右に議事録があり、議事録の各項目に発言時刻へのリンクが付いている。" fetchpriority="high"></div><figcaption>実際の画面です。会議はサンプルです。</figcaption></figure>
-  </section>
-
-  <section class="wrap">
-    <h2>会議室でも、オンラインでも、録画済みの動画でも。</h2>
-    <dl class="inputs">
-      <div><dt>マイクで録音</dt><dd>会議室の会話をブラウザで録音します。録音中に文字起こしを読むこともできます。</dd></div>
-      <div><dt>オンライン会議の音声</dt><dd>会議を開いているブラウザのタブの音声とマイクを、まとめて録音します。</dd></div>
-      <div><dt>画面とカメラの録画</dt><dd>画面だけ、カメラだけ、または両方を録画します。両方の録画には Chrome か Edge が必要です。</dd></div>
-      <div><dt>ファイルのアップロード</dt><dd>4 GB までの音声ファイルや動画ファイルに対応しています。</dd></div>
-      <div><dt>YouTube と TikTok</dt><dd>動画のリンクを貼り付けると、文字起こしを始めます。</dd></div>
-      <div><dt>共有リンク</dt><dd>Dropbox や Google ドライブなど、サインインなしで開けるファイルに対応しています。</dd></div>
-    </dl>
-  </section>
-
-  <section class="wrap" id="proof">
-    <h2>議事録の一行ごとに、元の発言を確かめられます。</h2>
-    <p class="lead">決定事項やタスクには、発言時刻へのリンクが付きます。項目を選ぶと、元の発言が表示されます。</p>
-    <div class="proof">
-      <div><h3>議事録</h3>
-        <button class="cite" type="button" data-to="10" aria-pressed="true">佐藤: ステージングでのロードテストをCIパイプラインに組み込み、自動でチェックできるようにする（来週の水曜日まで）<span>1:12</span></button>
-        <button class="cite" type="button" data-to="14" aria-pressed="false">コンバージョンレートを三月末までに15%にすることを目標とした。<span>1:43</span></button>
-        <button class="cite" type="button" data-to="18" aria-pressed="false">ダークモードをバックログに移し、オンボーディング改善に集中することを決めた。<span>2:06</span></button>
-        <button class="cite" type="button" data-to="22" aria-pressed="false">田中: 木曜日の午後二時に面接を設定し、カレンダーのインバイトを送る<span>2:33</span></button></div>
-      <div><h3>文字起こし</h3><ol class="lines" tabindex="0" aria-label="文字起こし" aria-live="polite">
-        <li id="line-8"><b>佐藤<i>1:00</i></b>再発防止として、ステージングで必ずロードテストを実行するルールにしたいです。</li>
-        <li id="line-9"><b>田中<i>1:06</i></b>いいですね。それはCIパイプラインに入れて、自動でチェックできるようにしましょう。</li>
-        <li id="line-10"><b>佐藤<i>1:12</i></b>分かりました。来週の水曜日までに対応します。</li>
-        <li id="line-11"><b>田中<i>1:17</i></b>次にロードマップです。Q1の一番のプライオリティは、モバイルアプリのオンボーディング改善です。ユーザーインタビューの結果を見ると、最初の設定が複雑だというフィードバックが多かったです。</li>
-        <li id="line-12"><b>田中<i>1:32</i></b>特に招待の手順が分かりにくいという意見が目立ちました。</li>
-        <li id="line-13" lang="en"><b>Emma<i>1:37</i></b>The conversion rate dropped from twelve percent to nine percent last month, so this is urgent.</li>
-        <li id="line-14"><b>田中<i>1:43</i></b>そうですね。コンバージョンレートを三月末までに十五パーセントに戻すことを目標にしましょう。</li>
-        <li id="line-15"><b>佐藤<i>1:50</i></b>エンジニアが一人足りないので、スコープを少し減らす必要があると思います。</li>
-        <li id="line-16"><b>田中<i>1:56</i></b>では、ダークモードは後回しにして、オンボーディングに集中しませんか？</li>
-        <li id="line-17" lang="en"><b>Emma<i>2:02</i></b>That works for me. Let's move dark mode to the backlog.</li>
-        <li id="line-18"><b>田中<i>2:06</i></b>では、その方針で決定します。最後に採用についてです。バックエンドエンジニアの候補者が二人いて、来週ファイナルインタビューを行います。</li>
-        <li id="line-19"><b>佐藤<i>2:18</i></b>一人目の方は経験が豊富で、技術面接の評価も高かったです。</li>
-        <li id="line-20"><b>田中<i>2:24</i></b>二人目はスタートアップの経験があって、カルチャーにも合いそうです。</li>
-        <li id="line-21" lang="en"><b>Emma<i>2:29</i></b>I can join the interview on Thursday, but not on Friday.</li>
-        <li id="line-22"><b>田中<i>2:33</i></b>では、木曜日の午後二時にスケジュールを入れます。カレンダーのインバイトを送りますね。本日の会議は以上です。お疲れ様でした。</li>
-      </ol></div>
-    </div>
-  </section>
-
-  <section class="wrap side share">
-    <div><h2>チームにも、社外の人にも、すぐに共有。</h2><p class="lead">記録やフォルダごとに、閲覧だけか編集もできるかを選んで、メンバーと共有できます。それ以外の人には、ログインせずに記録を開ける公開リンクを送れます。</p>
-      <ul class="small"><li>文字起こし、議事録、録音のうち、見せるものを選択</li><li>リンクに有効期限とパスワードを設定</li><li>文字起こしの横で、コメントを使って相談</li><li>共有するまで、記録やフォルダを非公開に</li></ul>
-      <p class="note">共有、権限、操作の履歴を使うには、一人ひとりのアカウントを区別するために Cloudflare Access の設定が必要です。導入後に追加できます。</p></div>
-    <figure><div class="shot"><img src="/img/ja/share.webp" width="1022" height="1164" loading="lazy" alt="OpenMimi の共有画面。文字起こしと議事録を見せる公開リンクに、有効期限とパスワードが設定されている。"></div></figure>
-  </section>
-
-  <section class="wrap side">
-    <div><h2>読み返す代わりに、質問する。</h2><p class="lead">一つの会議についても、すべての会議についても質問できます。答えには、根拠になった発言へのリンクが付きます。</p></div>
-    <figure><div class="shot"><img src="/img/ja/ask.webp" width="1012" height="640" loading="lazy" alt="「ダークモードはどうなりましたか？」という質問に、AIが発言時刻へのリンク付きで答えている画面。"></div></figure>
-  </section>
-
-  <section class="wrap">
-    <h2>会議が増えても、整理は自動で。</h2>
-    <p class="lead">「お客様」という言葉が出た会議を専用のフォルダに移し、英語に翻訳する。そうしたルールを一度作れば、次の会議から自動で実行されます。</p>
-    <figure class="rules"><div class="shot"><img src="/img/ja/rules.webp" width="1720" height="587" loading="lazy" alt="自動化ルールの一覧。文字起こしの完了時に、議事録の生成、フォルダへの移動、翻訳を行うルールが有効になっている。"></div></figure>
-  </section>
-
-  <section class="wrap">
-    <h2>会議の記録に必要な機能を、ひととおり。</h2>
-    <dl class="inputs">
-      <div><dt>フォルダと検索</dt><dd>フォルダの中にもフォルダを作って整理できます。スターを付けたり、すべてのタイトルと文字起こしを検索したりできます。</dd></div>
-      <div><dt>自由に作れる議事録</dt><dd>テンプレートを選ぶか自分で作り、できあがった議事録を手で直せます。マインドマップでも表示できます。</dd></div>
-      <div><dt>文字起こしへの書き込み</dt><dd>ブックマーク、ハイライト、添付ファイルを付けられます。行の修正や、全体の検索と置換もできます。</dd></div>
-      <div><dt>話者の分析</dt><dd>誰がどのくらい話したかに加えて、AI が見つけた未解決の質問やリスクを確認できます。</dd></div>
-      <div><dt>メンバーと権限</dt><dd>管理者とメンバーを分けて管理できます。退職する人の記録は、別の人に引き継げます。</dd></div>
-      <div><dt>セキュリティと整理</dt><dd>操作の履歴を確認し、ゴミ箱から記録を元に戻せます。古い記録を自動で削除する設定もあります。</dd></div>
-    </dl>
-  </section>
-
-  <section class="wrap">
-    <h2>日本語でも、英語でも、混ざっていても。</h2>
-    <p class="lead">会議の前に言語を切り替える必要はありません。下は、サンプル会議の文字起こしをそのまま載せたものです。</p>
-    <ol class="talk"><li lang="en"><b>Emma　0:35</b>Sorry, can I jump in here? Did we send a status update to the customers?</li><li><b>田中　0:40</b>はい、エマさん。ステータスページは更新しましたが、個別のEメールはまだ送っていません。</li><li lang="en"><b>Emma　0:48</b>Okay, I think we should send a short apology by tomorrow morning.</li></ol>
-  </section>
-
-  <div class="keep"><div class="wrap">
-    <h2>どのデータがどこへ行くか、はっきりしています。</h2>
-    <p class="lead">録音と文字起こしの保存先は、自社の Cloudflare アカウントです。処理のために外部へ送るのは、次のものだけです。</p>
-    <table class="flow"><thead><tr><th>送るもの</th><th>送り先</th><th>送るとき</th></tr></thead><tbody>
-      <tr><td>音声と、用語集の言葉</td><td>ElevenLabs</td><td>ElevenLabs の API キーを設定した場合、文字起こしのたび</td></tr>
-      <tr><td>YouTube や TikTok のリンク</td><td>ElevenLabs（動画も ElevenLabs が取得します）</td><td>リンクを貼り付けたとき</td></tr>
-      <tr><td>文字起こしのテキスト</td><td>OpenAI、または自社で指定した AI サーバー</td><td>OpenAI の API キーを設定した場合、議事録、質問、翻訳のとき</td></tr>
-      <tr><td>記録の名前、コメント、メールアドレス</td><td>Resend</td><td>メール通知を設定した場合</td></tr>
-    </tbody></table>
-  </div></div>
-
-  <section class="wrap side phone">
-    <div><h2>外出先でも、同じ会議を。</h2><p class="lead">アプリストアは必要ありません。スマートフォンやパソコンのブラウザから、アプリとして追加できます。</p>
-      <ul class="small"><li>画面は日本語と英語に対応</li><li>18言語への翻訳</li><li>Markdown、テキスト、字幕（SRT）で書き出し</li></ul></div>
-    <figure><div class="shot"><img src="/img/ja/phone.webp" width="780" height="1600" loading="lazy" alt="スマートフォンで議事録を開いた画面。"></div></figure>
-  </section>
-
-  <section class="wrap">
-    <h2>導入に必要なもの</h2>
-    <p class="lead">OpenMimi 自体は無料です。利用料は、各サービスに直接支払います。</p>
-    <ol class="steps">
-      <li><h3>Cloudflare アカウント</h3><p>Workers の有料プランが必要です。録音、文字起こし、アプリをここに置きます。</p></li>
-      <li><h3>ElevenLabs の API キー（任意）</h3><p>Cloudflare の代わりに ElevenLabs で文字起こしをします。リアルタイム文字起こし、用語集、YouTube や TikTok のリンクに必要です。</p></li>
-      <li><h3>OpenAI の API キー（任意）</h3><p>議事録、AI への質問、翻訳に、Cloudflare の代わりに OpenAI を使います。OpenAI の Responses API に対応した別のサーバーも指定できます。</p></li>
-    </ol>
-    <p class="lead">ボタンを押すと、OpenMimi がご自身の GitHub または GitLab アカウントにコピーされ、Cloudflare に導入されます。パスワードを決めて、ログインするだけです。任意の API キーは後から追加できます。</p>
-    <div class="actions"><a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi">Cloudflare にデプロイ</a><a class="plain" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">導入手順を見る（英語）</a></div>
-  </section>
-
-  <section class="wrap end">
-    <h2>よくある質問</h2>
-    <div class="faq">
-      <details><summary>Notta との違いは何ですか？</summary><p>OpenMimi は自社の環境で動かすオープンソースのツールで、OpenMimi としての料金プランや利用時間の上限はありません。Google カレンダーや Outlook を接続すると、今後の会議を確認して、予定から録音できます。一方、会議に自動で参加するボットや、その他の外部サービスとの連携にはまだ対応していません。OpenMimi は Notta とは関係のない、独立したプロジェクトです。</p></details>
-      <details><summary>Zoom や Google Meet の会議も録音できますか？</summary><p>ブラウザのタブで開いた会議なら録音できます。ボットが会議に参加する方式ではないため、録音する人のブラウザを開いたままにしておく必要があります。録音する前に、参加者の同意を得てください。</p></details>
-      <details><summary>話者は自動で分かれますか？</summary><p>はい。ただし、声が似ている場合などは間違えることがあります。話者の名前も、各行の話者も、あとから直せます。</p></details>
-      <details><summary>専門用語や社名は正しく書き起こせますか？</summary><p>用語集に登録した言葉は、文字起こしのときに優先して認識されます。間違いが残った場合は、検索と置換でまとめて直せます。</p></details>
-      <details><summary>商用利用はできますか？</summary><p>はい。MIT ライセンスで公開しているため、社内での利用も改変も自由です。</p></details>
-    </div>
-  </section>
-</main>
-<footer><div class="wrap"><p>OpenMimi の「ミミ」は、日本語の「耳」です。</p><p><a href="https://github.com/rafazafar/openmimi">GitHub</a>　<a href="https://github.com/rafazafar/openmimi/blob/main/LICENSE">MIT ライセンス</a>　<a href="/privacy-ja">拡張機能のプライバシー</a>　<a href="/privacy-calendar-ja">カレンダー連携のプライバシー</a>　Notta は各権利者の商標です。</p></div></footer>
-</body>
-</html>
+<section class="hero">
+<div class="landscape"><img class="scene" src="/img/meadow.webp" width="1672" height="941" fetchpriority="high" alt=""></div>
+<header><a class="brand" href="/ja"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M11 20.500v7M17.500 16v16M24 20v8M30.500 12v24M37 19v10" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/></svg>
+OpenMimi</a><nav><a href="#features">機能</a><a href="#integrations">外部連携</a><a href="#recorders">録音機器</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a></nav>
+  <details class="language"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M22 12C22 13.3132 21.7413 14.6136 21.2388 15.8268C20.7362 17.0401 19.9997 18.1425 19.0711 19.0711C18.1425 19.9997 17.0401 20.7362 15.8268 21.2388C14.6136 21.7413 13.3132 22 12 22C10.6868 22 9.38642 21.7413 8.17317 21.2388C6.95991 20.7362 5.85752 19.9997 4.92893 19.0711C4.00035 18.1425 3.26375 17.0401 2.7612 15.8268C2.25866 14.6136 2 13.3132 2 12C2 10.6868 2.25866 9.38642 2.76121 8.17316C3.26375 6.95991 4.00035 5.85752 4.92893 4.92893C5.85752 4.00035 6.95991 3.26375 8.17317 2.7612C9.38642 2.25866 10.6868 2 12 2C13.3132 2 14.6136 2.25866 15.8268 2.76121C17.0401 3.26375 18.1425 4.00035 19.0711 4.92893C19.9997 5.85752 20.7362 6.95991 21.2388 8.17317C21.7413 9.38642 22 10.6868 22 12L22 12Z"/><path d="M16 12C16 13.3132 15.8965 14.6136 15.6955 15.8268C15.4945 17.0401 15.1999 18.1425 14.8284 19.0711C14.457 19.9997 14.016 20.7362 13.5307 21.2388C13.0454 21.7413 12.5253 22 12 22C11.4747 22 10.9546 21.7413 10.4693 21.2388C9.98396 20.7362 9.54301 19.9997 9.17157 19.0711C8.80014 18.1425 8.5055 17.0401 8.30448 15.8268C8.10346 14.6136 8 13.3132 8 12C8 10.6868 8.10346 9.38642 8.30448 8.17316C8.5055 6.95991 8.80014 5.85752 9.17157 4.92893C9.54301 4.00035 9.98396 3.26375 10.4693 2.7612C10.9546 2.25866 11.4747 2 12 2C12.5253 2 13.0454 2.25866 13.5307 2.76121C14.016 3.26375 14.457 4.00035 14.8284 4.92893C15.1999 5.85752 15.4945 6.95991 15.6955 8.17317C15.8965 9.38642 16 10.6868 16 12L16 12Z"/><path d="M2 12H22"/></g></svg>日本語<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9L12 15L5 9"/></svg></summary><div><a lang="en" hreflang="en" href="/" >English</a><a lang="ja" hreflang="ja" href="/ja" aria-current="page">日本語</a><a lang="zh-Hans" hreflang="zh-Hans" href="/zh" >简体中文</a></div></details><a class="git" href="https://github.com/rafazafar/openmimi">GitHub <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a>
+  <details class="mobile"><summary aria-label="メニュー"><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M20 7L4 7"/><path d="M20 12L4 12"/><path d="M20 17L4 17"/></g></svg></summary><div><a href="#features">機能</a><a href="#integrations">外部連携</a><a href="#recorders">録音機器</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a><a href="https://github.com/rafazafar/openmimi">GitHub <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></details></header>
+<div class="intro"><h1><span>会議の記憶を、</span><br><em>いつでも。</em></h1>
+<p>オープンソースの文字起こしと AI 議事録。<br>Cloudflare で録音、検索、共有。</p>
+<div class="actions"><a class="button" href="#deploy">始める<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 12H20M14 18L20 12L14 6"/></svg></a><a class="button ghost" href="#proof"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M11 20.500v7M17.500 16v16M24 20v8M30.500 12v24M37 19v10" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/></svg>
+デモを見る</a></div></div>
+<div class="player">
+<button hidden class="speak" data-play="サンプルを読み上げる" data-stop="停止" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M20.4086 9.35258C22.5305 10.5065 22.5305 13.4935 20.4086 14.6474L7.59662 21.6145C5.53435 22.736 3 21.2763 3 18.9671L3 5.0329C3 2.72368 5.53435 1.26402 7.59661 2.38548L20.4086 9.35258Z"/></svg><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M2 6C2 4.11438 2 3.17157 2.58579 2.58579C3.17157 2 4.11438 2 6 2C7.88562 2 8.82843 2 9.41421 2.58579C10 3.17157 10 4.11438 10 6V18C10 19.8856 10 20.8284 9.41421 21.4142C8.82843 22 7.88562 22 6 22C4.11438 22 3.17157 22 2.58579 21.4142C2 20.8284 2 19.8856 2 18V6Z"/><path fill="currentColor" d="M14 6C14 4.11438 14 3.17157 14.5858 2.58579C15.1716 2 16.1144 2 18 2C19.8856 2 20.8284 2 21.4142 2.58579C22 3.17157 22 4.11438 22 6V18C22 19.8856 22 20.8284 21.4142 21.4142C20.8284 22 19.8856 22 18 22C16.1144 22 15.1716 22 14.5858 21.4142C14 20.8284 14 19.8856 14 18V6Z"/></svg></button>
+<div class="clip"><div><b>リリース会議</b><small>会議サンプル</small></div>
+<div class="wave" aria-hidden="true"><i style="height:12%"></i><i style="height:23%"></i><i style="height:15%"></i><i style="height:48%"></i><i style="height:69%"></i><i style="height:48%"></i><i style="height:33%"></i><i style="height:86%"></i><i style="height:92%"></i><i style="height:43%"></i><i style="height:49%"></i><i style="height:87%"></i><i style="height:71%"></i><i style="height:23%"></i><i style="height:40%"></i><i style="height:45%"></i><i style="height:25%"></i><i style="height:12%"></i><i style="height:22%"></i><i style="height:40%"></i><i style="height:38%"></i><i style="height:22%"></i><i style="height:69%"></i><i style="height:84%"></i><i style="height:48%"></i><i style="height:43%"></i><i style="height:92%"></i><i style="height:87%"></i><i style="height:34%"></i><i style="height:49%"></i><i style="height:72%"></i><i style="height:51%"></i><i style="height:15%"></i><i style="height:26%"></i><i style="height:17%"></i><i style="height:19%"></i><i style="height:14%"></i><i style="height:44%"></i><i style="height:65%"></i><i style="height:46%"></i><i style="height:32%"></i><i style="height:84%"></i><i style="height:91%"></i><i style="height:43%"></i><i style="height:50%"></i><i style="height:89%"></i><i style="height:74%"></i><i style="height:24%"></i><i style="height:43%"></i><i style="height:50%"></i><i style="height:29%"></i><i style="height:12%"></i><i style="height:18%"></i><i style="height:35%"></i><i style="height:35%"></i><i style="height:21%"></i><i style="height:66%"></i><i style="height:82%"></i><i style="height:48%"></i><i style="height:42%"></i><i style="height:92%"></i><i style="height:88%"></i><i style="height:34%"></i><i style="height:51%"></i><i style="height:76%"></i><i style="height:55%"></i><i style="height:16%"></i><i style="height:29%"></i><i style="height:22%"></i><i style="height:16%"></i><i style="height:14%"></i><i style="height:40%"></i><i style="height:60%"></i><i style="height:44%"></i><i style="height:31%"></i><i style="height:83%"></i><i style="height:90%"></i><i style="height:43%"></i></div>
+<span class="said">リリースは金曜日にしましょう。</span></div>
+<a href="#proof" aria-label="デモ"><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M11 22H13C16.7712 22 18.6569 22 19.8284 20.8284C21 19.6569 21 17.7712 21 14V10C21 6.22876 21 4.34315 19.8284 3.17157C18.6569 2 16.7712 2 13 2H11C7.22876 2 5.34315 2 4.17157 3.17157C3 4.34315 3 6.22876 3 10V14C3 17.7712 3 19.6569 4.17157 20.8284C5.34315 22 7.22876 22 11 22Z"/><path d="M8 12H16"/><path d="M8 8H16"/><path d="M8 16H13"/></g></svg></a>
+</div></section>
+<section class="wrap block" id="proof">
+<div class="center"><h2>何が決まった？</h2>
+<p>議事録の項目を選ぶと、誰がいつ発言したかを確認できます。</p></div>
+<div class="proof"><svg class="connector" aria-hidden="true"><path pathLength="1"/><circle r="4"/></svg><div><h3>議事録</h3>
+<a class="cite" href="#line-1"><time>08:42</time>リリースは金曜日に変更</a><a class="cite" href="#line-2"><time>09:06</time>Sam が今日中にメールを修正</a><a class="cite" href="#line-3"><time>09:18</time>Aki がサポートチームに連絡</a>
+</div><div><h3>文字起こし</h3>
+<div class="line" id="line-0"><b>Sam</b><time>08:31</time><div>木曜日にリリースする予定で合っていますか？</div></div><div class="line" id="line-1"><b>Aki</b><time>08:42</time><div>リリースは金曜日にしましょう。</div></div><div class="line" id="line-2"><b>Sam</b><time>09:06</time><div>今日中に告知メールを修正します。</div></div><div class="line" id="line-3"><b>Aki</b><time>09:18</time><div>サポートチームには私から伝えます。</div></div></div></div>
+</section>
+<section class="sky" id="features"><div class="wrap block">
+<div class="center"><h2>日本語も英語も、ひとつの会話に。</h2>
+<p>英語と日本語が混ざる会議も、発言をそのまま記録。文字起こしは18言語に翻訳できます。</p></div>
+<a class="screen" href="/img/ja/meeting.webp"><img loading="lazy" width="2040" height="1290" src="/img/ja/meeting.webp" alt="文字起こしと議事録を拡大"></a>
+<div class="pair"><div><h3>発言を正確に</h3><p>話者の名前を変更し、発言を結合できます。検索と置換で、表記もまとめて修正できます。</p></div>
+<div><h3>相手に合わせた議事録</h3><p>テンプレートを選び、複数の言語で議事録を保存。マインドマップでも確認できます。</p></div></div></div></section>
+<section class="wrap block split" id="integrations">
+<div><h2>会議を記録する。</h2>
+<div class="rows"><details name="integrations" open><summary>対面でもオンラインでも</summary><div class="fold"><div>マイク、タブ、画面、カメラを使って記録できます。スマートフォンやパソコンのブラウザからアプリをインストールできます。録音前に参加者の同意を得てください。</div></div></details>
+<details name="integrations"><summary>ファイルと録音機器</summary><div class="fold"><div>最大 4 GB のファイルやリンクを取り込めます。YouTube と TikTok のリンクには ElevenLabs が必要です。機種別の接続方法をご確認ください。<a class="link" href="#recorders">対応機器</a></div></div></details>
+<details name="integrations"><summary>Chrome 拡張機能</summary><div class="fold"><div>拡張機能を手動でインストールすると、別のタブで作業しながら会議の音声とマイクを録音できます。<a class="link" href="https://github.com/rafazafar/openmimi#chrome-extension">始める <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></div></details>
+<details name="integrations"><summary>Google Calendar & Outlook</summary><div class="fold"><div>Cloudflare Access でカレンダーと連携すると、予定から会議に参加し、録音や再生ができます。<a class="link" href="https://github.com/rafazafar/openmimi#calendars">始める <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></div></details>
+<details name="integrations"><summary>Google Meet & Discord</summary><div class="fold"><div>Docker でランナーを運用し、Meet にゲストを送るか、Discord の音声を録音します。Discord の録音は試験段階です。管理者が音声を聞けるため、信頼できるホストを使用してください。<a class="link" href="https://github.com/rafazafar/openmimi#meeting-runners">始める <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></div></details></div></div>
+<div class="phone art"><img loading="lazy" width="780" height="1600" src="/img/ja/phone.webp" alt="スマートフォンの画面"></div>
+</section>
+<section class="wrap block split recorders" id="recorders">
+<figure><img src="/img/recorders.webp" width="1254" height="1254" loading="lazy" alt="携帯レコーダーとメモリーカードのイメージ"></figure>
+<div><h2>録音機器が違っても、<br>検索は一度で。</h2>
+<p>録音機器ごとにフォルダーを分けて、すべての会話をまとめて検索できます。</p>
+<div class="rows"><details name="recorders" open><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M12 16C9.23858 16 7 13.7614 7 11V8C7 5.23858 9.23858 3 12 3C14.7614 3 17 5.23858 17 8V11C17 13.7614 14.7614 16 12 16Z"/><path d="M13 8L17 8"/><path d="M13 11L17 11"/><path d="M20 10V11C20 15.4183 16.4183 19 12 19C7.58172 19 4 15.4183 4 11V10"/><path d="M12 19V22"/></g></svg>Plaud、Omi、Pocket</summary><div class="fold"><div>文字起こし済みのテキストを取り込めば、再度の文字起こし料金はかかりません。</div></div></details>
+<details name="recorders"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M12 22C7.28595 22 4.92893 22 3.46447 20.5355C2 19.0711 2 16.714 2 12C2 7.28595 2 4.92893 3.46447 3.46447C4.92893 2 7.28595 2 12 2C12.3415 2 12.5122 2 12.6858 2.01515C13.4951 2.08581 14.2874 2.414 14.9097 2.93631C15.0431 3.04835 15.1668 3.17206 15.4142 3.41944L20.5806 8.58578C20.828 8.83317 20.9516 8.95687 21.0637 9.09034C21.586 9.71257 21.9142 10.5049 21.9848 11.3142C22 11.4878 22 11.6585 22 12C22 16.714 22 19.0711 20.5355 20.5355C19.0711 22 16.714 22 12 22Z"/><path d="M7 6V9"/><path d="M10 6V9"/><path d="M13 6V9"/></g></svg>USB レコーダー・SD カード</summary><div class="fold"><div>MP3 や PCM WAV を選んで取り込みます。reSpeaker Clip は USB で接続できます。</div></div></details>
+<details name="recorders"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M21 17V12C21 7.02944 16.9706 3 12 3C7.02944 3 3 7.02944 3 12V17"/><path d="M22 15.5V17.5"/><path d="M2 15.5V17.5"/><path d="M5.89227 20.8275C6.73944 20.9945 7.16302 21.078 7.47564 20.9021C7.591 20.8372 7.69296 20.7493 7.77572 20.6434C8 20.3565 8 19.9078 8 19.0104V13.8446C8 13.0802 8 12.698 7.82526 12.4323C7.73733 12.2985 7.62061 12.188 7.4844 12.1095C7.21371 11.9535 6.84812 11.9896 6.11694 12.0617C4.88487 12.1831 4.26884 12.2439 3.82737 12.5764C3.60394 12.7448 3.41638 12.9593 3.27646 13.2067C3 13.6955 3 14.3395 3 15.6276V17.1933C3 18.4685 3 19.1061 3.28198 19.5986C3.38752 19.7829 3.51981 19.9491 3.67416 20.0913C4.08652 20.4714 4.68844 20.5901 5.89227 20.8275Z"/><path d="M18.1077 20.8275C17.2606 20.9945 16.837 21.078 16.5244 20.9021C16.409 20.8372 16.307 20.7493 16.2243 20.6434C16 20.3565 16 19.9078 16 19.0104V13.8446C16 13.0802 16 12.698 16.1747 12.4323C16.2627 12.2985 16.3794 12.188 16.5156 12.1095C16.7863 11.9535 17.1519 11.9896 17.8831 12.0617C19.1151 12.1831 19.7312 12.2439 20.1726 12.5764C20.3961 12.7448 20.5836 12.9593 20.7235 13.2067C21 13.6955 21 14.3395 21 15.6276V17.1933C21 18.4685 21 19.1061 20.718 19.5986C20.6125 19.7829 20.4802 19.9491 20.3258 20.0913C19.9135 20.4714 19.3116 20.5901 18.1077 20.8275Z"/></g></svg>Nothing Ear (note) · OneMira C1</summary><div class="fold"><div>Nothing Ear (note) は Essential MCP で接続。OneMira C1 のノートは Markdown または MCP で取り込めます。</div></div></details>
+<details name="recorders"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M19 7.80374L18.1594 7.31987L9.74872 2.49415M9.74872 2.49415L2.65093 14.7455C1.31093 17.0584 2.10615 20.0159 4.42709 21.3513C6.74803 22.6867 9.7158 21.8942 11.0558 19.5813L12.5511 17.0003M9.74872 2.49415L8.91283 2M12.5511 17.0003L14.1886 14.1738L15.902 11.2163L18.1594 7.31987M15.902 11.2163L13.344 9.74451M14.1886 14.1738L9.98568 11.7556M12.5511 17.0003L9.93838 15.4971"/><path d="M22 14.9167C22 16.0673 21.1046 17 20 17C18.8954 17 18 16.0673 18 14.9167C18 14.1968 18.783 13.2359 19.3691 12.6175C19.7161 12.2514 20.2839 12.2514 20.6309 12.6175C21.217 13.2359 22 14.1968 22 14.9167Z"/></g></svg>Comu・HiDock（試験提供）</summary><div class="fold"><div>Comu は文字起こしと要約の取り込みに対応。HiDock の USB 取り込みは非公式の試験機能です。</div></div></details></div>
+<a class="link" href="https://github.com/rafazafar/openmimi/blob/main/docs/voice-recorder-adapters.md#support-matrix">対応機器を確認 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a>
+</div></section>
+<section class="night"><div class="wrap block split">
+<div><h2>会議に聞いてみる。</h2>
+<p>木曜と金曜、結局どっち？ AI に質問すると、会議を指定して、またはすべての会議から回答を探せます。引用から発言を確認できます。</p>
+<a class="link" href="#proof">決定事項を確認<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 12H20M14 18L20 12L14 6"/></svg></a>
+</div><img loading="lazy" width="1012" height="640" src="/img/ja/ask.webp" alt="発言を引用した AI の回答">
+</div></section>
+<section class="wrap block split share">
+<div><h2>共有する相手を選ぶ。</h2>
+<p>Cloudflare Access で録音やフォルダーをチームに共有。社外向けの公開リンクにはパスワードと有効期限を設定できます。</p>
+<p>翻訳字幕で動画を再生。ブックマーク、コメント、ファイルを追加し、Markdown、テキスト、字幕を書き出せます。</p></div>
+<div class="art"><img loading="lazy" width="1022" height="1164" src="/img/ja/share.webp" alt="共有設定"></div></section>
+<section class="wrap block rules">
+<div class="center"><h2>録音を自動で整理。</h2>
+<p>プロジェクトとフォルダーで分類。ルールで振り分け、翻訳、古い録音の削除を自動化します。⌘ K でタイトルと発言を検索できます。</p></div>
+<img loading="lazy" width="1720" height="587" src="/img/ja/rules.webp" alt="自動化ルール"></section>
+<section class="wrap block pricing" id="pricing">
+<div class="center"><h2>何人で使っても、人数課金なし。</h2>
+<p>Cloudflare の運用費は<b>月額 5 米ドル</b>から。</p></div>
+<div class="rates">
+<div class="providers">
+<h3>文字起こしの無料枠</h3>
+<div><h4>ElevenLabs Scribe v3 <span>おすすめ</span></h4>
+<strong>月に約 4.5～5 時間</strong>
+<p>30 分の会議なら月 10,000 クレジットで約 9～10 回。</p>
+<small>通常料金 · 1 時間 $0.20</small></div>
+<div><h4>Cloudflare Workers AI · Nova-3</h4>
+<strong>1 日約 21 分</strong>
+<p>30 日で約 10.5 時間。AI 議事録も同じ無料枠を使います。</p>
+<small>超過分 · 1 時間約 $0.31</small></div>
+</div>
+<div class="archive">
+<h3>録音・録画の保存</h3>
+<fieldset><legend>記録形式</legend>
+<input type="radio" id="audio" name="format" checked><label for="audio">音声のみ</label>
+<input type="radio" id="video" name="format"><label for="video">動画あり</label>
+<div class="capacity audio">
+    <strong>≈ 347 <span>時間</span></strong>
+    <p>R2 の無料枠 10 GB に保存可能</p>
+    <div class="scale" aria-hidden="true" style="--share:69.4%"><i></i></div>
+    <div class="scale-labels"><span>0</span><span>500 時間</span></div>
+    <div class="archive-total"><span>500 時間の保存料</span><b>$0.08／月</b></div></div><div class="capacity video">
+    <strong>≈ 14 <span>時間</span></strong>
+    <p>R2 の無料枠 10 GB に保存可能</p>
+    <div class="scale" aria-hidden="true" style="--share:2.8%"><i></i></div>
+    <div class="scale-labels"><span>0</span><span>500 時間</span></div>
+    <div class="archive-total"><span>500 時間の保存料</span><b>$5.13／月</b></div></div></fieldset>
+</div></div>
+<details class="assumptions"><summary>料金の計算方法</summary>
+<dl>
+<dt>Cloudflare Workers Paid</dt><dd>運用には有料プランが必要です。無料プランの CPU 時間は 1 ステップあたり 10 ミリ秒です。</dd>
+<dt>ElevenLabs</dt><dd>月 10,000 クレジットをすべて録音後の文字起こしに使う場合、API の FAQ では 4.5 時間、料金表では 5 時間です。リアルタイムは 1 時間 $0.22。登録単語の使用は 1 時間につき $0.05 加算されます。</dd>
+<dt>Nova-3</dt><dd>1 日 10,000 ニューロン、1 分あたり 472.73 ニューロン。翌日への繰り越しはできません。</dd>
+<dt>R2 Standard</dt><dd>音声は 64 kbps、音声付き動画は 1.564 Mbps で試算。日ごとの最大容量の平均を GB 単位で切り上げます。実際の容量はファイルによって異なります。</dd>
+<dt>保存料金</dt><dd>10 GB を超える分は月額 $0.015/GB。新規契約は 2027 年 1 月 1 日、既存契約は同年 3 月 15 日から $0.0185/GB です。</dd>
+</dl>
+<p>2026 年 12 月時点の米ドルでの試算です。各無料枠を全額使える場合の目安で、他の利用分は別途料金がかかることがあります。</p>
+<div><a href="https://elevenlabs.io/pricing">ElevenLabs Free</a><a href="https://elevenlabs.io/pricing/api">ElevenAPI</a><a href="https://developers.cloudflare.com/workers-ai/platform/pricing/">Workers AI</a><a href="https://developers.cloudflare.com/workers-ai/models/nova-3/">Nova-3</a><a href="https://developers.cloudflare.com/r2/pricing/">R2</a><a href="https://developers.cloudflare.com/workers/platform/pricing/">Workers</a><a href="https://developers.cloudflare.com/workflows/reference/limits/">Workflows</a></div></details>
+</section>
+<section class="sky" id="deploy"><div class="wrap block split">
+<div><h2>自分の環境で<br>運用する。</h2>
+<p>OpenMimi は MIT ライセンスのオープンソースです。Cloudflare Workers の有料プランが必要です。保存、処理、AI の使用量に応じて料金が発生します。</p>
+<a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/rafazafar/openmimi">Cloudflare にデプロイ<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div>
+<div class="steps"><h3>デプロイ</h3><p>Cloudflare でリポジトリをコピーし、パスワードを設定してデプロイします。</p><h3>録音テスト</h3><p>新しい URL でログインし、短い録音で議事録を確認します。Workers AI なら外部キーは不要です。</p><h3>データの流れを確認</h3><p>録音は R2 に、文字起こしは D1 に保存します。外部サービスを使用すると、音声やテキストをそのサービスに送信します。</p>
+<a class="link" href="https://github.com/rafazafar/openmimi#deploy-to-cloudflare">設定ガイド <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a> <a class="link" href="https://github.com/rafazafar/openmimi#what-leaves-your-account">送信先一覧 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div>
+</div></section>
+<section class="wrap block faq" id="faq"><h2>よくある質問</h2><div class="rows"><details name="faq" open><summary>対応言語は？</summary><div class="fold"><div>アプリの画面は日本語と英語です。文字起こしは18言語に翻訳できます。このサイトは簡体字中国語にも対応しています。</div></div></details>
+<details name="faq"><summary>API キーは必要ですか？</summary><div class="fold"><div>リアルタイム文字起こし、単語登録、YouTube と TikTok の取り込みには ElevenLabs が必要です。議事録には Workers AI、OpenAI、または Responses API 互換サーバーを利用できます。</div></div></details>
+<details name="faq"><summary>パスワードは共有できますか？</summary><div class="fold"><div>はい。ただし全員がすべてのデータを編集、削除できます。個別の権限設定には Cloudflare Access を使用してください。<a class="link" href="https://github.com/rafazafar/openmimi#who-can-sign-in">ログイン方法 <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M18 15V6H9"/></svg></a></div></div></details>
+<details name="faq"><summary>ボットなしでも録音できますか？</summary><div class="fold"><div>はい。会議のタブを開いたまま音声を録音できます。事前に全員の同意を得てください。</div></div></details></div></section>
+<section class="closing"><h2>次の会議は、OpenMimi で。</h2><a class="button" href="#deploy">始める<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 12H20M14 18L20 12L14 6"/></svg></a></section>
+</main><footer class="wrap"><a class="brand" href="/ja"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M11 20.500v7M17.500 16v16M24 20v8M30.500 12v24M37 19v10" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/></svg>
+OpenMimi</a><a href="https://github.com/rafazafar/openmimi">GitHub</a><a href="https://github.com/rafazafar/openmimi/blob/main/LICENSE">MIT</a>
+  <a href="/privacy-ja">拡張機能のプライバシー</a>
+  <a href="/privacy-calendar-ja">カレンダーのプライバシー</a><a href="/credits.txt">クレジット</a></footer></body></html>
