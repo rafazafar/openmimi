@@ -1,14 +1,38 @@
 import { https, UpstreamError } from "../../shared/recorders/http";
 import { check, InvalidRecording, normalizeRecording } from "../../shared/recorders/normalize";
-import type { Manifest, NormalizedAudio, NormalizedRecording } from "../../shared/recorders/types";
+import type { HttpTransport } from "../../shared/recorders/ports";
+import type {
+  IngestResult,
+  Manifest,
+  NormalizedAudio,
+  NormalizedRecording,
+} from "../../shared/recorders/types";
 import { MAX_SIZE } from "../../shared/uploads";
 import type { User } from "../auth";
 import { audioKey } from "../db";
-import { endingOf, uploadStream } from "../links";
+import { endingOf, typeByName, uploadStream } from "../links";
 import type { Source } from "./config";
 import { finish, openClaim, reserve } from "./import";
+import { fingerprint } from "./store";
 
-function inspect(type: string, data: Uint8Array) {
+const PRESIGNED_AUDIO_TYPES: Record<string, string> = {
+  "audio/mpeg": "audio/mpeg",
+  "audio/mp3": "audio/mpeg",
+  "audio/mp4": "audio/mp4",
+  "audio/m4a": "audio/mp4",
+  "audio/x-m4a": "audio/mp4",
+  "audio/wav": "audio/wav",
+  "audio/x-wav": "audio/wav",
+  "audio/wave": "audio/wav",
+  "audio/ogg": "audio/ogg",
+  "audio/opus": "audio/ogg",
+  "audio/webm": "audio/webm",
+  "audio/flac": "audio/flac",
+  "audio/x-flac": "audio/flac",
+  "audio/aac": "audio/aac",
+};
+
+function inspect(type: string, data: Uint8Array, extended = false) {
   const text = new TextDecoder().decode(data.subarray(0, 12));
   const valid =
     type === "audio/wav"
@@ -17,8 +41,16 @@ function inspect(type: string, data: Uint8Array) {
         ? text.startsWith("OggS")
         : type === "audio/mp4"
           ? String.fromCharCode(...data.slice(4, 8)) === "ftyp"
-          : type === "audio/mpeg" &&
-            (text.startsWith("ID3") || (data[0] === 255 && (data[1]! & 224) === 224));
+          : type === "audio/mpeg"
+            ? text.startsWith("ID3") || (data[0] === 255 && (data[1]! & 224) === 224)
+            : extended &&
+              (type === "audio/flac"
+                ? text.startsWith("fLaC")
+                : type === "audio/webm"
+                  ? data[0] === 0x1a && data[1] === 0x45 && data[2] === 0xdf && data[3] === 0xa3
+                  : type === "audio/aac"
+                    ? text.startsWith("ADIF") || (data[0] === 255 && (data[1]! & 240) === 240)
+                    : false);
   check(valid, "Invalid provider audio.");
 }
 async function download(
@@ -107,5 +139,143 @@ export async function ingestCloud(env: Env, s: Source, user: User, job: string, 
     );
   } finally {
     if (media && !media.body.locked) await media.body.cancel().catch(() => undefined);
+  }
+}
+
+function resolvePresignedContentType(
+  headerType: string | null,
+  hintType: string | null | undefined,
+  filename: string | null | undefined,
+  url: string,
+): string {
+  const bare = headerType?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (bare && PRESIGNED_AUDIO_TYPES[bare]) return PRESIGNED_AUDIO_TYPES[bare]!;
+  const hint = hintType?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (hint && PRESIGNED_AUDIO_TYPES[hint]) return PRESIGNED_AUDIO_TYPES[hint]!;
+  const fromName = filename ? typeByName(filename) : undefined;
+  if (fromName && PRESIGNED_AUDIO_TYPES[fromName]) return PRESIGNED_AUDIO_TYPES[fromName]!;
+  const fromUrl = typeByName(new URL(url).pathname);
+  if (fromUrl && PRESIGNED_AUDIO_TYPES[fromUrl]) return PRESIGNED_AUDIO_TYPES[fromUrl]!;
+  if (bare === "" || bare === "application/octet-stream" || bare === "binary/octet-stream") {
+    return "audio/mpeg";
+  }
+  throw new InvalidRecording("Unsupported provider audio type.");
+}
+
+export async function ingestPresignedAudio(
+  env: Env,
+  s: Source,
+  user: User,
+  attempt: string,
+  record: Omit<Manifest, "audio">,
+  presignedUrl: string,
+  options: { http?: HttpTransport; contentType?: string | null; filename?: string | null } = {},
+): Promise<IngestResult> {
+  const safeUrl = https(presignedUrl);
+  const http = options.http ?? fetch;
+  const res = await http(safeUrl, {
+    method: "GET",
+    redirect: "manual",
+    signal: AbortSignal.timeout(300000),
+  });
+  if (res.status !== 200 || !res.body) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new UpstreamError(res.status);
+  }
+
+  const contentType = resolvePresignedContentType(
+    res.headers.get("Content-Type"),
+    options.contentType,
+    options.filename,
+    safeUrl,
+  );
+  const filename =
+    options.filename && options.filename.trim()
+      ? options.filename.trim().slice(0, 200)
+      : "recording." + endingOf("", contentType);
+  const rawLength = res.headers.get("Content-Length");
+  const headerSize = rawLength ? Number(rawLength) : NaN;
+  const knownSize = Number.isSafeInteger(headerSize) && headerSize > 0;
+  if (rawLength && (!knownSize || headerSize > MAX_SIZE)) {
+    await res.body.cancel().catch(() => undefined);
+    throw new InvalidRecording("Invalid provider audio size.");
+  }
+
+  const body = res.body;
+  try {
+    const provisional = normalizeRecording({
+      ...record,
+      audio: { filename, size: knownSize ? headerSize : 1, contentType },
+    });
+    const origin =
+      !provisional.segments.length && !provisional.summary && env.APP_URL
+        ? new URL(https(env.APP_URL)).origin
+        : "";
+    const reserved = await reserve(env, user, s, provisional, attempt, true);
+    if (!reserved.claim || !reserved.id) {
+      await body.cancel().catch(() => undefined);
+      return reserved;
+    }
+
+    const { id, claim } = reserved;
+    const { upload } = await openClaim(env, user, s, id, claim, provisional);
+    const existingObject = await env.FILES.head(audioKey(id));
+    let parts: R2UploadedPart[] = [];
+    let finalManifest = provisional;
+
+    if (existingObject) {
+      await body.cancel().catch(() => undefined);
+      if (!knownSize) {
+        finalManifest = normalizeRecording({
+          ...record,
+          audio: { filename, size: existingObject.size, contentType },
+        });
+        const hash = await fingerprint(finalManifest, s.folderId);
+        await env.DB.batch([
+          env.DB.prepare("UPDATE meetings SET size = ? WHERE id = ? AND status = 'uploading'").bind(
+            existingObject.size,
+            id,
+          ),
+          env.DB.prepare(
+            "UPDATE recorder_items SET manifest_hash = ? WHERE meeting_id = ? AND claim_id = ?",
+          ).bind(hash, id, claim),
+        ]);
+      }
+    } else {
+      try {
+        const streamed = await uploadStream(body, upload, knownSize ? headerSize : undefined, (data) =>
+          inspect(contentType, data, true),
+        );
+        parts = streamed.parts;
+        if (!knownSize) {
+          finalManifest = normalizeRecording({
+            ...record,
+            audio: { filename, size: streamed.size, contentType },
+          });
+          const hash = await fingerprint(finalManifest, s.folderId);
+          await env.DB.batch([
+            env.DB.prepare("UPDATE meetings SET size = ? WHERE id = ? AND status = 'uploading'").bind(
+              streamed.size,
+              id,
+            ),
+            env.DB.prepare(
+              "UPDATE recorder_items SET manifest_hash = ? WHERE meeting_id = ? AND claim_id = ?",
+            ).bind(hash, id, claim),
+          ]);
+        }
+      } catch (e) {
+        await upload.abort().catch(() => undefined);
+        await env.DB.prepare(
+          `DELETE FROM meetings WHERE id=? AND upload_id=? AND status='uploading'
+          AND EXISTS (SELECT 1 FROM recorder_items WHERE meeting_id=meetings.id AND claim_id=? AND state='reserved')`,
+        )
+          .bind(id, upload.uploadId, claim)
+          .run();
+        throw e;
+      }
+    }
+    return await finish(env, user, s, id, claim, finalManifest, parts, origin);
+  } finally {
+    if (!body.locked) await body.cancel().catch(() => undefined);
   }
 }

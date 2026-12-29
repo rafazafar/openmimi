@@ -20,6 +20,7 @@ export type Manifest = {
   tags?: boolean;
   summaryChoice?: boolean;
   audioHosts?: boolean;
+  oauth?: boolean;
   credential?: string;
   paths: {
     id: string;

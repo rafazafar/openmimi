@@ -15,6 +15,7 @@ interface __BaseEnv_Env {
 	EMAIL_FROM: string;
 	APP_URL: string;
 	DISPATCH: DurableObjectNamespace<import("./index").Dispatch>;
+	PLAUD_LOCK: DurableObjectNamespace<import("./index").PlaudTokenLock>;
 	PROCESS: Workflow<Parameters<import("./index").ProcessMeeting['run']>[0]['payload']>;
 	RECORDER_SYNC: Workflow<Parameters<import("./index").SyncRecorders['run']>[0]['payload']>;
 	TRANSLATE: Workflow<Parameters<import("./index").TranslateMeeting['run']>[0]['payload']>;
@@ -22,7 +23,7 @@ interface __BaseEnv_Env {
 declare namespace Cloudflare {
 	interface GlobalProps {
 		mainModule: typeof import("./index");
-		durableNamespaces: "Dispatch";
+		durableNamespaces: "Dispatch" | "PlaudTokenLock";
 	}
 	interface Env extends __BaseEnv_Env {}
 }

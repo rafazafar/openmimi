@@ -1,4 +1,4 @@
-import { bounded, decode, https, UpstreamError } from "./http";
+import { bounded, decode, https, parseRetryAfter, UpstreamError } from "./http";
 import { check, field, list, object } from "./normalize";
 import type { Fields, HttpTransport, McpTransport } from "./ports";
 
@@ -22,8 +22,15 @@ export function mcpHttp(endpoint: string, token: string, http: HttpTransport = f
       body: message && JSON.stringify(message),
       signal: AbortSignal.any([AbortSignal.timeout(20000), ...(signal ? [signal] : [])]),
     });
-    if (!result.ok) throw new UpstreamError(result.status);
-    if (message?.method === "initialize") session = result.headers.get("Mcp-Session-Id") ?? "";
+    if (!result.ok) {
+      await result.body?.cancel().catch(() => undefined);
+      throw new UpstreamError(result.status, {
+        retryAfter: parseRetryAfter(result.headers.get("Retry-After")),
+        wwwAuthenticate: result.headers.get("WWW-Authenticate") ?? undefined,
+      });
+    }
+    const nextSession = result.headers.get("Mcp-Session-Id");
+    if (nextSession) session = nextSession;
     return result;
   }
   return {
@@ -46,6 +53,19 @@ export function mcpHttp(endpoint: string, token: string, http: HttpTransport = f
     },
   };
 }
+function parseSseEvent(event: string, id: unknown) {
+  const json = event
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("data:"))
+    .map((l) => l.slice(5))
+    .join("\n")
+    .trim();
+  if (!json || json === "[DONE]") return null;
+  const v = object(JSON.parse(json));
+  if (v.id === undefined && typeof v.method === "string") return null;
+  check(v.id === id && !v.method, "Unexpected MCP response.");
+  return v;
+}
 async function sse(body: ReadableStream<Uint8Array> | null, id: unknown) {
   check(body);
   const reader = body.getReader(),
@@ -55,21 +75,19 @@ async function sse(body: ReadableStream<Uint8Array> | null, id: unknown) {
   try {
     for (;;) {
       const { value, done } = await reader.read();
-      check(!done && (size += value.length) <= 4194304, "Missing MCP response.");
+      if (done) {
+        pending += decoder.decode();
+        const final = parseSseEvent(pending, id);
+        check(final, "Missing MCP response.");
+        return final;
+      }
+      check((size += value.length) <= 4194304, "Missing MCP response.");
       pending += decoder.decode(value, { stream: true });
       const events = pending.split(/\r?\n\r?\n/);
       pending = events.pop()!;
       for (const event of events) {
-        const json = event
-          .split(/\r?\n/)
-          .filter((l) => l.startsWith("data:"))
-          .map((l) => l.slice(5))
-          .join("\n");
-        if (!json) continue;
-        const v = object(JSON.parse(json));
-        if (v.id === undefined && typeof v.method === "string") continue;
-        check(v.id === id && !v.method, "Unexpected MCP response.");
-        return v;
+        const parsed = parseSseEvent(event, id);
+        if (parsed) return parsed;
       }
     }
   } finally {

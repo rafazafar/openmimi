@@ -37,7 +37,8 @@ await withBrowser(async (browser) => {
   const release = Promise.withResolvers();
   let failed = false;
   const uploads = [],
-    syncs = [];
+    syncs = [],
+    plaudOAuthCalls = [];
   const snap = async (name) => {
     if (process.env.SHOTS)
       await page.screenshot({ path: process.env.SHOTS + "/" + name + ".png", animations: "disabled" });
@@ -157,6 +158,18 @@ await withBrowser(async (browser) => {
       return route.fulfill({
         json: { connection: device, webhookUrl: url, webhookSecret: "one-time-proof" },
       });
+    }
+    if (path === "/api/integrations/plaud/plaud-oauth/sync") {
+      plaudOAuthCalls.push("sync");
+      const plaud = sources.find((s) => s.id === "plaud-oauth");
+      if (plaud) plaud.status = "syncing";
+      return route.fulfill({ status: 202, json: { jobId: "plaud-job", status: "syncing" } });
+    }
+    if (path === "/api/integrations/plaud/plaud-oauth/disconnect") {
+      plaudOAuthCalls.push("disconnect");
+      const idx = sources.findIndex((s) => s.id === "plaud-oauth");
+      if (idx >= 0) sources.splice(idx, 1);
+      return route.fulfill({ status: 204 });
     }
     return route.fulfill({ json: [] });
   });
@@ -460,6 +473,58 @@ await withBrowser(async (browser) => {
   await button(cloud, "Remove recorder").click();
   await button(dialog, "Remove recorder").click();
   await cloud.waitFor({ state: "detached" });
+
+  // Plaud OAuth setup pane (primary Sign in with Plaud + collapsed manual fallback) & connected management view.
+  await select("plaud");
+  await pick("plaud-mcp");
+  await button(form, "Sign in with Plaud").waitFor();
+  await form.getByText("Before you sign in").waitFor();
+  assert.equal(await form.getByLabel("API key or access token").isVisible(), false);
+  await form.getByText("Advanced: Manual MCP Token").click();
+  await form.getByLabel("API key or access token").waitFor();
+  await button(form, "Back").click();
+
+  const plaudOAuth = {
+    managedBy: "user",
+    provider: "plaud",
+    id: "plaud-oauth",
+    label: "Work Plaud",
+    paths: ["plaud-mcp"],
+    revision: 1,
+    options: { audioHosts: [] },
+    authMode: "oauth",
+    accountId: "u-plaud",
+    accountLabel: "rafa@plaud.test",
+    autoSync: true,
+    syncOptions: { initialLookbackDays: 30, preferOpenMimiTranscription: false },
+    lastSyncAt: Date.now() - 60000,
+    lastSyncSummary: { imported: 3, existing: 12, skipped: 0, failed: 0, at: Date.now() - 60000 },
+    cloud: true,
+    audio: true,
+    status: "active",
+    lastError: null,
+  };
+  sources.push(plaudOAuth);
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  const plaudCard = page.locator("#recorder-plaud-oauth");
+  await plaudCard.waitFor();
+  await plaudCard.getByText("Connected", { exact: true }).waitFor();
+  await plaudCard.getByText(/rafa@plaud\.test/).waitFor();
+  await plaudCard.getByText(/Imported 3 · Already imported 12/).waitFor();
+  await button(plaudCard, "Sync now").click();
+  await plaudCard.getByText("Syncing…").first().waitFor();
+  plaudOAuth.status = "needs_reconnect";
+  plaudOAuth.lastError = "invalid_grant";
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  await plaudCard.getByText("Needs reconnect", { exact: true }).waitFor();
+  await button(plaudCard, "Reconnect Plaud").waitFor();
+  await settings(plaudCard);
+  await button(plaudCard, "Disconnect").click();
+  await button(dialog, "Disconnect").click();
+  await plaudCard.waitFor({ state: "detached" });
+  assert.deepEqual(plaudOAuthCalls, ["sync", "disconnect"]);
+  await page.locator("#choice-omi").click();
+
   assert.deepEqual(errors, []);
   await button(group, start).click();
   await page.waitForFunction(() => window.streaming);

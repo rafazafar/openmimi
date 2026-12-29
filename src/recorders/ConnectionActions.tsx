@@ -2,7 +2,14 @@ import { manifests } from "../../shared/recorders/catalog";
 import { useState } from "react";
 import { webhookAddress, type Connection } from "../../shared/recorders/connections";
 import { ApiError } from "../api/transport";
-import { disconnect, issueBridge, revokeBridge, rotateWebhook, testConnection } from "../api/recorders";
+import {
+  disconnect,
+  disconnectPlaudOAuth,
+  issueBridge,
+  revokeBridge,
+  rotateWebhook,
+  testConnection,
+} from "../api/recorders";
 import { Confirm } from "../Confirm";
 import { T, when } from "../prefs";
 import { useApp } from "../store";
@@ -71,15 +78,41 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
     "The current bridge token will stop working immediately.",
     "現在のブリッジトークンは直ちに無効になります。",
   );
+  const oauth = s.authMode === "oauth";
   const rotate = T("Rotate secret", "シークレットを再発行"),
-    remove = T("Remove recorder", "登録を解除");
+    remove = oauth ? T("Disconnect", "接続を解除") : T("Remove recorder", "登録を解除");
+  const summaryText = s.lastSyncSummary
+    ? T(
+        `Imported ${s.lastSyncSummary.imported} · Already imported ${s.lastSyncSummary.existing}${s.lastSyncSummary.failed ? ` · Failed ${s.lastSyncSummary.failed}` : ""}`,
+        `新規 ${s.lastSyncSummary.imported} 件・既存 ${s.lastSyncSummary.existing} 件${s.lastSyncSummary.failed ? `・失敗 ${s.lastSyncSummary.failed} 件` : ""}`,
+      )
+    : null;
   return (
     <div className="recorder-actions">
-      {s.lastSyncAt && (
+      {(s.lastSyncAt || summaryText) && (
         <small>
-          {T("Last sync", "最終同期")} {when(s.lastSyncAt)}
+          {s.lastSyncAt && (
+            <>
+              {T("Last sync", "最終同期")} {when(s.lastSyncAt)}
+            </>
+          )}
+          {s.lastSyncAt && summaryText && " · "}
+          {summaryText}
         </small>
       )}
+      {oauth &&
+        s.status === "active" &&
+        s.lastSyncSummary &&
+        !s.lastSyncSummary.imported &&
+        !s.lastSyncSummary.existing &&
+        !s.lastSyncSummary.failed && (
+          <small>
+            {T(
+              "No recordings in this sync. Check Plaud Cloud Sync in the Plaud app. After upload, select Sync now.",
+              "今回の同期では録音が見つかりませんでした。Plaud アプリでクラウド同期を確認し、アップロード後に「今すぐ同期」を選択してください。",
+            )}
+          </small>
+        )}
       {s.hasWebhookSecret && !s.webhookUrl && (
         <p className="problem" role="status">
           {T(
@@ -88,9 +121,9 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
           )}
         </p>
       )}
-      {s.lastError && (
+      {(s.lastError || s.lastErrorDetail) && (
         <p className="problem" role="status">
-          {feedback(s.lastError)}
+          {s.lastErrorDetail || feedback(s.lastError)}
         </p>
       )}
       <details className="recorder-settings">
@@ -114,12 +147,18 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
             onClick={() =>
               confirm(
                 remove,
-                T(
-                  "Imported meetings stay. Deliveries and bridge access stop. Reconnecting can import duplicates.",
-                  "取り込んだ記録は残ります。配信とブリッジの利用は停止します。再接続すると重複して取り込む場合があります。",
-                ),
+                oauth
+                  ? T(
+                      "Imported meetings and audio stay in OpenMimi. Plaud tokens will be deleted and background syncing will stop.",
+                      "取り込んだ記録と音声は OpenMimi に残ります。Plaud のトークンは削除され、自動同期は停止します。",
+                    )
+                  : T(
+                      "Imported meetings stay. Deliveries and bridge access stop. Reconnecting can import duplicates.",
+                      "取り込んだ記録は残ります。配信とブリッジの利用は停止します。再接続すると重複して取り込む場合があります。",
+                    ),
                 async () => {
-                  await disconnect(s);
+                  if (oauth) await disconnectPlaudOAuth(s.id);
+                  else await disconnect(s);
                   if (manifests[s.provider].storageFiles) {
                     await forget(scope(session.me?.id ?? "everyone", s.id)).catch(() => {});
                   }

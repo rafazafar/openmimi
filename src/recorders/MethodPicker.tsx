@@ -38,10 +38,10 @@ export function methods() {
       ),
     ],
     "plaud-mcp": [
-      T("Import notes from Plaud", "Plaud のノートを取り込む"),
+      T("Connect Plaud Cloud", "Plaud Cloud と連携"),
       T(
-        "Turn on Cloud Sync in Plaud. Paste your Plaud MCP access token below.",
-        "Plaud のクラウド同期をオンにし、Plaud MCP のアクセストークンを貼り付けてください。",
+        "Sign in with your Plaud Personal account to automatically sync recordings, audio, transcripts, and notes.",
+        "Plaud の個人アカウントでサインインし、録音・音声・文字起こし・ノートを自動同期します。",
       ),
     ],
     "clip-usb": [
@@ -154,8 +154,8 @@ export function MethodPicker({
           "Comu アカウントから文字起こしと要約を選択するか、出力した音声ファイルを取り込みます。",
         ),
     plaud: T(
-      "Import transcripts and summaries from Plaud Cloud. For audio, choose a file from your device.",
-      "Plaud Cloud から文字起こしと要約を取り込みます。音声は端末からファイルを選択してください。",
+      "Sign in with Plaud to automatically sync recordings, audio, transcripts, and summaries from Plaud Cloud.",
+      "Plaud でサインインし、Plaud Cloud から録音・音声・文字起こし・要約を自動同期します。",
     ),
     omi: bluetooth
       ? T(

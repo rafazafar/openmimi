@@ -17,6 +17,7 @@ import {
   update,
 } from "./connections";
 import { proof, tokenHash } from "./crypto";
+import { testPlaudOAuthConnection } from "./plaud-sync";
 import { destination, managementBody, validate } from "./validation";
 
 export const management = new Hono<App>();
@@ -45,16 +46,24 @@ management.post(`${path}/test`, async (c) => {
   if (!(await env.RECORDER_LIMIT.limit({ key: "test/" + user.id })).success) throw limited();
   const connection = summary(env, row);
   async function status(error: Failure | null) {
-    const result = await queries
-      .testResult(env.DB, error ? "error" : "ready", error, row.id, row.user_id, row.revision)
-      .run();
+    const next =
+      error === "invalid_grant"
+        ? "needs_reconnect"
+        : error
+          ? "error"
+          : connection.authMode === "oauth"
+            ? "active"
+            : "ready";
+    const result = await queries.testResult(env.DB, next, error, row.id, row.user_id, row.revision).run();
     if (!result.meta.changes) throw stale();
   }
   try {
     validate({ label: row.label, options: connection.options }, [env.APP_URL, origin], connection);
     await destination(env.DB, user, row.folder_id);
     if (row.webhook_id) await readSecret(env, row, "webhook_secret");
-    if (connection.cloud)
+    if (connection.authMode === "oauth") {
+      await testPlaudOAuthConnection(env, row.id, user.id, c.req.raw.signal);
+    } else if (connection.cloud) {
       await probe(
         await resolveSource(env, row.id, user.id, "cloud", origin, {
           provider: row.provider,
@@ -62,6 +71,7 @@ management.post(`${path}/test`, async (c) => {
         }),
         c.req.raw.signal,
       );
+    }
   } catch (e) {
     const failure = classify(e);
     if (failure === "configuration_changed") throw stale();
@@ -81,7 +91,11 @@ management.post(`${path}/test`, async (c) => {
   return c.json({
     ok: true,
     checked: connection.cloud ? "vendor" : "configuration",
-    connection: { ...connection, status: "ready", lastError: null },
+    connection: {
+      ...connection,
+      status: connection.authMode === "oauth" ? "active" : "ready",
+      lastError: null,
+    },
   });
 });
 async function confirmed(c: Context<App>) {

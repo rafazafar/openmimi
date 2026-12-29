@@ -3,9 +3,24 @@ import { check, field, JSON_LIMIT } from "./normalize";
 import type { HttpTransport } from "./ports";
 import type { Query } from "./types";
 
+export function parseRetryAfter(value: string | null, now = Date.now): number | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? Math.max(0, parsed - now()) : undefined;
+}
+
 export class UpstreamError extends Error {
-  constructor(readonly status: number) {
-    super(status === 401 ? "Reconnect the recorder." : "Recorder request failed.");
+  readonly retryAfter?: number;
+  readonly wwwAuthenticate?: string;
+  constructor(
+    readonly status: number,
+    options?: { retryAfter?: number; wwwAuthenticate?: string; message?: string },
+  ) {
+    super(options?.message ?? (status === 401 ? "Reconnect the recorder." : "Recorder request failed."));
+    this.retryAfter = options?.retryAfter;
+    this.wwwAuthenticate = options?.wwwAuthenticate;
   }
 }
 export function https(address: string) {

@@ -1,11 +1,13 @@
 import { hasWebhook, catalog, cloudPath, manifests } from "../../shared/recorders/catalog";
 import {
   credentialKeys,
+  defaultPlaudSyncOptions,
   defaults,
   sameTools,
   toolFields,
   type Connection,
   type Options,
+  type PlaudSyncOptions,
 } from "../../shared/recorders/connections";
 import type { EssentialTools } from "../../shared/recorders/providers/essential/adapter";
 import { bounded, https } from "../../shared/recorders/http";
@@ -141,8 +143,32 @@ export function credentials(provider: Provider, input: unknown) {
   return { [key]: value };
 }
 
+function validateSyncOptions(input: unknown, previous?: PlaudSyncOptions): PlaudSyncOptions {
+  const base = previous ?? defaultPlaudSyncOptions;
+  const data = fields(input, ["initialLookbackDays", "preferOpenMimiTranscription"]);
+  const initialLookbackDays =
+    "initialLookbackDays" in data ? Number(data.initialLookbackDays) : base.initialLookbackDays;
+  if (!Number.isSafeInteger(initialLookbackDays) || initialLookbackDays < 1 || initialLookbackDays > 365) {
+    throw invalid();
+  }
+  const preferOpenMimiTranscription =
+    "preferOpenMimiTranscription" in data
+      ? data.preferOpenMimiTranscription
+      : base.preferOpenMimiTranscription;
+  if (typeof preferOpenMimiTranscription !== "boolean") throw invalid();
+  return { initialLookbackDays, preferOpenMimiTranscription };
+}
+
 export function validate(input: unknown, origins: (string | undefined)[], old?: Connection) {
-  const b = fields(input, ["label", "paths", "options", "credentials", old ? "revision" : "provider"]);
+  const allowedKeys = [
+    "label",
+    "paths",
+    "options",
+    "credentials",
+    ...(old?.authMode === "oauth" ? ["autoSync", "syncOptions"] : []),
+    old ? "revision" : "provider",
+  ];
+  const b = fields(input, allowedKeys);
   if (old && !Object.keys(b).some((k) => k !== "revision")) throw invalid();
   if ("revision" in b) {
     if (!Number.isSafeInteger(b.revision) || Number(b.revision) < 1) throw invalid();
@@ -158,18 +184,32 @@ export function validate(input: unknown, origins: (string | undefined)[], old?: 
     .map((d) => d.id);
   if (paths.length !== selected.length) throw pathError();
   const o = options(b.options === undefined ? {} : b.options, old?.options);
+  const isOAuth = old?.authMode === "oauth";
+  if (isOAuth && b.credentials !== undefined) throw invalid();
+  const autoSync =
+    isOAuth && "autoSync" in b
+      ? typeof b.autoSync === "boolean"
+        ? b.autoSync
+        : (() => {
+            throw invalid();
+          })()
+      : old?.autoSync;
+  const syncOptions =
+    isOAuth && "syncOptions" in b
+      ? validateSyncOptions(b.syncOptions, old?.syncOptions ?? undefined)
+      : (old?.syncOptions ?? undefined);
   const secret = b.credentials == null ? b.credentials : credentials(provider, b.credentials);
   const saved = secret === undefined ? !!old?.hasCredentials : !!secret;
   const has = (path: string) => paths.includes(path);
   const path = cloudPath(provider, paths),
     manifest = manifests[provider];
   const dual = path?.runtime === "both";
-  const required = !!path && (!dual || !o.local);
+  const required = !isOAuth && !!path && (!dual || !o.local);
   const mappingChanged = old && !sameTools(o.tools, old.options.tools);
   if ((required && !saved) || (mappingChanged && !secret))
     throw new RecorderError(400, "missing_credential", "Enter a recorder key or token.");
   if (
-    (!dual && (o.local || (!required && saved))) ||
+    (!dual && (o.local || (!isOAuth && !required && saved))) ||
     ((!path || !manifest.audioHosts) && o.audioHosts.length)
   )
     throw invalid();
@@ -193,5 +233,5 @@ export function validate(input: unknown, origins: (string | undefined)[], old?: 
         : o.model || o.firmware
   )
     throw pathError();
-  return { label, provider, paths, options: o, secret, push };
+  return { label, provider, paths, options: o, secret, push, autoSync, syncOptions };
 }

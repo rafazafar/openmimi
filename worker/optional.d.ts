@@ -3,6 +3,7 @@ interface __BaseEnv_Env {
   DISCORD_TOKEN?: string;
   DISCORD_PUBLIC_KEY?: string;
   ENCRYPTION_KEY?: string;
+  INTEGRATION_ENCRYPTION_KEY?: string;
   RECORDER_SOURCES?: string;
   RECORDER_CREDENTIALS?: string;
   ELEVENLABS_API_KEY?: string;

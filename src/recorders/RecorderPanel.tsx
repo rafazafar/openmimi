@@ -1,6 +1,7 @@
+import { flushSync } from "react-dom";
 import { syncRequest, waitForImport, type Report } from "./model/sync";
 import { manifests } from "../../shared/recorders/catalog";
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   IngestResult,
   NormalizedRecording,
@@ -9,7 +10,7 @@ import type {
 } from "../../shared/recorders/types";
 import { folderPath } from "../../shared/library";
 import { ApiError } from "../api/transport";
-import { recorderRequest, sendRecording } from "../api/recorders";
+import { recorderRequest, sendRecording, startPlaudOAuth, syncPlaudOAuth } from "../api/recorders";
 import { T } from "../prefs";
 import { Row } from "../SettingsControls";
 import { useApp } from "../store";
@@ -28,7 +29,7 @@ export function RecorderPanel({
   adapters: RecorderDescriptor[];
   onWorking(id?: string): void;
 }) {
-  const { attempt, folders, session } = useApp(),
+  const { attempt, changed, folders, say, session } = useApp(),
     [busy, setBusy] = useState(false),
     [audio, setAudio] = useState(false),
     [progress, setProgress] = useState("");
@@ -37,6 +38,14 @@ export function RecorderPanel({
   const [empty, setEmpty] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [pending, setPending] = useState<NormalizedRecording>();
+  const oauth = source.managedBy === "user" && source.authMode === "oauth";
+  const oauthSyncing = oauth && source.status === "syncing";
+  const oauthNeedsReconnect = oauth && source.status === "needs_reconnect";
+  useEffect(() => {
+    if (!oauthSyncing) return;
+    const timer = window.setInterval(changed, 4000);
+    return () => window.clearInterval(timer);
+  }, [oauthSyncing, changed]);
   useLayoutEffect(() => {
     if (!(busy || capturing || pending)) return;
     onWorking(source.id);
@@ -156,19 +165,88 @@ export function RecorderPanel({
         })();
     return record ? [await upload(record, started)] : [];
   };
+  const triggerOAuthSync = async () => {
+    setBusy(true);
+    await attempt(async () => {
+      try {
+        await syncPlaudOAuth(source.id);
+        say(T("Plaud sync started.", "Plaud の同期を開始しました。"));
+      } catch (error) {
+        if (error instanceof ApiError && error.code) throw new Error(feedback(error));
+        throw error;
+      } finally {
+        changed();
+      }
+    });
+    setBusy(false);
+  };
+  const reconnectOAuth = async () => {
+    setBusy(true);
+    await attempt(async () => {
+      try {
+        const { authorizeUrl } = await startPlaudOAuth({ connectionId: source.id });
+        // Release the unsaved-recording warning before leaving for Plaud.
+        flushSync(() => setBusy(false));
+        window.location.assign(authorizeUrl);
+      } catch (error) {
+        if (error instanceof ApiError && error.code) throw new Error(feedback(error));
+        throw error;
+      }
+    });
+    setBusy(false);
+  };
+  const oauthBadge = oauth ? (
+    <span
+      className={
+        "plaud-badge " +
+        (oauthNeedsReconnect || source.status === "error" ? "bad" : oauthSyncing ? "syncing" : "ok")
+      }
+    >
+      {oauthNeedsReconnect
+        ? T("Needs reconnect", "再接続が必要")
+        : oauthSyncing
+          ? T("Syncing…", "同期中…")
+          : source.status === "error"
+            ? T("Error", "エラー")
+            : T("Connected", "接続済み")}
+    </span>
+  ) : null;
   return (
     <>
       <Row
-        name={source.label}
+        name={
+          oauth ? (
+            <span className="plaud-title">
+              {source.label}
+              {oauthBadge}
+            </span>
+          ) : (
+            source.label
+          )
+        }
         off={!adapters.length}
         hint={
           <>
+            {oauth && source.accountLabel && (
+              <>
+                {T(`Account: ${source.accountLabel}`, `アカウント　${source.accountLabel}`)}
+                <br />
+              </>
+            )}
             {adapters.length
               ? T(`Save to ${destination}`, `保存先　${destination}`)
               : T(
                   "Needs attention. Ask your administrator to check the settings.",
                   "管理者に設定の確認を依頼してください。",
                 )}
+            {oauth && (
+              <>
+                {" · "}
+                {source.autoSync
+                  ? T("Auto-sync every 15 min", "15 分ごとに自動同期")
+                  : T("Manual sync only", "手動同期のみ")}
+              </>
+            )}
             <br />
             {(clip || okf || source.audio || device) &&
               (session.workspace?.newRecords === "private" && session.accounts
@@ -231,12 +309,32 @@ export function RecorderPanel({
           </span>
         ) : capturing ? null : (
           <span className="picture">
-            {source.cloud && manifests[source.provider].preview && !notes && (
+            {oauth && oauthNeedsReconnect && (
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy}
+                onClick={() => void reconnectOAuth()}
+              >
+                {T("Reconnect Plaud", "Plaud を再接続")}
+              </button>
+            )}
+            {oauth && !oauthNeedsReconnect && (
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy || oauthSyncing}
+                onClick={() => void triggerOAuthSync()}
+              >
+                {oauthSyncing ? T("Syncing…", "同期中…") : T("Sync now", "今すぐ同期")}
+              </button>
+            )}
+            {!oauth && source.cloud && manifests[source.provider].preview && !notes && (
               <button className="button primary" onClick={() => void browse()}>
                 {T("Choose notes", "ノートを選択")}
               </button>
             )}
-            {source.cloud && !manifests[source.provider].preview && (
+            {!oauth && source.cloud && !manifests[source.provider].preview && (
               <>
                 {source.audio && (
                   <label className="inline-check">

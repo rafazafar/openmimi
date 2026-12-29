@@ -1,12 +1,15 @@
 import { hasWebhook, cloudPath, manifests } from "../../shared/recorders/catalog";
 import {
   credentialKeys,
+  defaultPlaudSyncOptions,
   defaults,
   sameTools,
+  type AuthMode,
   type Connection,
   type Create,
   type Edit,
   type Options,
+  type PlaudSyncOptions,
 } from "../../shared/recorders/connections";
 import { jensenFilters } from "../../shared/recorders/protocols/jensen";
 import { pocketFirmware } from "../../shared/recorders/protocols/pocketLibre";
@@ -23,6 +26,9 @@ export function initial(provider: Provider, old?: Connection) {
     token: "",
     clear: false,
     saved: !!old?.hasCredentials,
+    authMode: (old?.authMode ?? "manual") as AuthMode,
+    autoSync: old?.autoSync ?? true,
+    syncOptions: { ...(old?.syncOptions ?? defaultPlaudSyncOptions) } as PlaudSyncOptions,
     originalEndpoint: old?.options.endpoint,
     originalTools: old?.options.tools,
   };
@@ -34,11 +40,13 @@ export function visible(d: Draft) {
     manifest = manifests[d.provider];
   const dual = path?.runtime === "both",
     essential = !!path && !!manifest.toolMapping;
-  const auth = !!path;
+  const oauth = !!path && !!manifest.oauth;
+  const auth = !!path && d.authMode !== "oauth";
   const hosted = auth && (!!d.token || (d.saved && !d.clear));
   return {
     dual,
     essential,
+    oauth,
     auth,
     hosted,
     endpoint: essential || (!!path && !!manifest.endpoint && (hosted || !d.options.local)),
@@ -51,13 +59,9 @@ export function visible(d: Draft) {
 export function complete(d: Draft) {
   const v = visible(d),
     o = d.options;
-  if (
-    (v.auth && d.token && !d.token.trim()) ||
-    !d.label.trim() ||
-    !d.paths.length ||
-    (v.push && !o.uid?.trim())
-  )
-    return false;
+  if (!d.label.trim() || !d.paths.length || (v.push && !o.uid?.trim())) return false;
+  if (d.authMode === "oauth") return true;
+  if (v.auth && d.token && !d.token.trim()) return false;
   if (v.auth && !v.hosted && !(v.dual && o.local)) return false;
   if (v.endpoint && (!o.endpoint || (!d.token && o.endpoint !== d.originalEndpoint))) return false;
   if (
@@ -76,7 +80,7 @@ export function payload(d: Draft): Create {
   const options: Options = {
     ...defaults,
     folderId: o.folderId,
-    local: v.dual && o.local,
+    local: v.dual && d.authMode !== "oauth" && o.local,
     uid: v.push ? o.uid : null,
     organization: v.push && manifests[d.provider].webhookMode === "organization" ? o.organization : null,
     audioHosts: v.pocket ? d.hosts.split(/[,\s]+/).filter(Boolean) : [],
@@ -88,8 +92,14 @@ export function payload(d: Draft): Create {
     experimental: v.dock && o.experimental,
   };
   const data: Create = { provider: d.provider, label: d.label.trim(), paths: d.paths, options };
-  if (v.auth && d.token) data.credentials = { [credentialKeys[d.provider]!]: d.token };
-  else if (d.saved && (d.clear || !v.auth)) data.credentials = null;
+  if (d.authMode === "oauth") {
+    data.autoSync = d.autoSync;
+    data.syncOptions = d.syncOptions;
+  } else if (v.auth && d.token) {
+    data.credentials = { [credentialKeys[d.provider]!]: d.token };
+  } else if (d.saved && (d.clear || !v.auth)) {
+    data.credentials = null;
+  }
   return data;
 }
 export function patch(d: Draft, revision: number): Edit {

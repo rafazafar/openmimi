@@ -4,6 +4,7 @@ import type {
   Create,
   Edit,
   Issued,
+  PlaudSyncOptions,
   Rotation,
   Saved,
   Summary as RecorderSource,
@@ -73,3 +74,26 @@ export const issueBridge = (s: Connection) =>
 export const revokeBridge = (s: Connection) =>
   manage<void>("/" + s.id + "/bridge-token", "DELETE", undefined, s.revision);
 export const disconnect = (s: Connection) => manage<void>("/" + s.id, "DELETE", undefined, s.revision);
+
+export async function startPlaudOAuth(data: {
+  connectionId?: string;
+  label?: string;
+  folderId?: string | null;
+  autoSync?: boolean;
+  syncOptions?: Partial<PlaudSyncOptions>;
+}) {
+  return (await call(checkedPath("POST", "/integrations/plaud/start"), "POST", data)).json() as Promise<{
+    authorizeUrl: string;
+    redirectUri: string;
+  }>;
+}
+
+export async function syncPlaudOAuth(id: string) {
+  return (
+    await call(checkedPath("POST", "/integrations/plaud/" + id + "/sync"), "POST", {})
+  ).json() as Promise<{ jobId: string; status: "syncing" }>;
+}
+
+export async function disconnectPlaudOAuth(id: string) {
+  await call(checkedPath("POST", "/integrations/plaud/" + id + "/disconnect"), "POST", {});
+}

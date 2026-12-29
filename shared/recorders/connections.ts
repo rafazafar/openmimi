@@ -51,15 +51,40 @@ export const defaults: Options = {
   unofficial: false,
   experimental: false,
 };
+export type AuthMode = "manual" | "oauth";
+export type PlaudSyncOptions = {
+  preferOpenMimiTranscription: boolean;
+  initialLookbackDays: number;
+};
+export type SyncSummary = {
+  imported: number;
+  existing: number;
+  skipped: number;
+  failed: number;
+  at: number;
+};
+export const defaultPlaudSyncOptions: PlaudSyncOptions = {
+  preferOpenMimiTranscription: false,
+  initialLookbackDays: 30,
+};
 export type Create = {
   provider: Provider;
   label: string;
   paths: string[];
   options?: Partial<Options>;
   credentials?: Record<string, string | null> | null;
+  autoSync?: boolean;
+  syncOptions?: Partial<PlaudSyncOptions>;
 };
 export type Edit = Partial<Omit<Create, "provider">> & { revision?: number };
-export type Failure = "reconnect" | "unsupported" | "unavailable" | "destination" | "encryption";
+export type Failure =
+  | "reconnect"
+  | "unsupported"
+  | "unavailable"
+  | "destination"
+  | "encryption"
+  | "invalid_grant"
+  | "rate_limited";
 type Base = {
   id: string;
   label: string;
@@ -73,10 +98,18 @@ type Base = {
   lastSyncAt: number | null;
   lastError: Failure | null;
 };
+export type ConnectionStatus = "untested" | "ready" | "active" | "syncing" | "needs_reconnect" | "error";
 export type Connection = Base & {
   managedBy: "user";
-  status: "untested" | "ready" | "error";
+  status: ConnectionStatus;
   options: Options;
+  authMode?: AuthMode;
+  accountId?: string | null;
+  accountLabel?: string | null;
+  autoSync?: boolean;
+  syncOptions?: PlaudSyncOptions | null;
+  lastSyncSummary?: SyncSummary | null;
+  lastErrorDetail?: string | null;
   revision: number;
   createdAt: number;
   updatedAt: number;
