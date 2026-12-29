@@ -366,4 +366,18 @@ for (const [pkg, file, name] of [
   copyFileSync("node_modules/" + pkg + "/files/" + file + ".woff2", "public/" + name + ".woff2");
   copyFileSync("node_modules/" + pkg + "/LICENSE", "public/" + name + "-license.txt");
 }
-await build({ entryPoints: ["src/site.js"], bundle: true, minify: true, outfile: "public/site.js" });
+await build({
+  entryPoints: ["src/site.js"],
+  external: ["/woolly.js"],
+  bundle: true,
+  minify: true,
+  outfile: "public/site.js",
+});
+await build({
+  entryPoints: ["src/woolly.ts"],
+  bundle: true,
+  loader: { ".css": "text" },
+  minify: true,
+  format: "esm",
+  outfile: "public/woolly.js",
+});

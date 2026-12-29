@@ -15,3 +15,9 @@ Commit the generated HTML, JavaScript, fonts and sitemap in `public/` with the s
 Check all three languages at desktop and phone widths. Select each timestamp in the sample meeting. Check the links and privacy pages with JavaScript disabled. Test the optional read-aloud control on a device with a speech voice for the selected language.
 
 See [credits](public/credits.txt) for artwork, type and code sources.
+
+## January 2027
+
+Run `npm ci` at the repository root to install Playwright. In `site`, run `npm test` with `CHROME` set to the Chrome executable. The tests use the built site and a browser clock. Set `LIVE=1` to check the public site with the same clock. The clock changes only in the test browser.
+
+The site loads the game from January 1 at 00:00 through January 31, 2027, Japan time. It saves completion in local storage for this browser and site. All three languages use the same entry.

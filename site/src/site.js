@@ -1,7 +1,10 @@
+import { scheduleWoolly } from "./season.mjs";
 import { animateHome } from "./motion.mjs";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
+
+scheduleWoolly();
 
 const menus = [...document.querySelectorAll("header details")];
 document.addEventListener("click", (e) => {

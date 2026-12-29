@@ -1156,3 +1156,35 @@ html.lenis body {
     left: -4%;
   }
 }
+
+#woolly-replay {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+#woolly-replay:hover {
+  background: #ffffff80;
+}
+#woolly-replay svg {
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 1150px) {
+  header:has(#woolly-replay:not([hidden])) {
+    gap: 8px;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 74px;
+  }
+}
+@media (max-width: 365px) {
+  header:has(#woolly-replay:not([hidden])) .language summary svg {
+    display: none;
+  }
+}
