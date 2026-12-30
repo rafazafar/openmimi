@@ -228,11 +228,17 @@ export function useTranslation(m: Meeting | null, edits: boolean, reload: () => 
       />
     </div>
   );
+  const displayName = !language ? T("Original", "原文") : only ? nameOf(language) : T("Bilingual", "対訳");
   const display = near && (
     <Menu label={T("Transcript display", "文字起こしの表示")} items={items}>
-      <button type="button" className="display-mode">
+      <button
+        type="button"
+        className="display-mode"
+        aria-label={displayName}
+        title={T("Transcript display", "文字起こしの表示")}
+      >
         <Icon n="translate" size={14} />
-        {!language ? T("Original", "原文") : only ? nameOf(language) : T("Bilingual", "対訳")}
+        <span>{displayName}</span>
         <Icon n="down" size={12} />
       </button>
     </Menu>

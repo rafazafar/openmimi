@@ -356,3 +356,8 @@ An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to Ele
 ## License
 
 [MIT](LICENSE)
+
+The interface uses [Solar icons by 480 Design](https://www.figma.com/community/file/1166831539721848736)
+via [Iconify](https://icon-sets.iconify.design/solar/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The app uses [GSAP](https://gsap.com/standard-license/) for transitions
+and [Lenis](https://github.com/darkroomengineering/lenis) for mouse wheel scrolling in the navigation panel.

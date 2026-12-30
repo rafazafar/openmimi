@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { session, user } from "../factories/user.mjs";
-import { recorderPage, withBrowser } from "../helpers/browser.mjs";
+import { checkSelectionTarget, recorderPage, withBrowser } from "../helpers/browser.mjs";
 
 // Only the browser's BLE boundary is simulated. Use the production picker, protocol,
 // integrity checks, upload client and UI, with no radio or network access.
@@ -504,6 +504,8 @@ await withBrowser(async (browser) => {
   assert.equal(await page.locator(".doway-row").count(), 6);
   assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 2);
   assert.equal(await page.locator('a[href="/m/prior"]').count(), 1);
+  await checkSelectionTarget(master);
+  await checkSelectionTarget(file("18:52:52"));
   await master.check();
   assert.equal(await page.locator(".doway-row input:checked").count(), 4);
   await bulk.selectOption("design");
@@ -523,6 +525,7 @@ await withBrowser(async (browser) => {
   await master.check();
   assert.equal(await page.locator(".doway-row input:checked").count(), 2);
   await master.uncheck();
+  await checkSelectionTarget(file("15:15:39"));
   await file("15:15:39").check();
   await snapshot("cleanup");
   await button("Free up space").click();
@@ -544,6 +547,12 @@ await withBrowser(async (browser) => {
   await page.setViewportSize({ width: 375, height: 810 });
   await fit();
   await snapshot("phone");
+  await checkSelectionTarget(master);
+  await checkSelectionTarget(file("18:34:07"));
+  await file("18:34:07").click({ position: { x: 3, y: 3 } });
+  assert.equal(await file("18:34:07").isChecked(), false);
+  await file("18:34:07").click({ position: { x: 41, y: 41 } });
+  assert(await file("18:34:07").isChecked());
   const beforeLoss = await state();
   await mode("offline");
   await button("Import 2 recordings").click();
@@ -863,6 +872,7 @@ await withBrowser(async (browser) => {
   await snapshot("narrow");
   await importedTab.click();
   await fit();
+  await checkSelectionTarget(file("18:34:07"));
   await file("18:34:07").check();
   await fit();
   await snapshot("cleanup-ja");

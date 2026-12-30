@@ -1,13 +1,8 @@
 import { botError, StopBot } from "./Runners";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Icon as Solar } from "@iconify/react/offline";
+import globe from "@iconify-icons/solar/global-linear";
+import arrow from "@iconify-icons/solar/alt-arrow-down-linear";
 import { saveVersion, selectVersion } from "../shared/summaryVersions";
 import type { Bookmark } from "../shared/notes";
 import { readLink } from "../shared/links";
@@ -35,7 +30,7 @@ import { AttachmentsDialog, BookmarksPanel, CommentsPanel, type Target, useKinds
 import { Player } from "./Player";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { length, message, said, spokenName, T, usePrefs, when, words } from "./prefs";
-import { Sidebar } from "./Shell";
+import { Corner, NavigationDrawer } from "./Shell";
 import { seenName, useApp } from "./store";
 import { type Jump, type Seeking, type SpeakerSuggestion, Transcript } from "./Transcript";
 import { useTranslation, withTranslation } from "./Translate";
@@ -54,7 +49,7 @@ import {
   SharedTag,
   Star,
   Tabs,
-  useEscape,
+  useWide,
 } from "./ui";
 
 /** What is open next to the transcript. The minutes move in with the transcript when something else takes their place. */
@@ -156,8 +151,6 @@ export function MeetingPage({ id }: { id: string }) {
     };
   }, [working, load, changed]);
 
-  useEscape(nav, () => setNav(false));
-
   /** Runs a change, then shows what the server now holds. */
   const change = useCallback(
     async (job: Promise<unknown>) => {
@@ -174,6 +167,7 @@ export function MeetingPage({ id }: { id: string }) {
     [load, changed, say],
   );
 
+  const wide = useWide();
   const seek = useCallback((t: number) => {
     const a = audio.current;
     if (a) {
@@ -188,9 +182,9 @@ export function MeetingPage({ id }: { id: string }) {
       setTime(t);
       setTab("transcript");
       setJump((j) => ({ t, n: j.n + 1 }));
-      if (!matchMedia(WIDE).matches) setSide("minutes");
+      if (!wide) setSide("minutes");
     },
-    [seek],
+    [seek, wide],
   );
   const speakers = useMemo(
     () =>
@@ -215,7 +209,8 @@ export function MeetingPage({ id }: { id: string }) {
     hasText = Boolean(m?.segments.length),
     kept = m !== null && m.stored && m.status !== "uploading",
     edits = m?.level === 2,
-    settled = m !== null && edits && !working && m.status !== "uploading";
+    settled = m !== null && edits && !working && m.status !== "uploading",
+    canTranscribe = settled && (kept || !!m.link);
   useEffect(() => {
     let stale = false;
     accountApi
@@ -269,15 +264,18 @@ export function MeetingPage({ id }: { id: string }) {
     m && m.timed !== false && (m.stored || m.link)
       ? m.segments.findLastIndex((s) => s.start <= time + 0.05)
       : -1;
-  const again = () =>
+  const transcribeWith = (choice: Language) =>
     show(
       <AgainDialog
-        language={m!.language}
+        language={choice}
         hasText={hasText || !!m?.summary}
         namedSpeakers={Object.keys(m?.speakers ?? {}).length}
         onRun={(l) => void change(meetingsApi.transcribe(id, l))}
       />,
     );
+  const again = () => {
+    if (m) transcribeWith(m.language);
+  };
   const copy = () =>
     void navigator.clipboard.writeText(exportMeeting(asShown(), "md", words())).then(
       () => {
@@ -307,7 +305,7 @@ export function MeetingPage({ id }: { id: string }) {
   }, []);
   const find = () => {
       setTab("transcript");
-      if (!matchMedia(WIDE).matches) setSide("minutes");
+      if (!wide) setSide("minutes");
       setFinding(true);
     },
     attach = () =>
@@ -419,8 +417,7 @@ export function MeetingPage({ id }: { id: string }) {
         run={change}
       />
     );
-  const wide = useWide(),
-    together = !beside || !wide,
+  const together = !beside || !wide,
     panel = PANELS().find(([k]) => k === side),
     shut = () => setSide("minutes"),
     tone = (s: string) => speakers.indexOf(s) % 6;
@@ -434,15 +431,13 @@ export function MeetingPage({ id }: { id: string }) {
   );
   return (
     <div className={`meeting ${side ? "" : "no-side"}`}>
-      {nav && <div className="scrim" onClick={() => setNav(false)} />}
-      <div className={`drawer ${nav ? "open" : ""}`} inert={!nav}>
-        <Sidebar />
-      </div>
+      {nav && <NavigationDrawer close={() => setNav(false)} />}
       <header>
         <IconButton
           icon="menu"
           label={T("Menu", "メニュー")}
           aria-expanded={nav}
+          aria-haspopup="dialog"
           onClick={() => setNav(!nav)}
         />
         <div className="about">
@@ -475,7 +470,7 @@ export function MeetingPage({ id }: { id: string }) {
                 <FileIcon type={m.contentType} />
                 <span>{when(m.createdAt)}</span>
                 {m.duration !== null && <span>{length(m.duration)}</span>}
-                <span>{spokenName(m.language)}</span>
+                {wide && <span>{spokenName(m.language)}</span>}
               </p>
             )}
             {m?.isPublic && <SharedTag />}
@@ -565,12 +560,11 @@ export function MeetingPage({ id }: { id: string }) {
                 },
                 !!m.summary && { label: T("Copy minutes", "議事録をコピー"), icon: "copy", run: copyMinutes },
                 hasText && { label: T("Copy all", "すべてコピー"), icon: "copy", run: copy },
-                settled &&
-                  (kept || !!m.link) && {
-                    label: T("Re-transcribe", "再度文字起こし"),
-                    icon: "redo",
-                    run: again,
-                  },
+                canTranscribe && {
+                  label: T("Re-transcribe", "再度文字起こし"),
+                  icon: "redo",
+                  run: again,
+                },
                 null,
                 shareItem(actions, "meetings", m),
                 hasText && { label: T("Find & replace", "検索と置換"), icon: "replace", run: find },
@@ -707,15 +701,31 @@ export function MeetingPage({ id }: { id: string }) {
           aria-label={together && tab === "minutes" ? T("Minutes", "議事録") : T("Transcript", "文字起こし")}
         >
           {together && (
-            <Tabs
-              value={tab}
-              onChange={setTab}
-              label={T("View", "表示")}
-              options={[
-                ["transcript", T("Transcript", "文字起こし")],
-                ["minutes", T("Minutes", "議事録")],
-              ]}
-            />
+            <div className="script-tabs">
+              <Tabs
+                value={tab}
+                onChange={setTab}
+                label={T("View", "表示")}
+                options={[
+                  ["transcript", T("Transcript", "文字起こし")],
+                  ["minutes", T("Minutes", "議事録")],
+                ]}
+              />
+              {!wide && tab === "transcript" && m && (
+                <div className="script-actions">
+                  {translation.display}
+                  {canTranscribe ? (
+                    <SpokenPicker language={m.language} choose={transcribeWith} />
+                  ) : (
+                    <small>
+                      {m.importedTranscript
+                        ? T("Imported transcript", "取り込んだ文字起こし")
+                        : spokenName(m.language)}
+                    </small>
+                  )}
+                </div>
+              )}
+            </div>
           )}
           {/* One place for both tabs, so that switching does not load the video again. */}
           {picture && (
@@ -741,46 +751,50 @@ export function MeetingPage({ id }: { id: string }) {
             )
           ) : (
             <>
-              <div className="by">
-                {hasText && (
-                  <span>
-                    {m.importedTranscript ? (
-                      T("Imported transcript", "取り込んだ文字起こし")
-                    ) : (
-                      <>
-                        {T("Transcript by", "文字起こし:")}{" "}
-                        <b>
-                          {session.speechModel &&
-                          !["scribe_v3", "@cf/deepgram/nova-3"].includes(session.speechModel)
-                            ? session.speechModel
-                            : ENGINES[session.speech]}
-                        </b>
-                      </>
-                    )}
-                  </span>
-                )}
-                {settled && (kept || m.link) && (
-                  <button
-                    type="button"
-                    className="link"
-                    aria-label={T("Re-transcribe", "再度文字起こし")}
-                    onClick={again}
-                  >
-                    <Icon n="redo" size={14} />
-                    {T("Re-transcribe", "再度文字起こし")}
-                  </button>
-                )}
-                {!edits ? (
-                  <small>{T("View only", "閲覧のみ")}</small>
-                ) : (
-                  hasText &&
-                  !working &&
-                  !m.translations.length && (
-                    <small>{T("Double-click the transcript to edit", "ダブルクリックで編集できます")}</small>
-                  )
-                )}
-                {translation.display}
-              </div>
+              {wide && (
+                <div className="by">
+                  {hasText && (
+                    <span>
+                      {m.importedTranscript ? (
+                        T("Imported transcript", "取り込んだ文字起こし")
+                      ) : (
+                        <>
+                          {T("Transcript by", "文字起こし:")}{" "}
+                          <b>
+                            {session.speechModel &&
+                            !["scribe_v3", "@cf/deepgram/nova-3"].includes(session.speechModel)
+                              ? session.speechModel
+                              : ENGINES[session.speech]}
+                          </b>
+                        </>
+                      )}
+                    </span>
+                  )}
+                  {canTranscribe && (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={T("Re-transcribe", "再度文字起こし")}
+                      onClick={again}
+                    >
+                      <Icon n="redo" size={14} />
+                      {T("Re-transcribe", "再度文字起こし")}
+                    </button>
+                  )}
+                  {!edits ? (
+                    <small>{T("View only", "閲覧のみ")}</small>
+                  ) : (
+                    hasText &&
+                    !working &&
+                    !m.translations.length && (
+                      <small>
+                        {T("Double-click the transcript to edit", "ダブルクリックで編集できます")}
+                      </small>
+                    )
+                  )}
+                  {translation.display}
+                </div>
+              )}
               {translation.bar}
               {m.status === "transcribing" && (
                 <div className="waiting" role="status">
@@ -901,6 +915,7 @@ export function MeetingPage({ id }: { id: string }) {
             />
           ))}
         </div>
+        <Corner />
         {m &&
           m.status !== "uploading" &&
           (m.stored || embed
@@ -941,17 +956,41 @@ export function MeetingPage({ id }: { id: string }) {
   );
 }
 
-/** Wide enough for the minutes to sit next to the transcript. */
-const WIDE = "(min-width: 821px)";
-export const useWide = () =>
-  useSyncExternalStore(
-    (f) => {
-      const q = matchMedia(WIDE);
-      q.addEventListener("change", f);
-      return () => q.removeEventListener("change", f);
-    },
-    () => matchMedia(WIDE).matches,
+function SpokenPicker({ language, choose }: { language: Language; choose: (value: Language) => void }) {
+  const label = T("Transcription language", "文字起こし言語");
+  const value =
+    language === "auto"
+      ? T("Auto-detect", "自動判定")
+      : language === "ja+en"
+        ? T("JA + EN", "日本語 + 英語")
+        : spokenName(language);
+  return (
+    <Menu
+      label={label}
+      items={[
+        { head: label },
+        ...languageChoices().map(([key, text]) => ({
+          label: text,
+          on: language === key,
+          run: () => choose(key),
+        })),
+        null,
+        { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: () => choose(language) },
+      ]}
+    >
+      <button
+        type="button"
+        className="spoken-picker"
+        title={label}
+        aria-label={label + ", " + spokenName(language)}
+      >
+        <Solar icon={globe} width={17} />
+        {value}
+        <Solar icon={arrow} width={14} />
+      </button>
+    </Menu>
   );
+}
 
 function Title({ name, onSave }: { name: string; onSave: (t: string) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null);

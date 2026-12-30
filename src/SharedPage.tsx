@@ -4,13 +4,12 @@ import { summaryText } from "../shared/minutes";
 import { speakerName } from "../shared/transcript";
 import type { SharedRecord } from "../shared/sharing";
 import type { Media } from "./embed";
-import { useWide } from "./Meeting";
 import { MindMap } from "./MindMap";
 import { Reader } from "./minutes";
 import { Player } from "./Player";
 import { length, said, T, usePrefs, when, words } from "./prefs";
 import { Logo } from "./Shell";
-import { Empty, Face, IconButton, Tabs } from "./ui";
+import { Empty, Face, IconButton, Tabs, useWide } from "./ui";
 
 type Shared = Extract<SharedRecord, { locked: false }>;
 type State =

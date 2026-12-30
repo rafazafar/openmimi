@@ -174,6 +174,7 @@ function Platform() {
       ? more
       : "records";
   const lost = area === "recording" && !recorder;
+  const meeting = area === "m" && !!rest;
   useEffect(() => {
     if (lost) go("/", true);
   }, [lost]);
@@ -193,7 +194,7 @@ function Platform() {
       <Shell>
         <Home />
       </Shell>
-    ) : area === "m" && rest ? (
+    ) : meeting ? (
       <MeetingPage key={rest} id={rest} />
     ) : area === "events" && !rest ? (
       <Shell>
@@ -270,7 +271,7 @@ function Platform() {
       }}
     >
       {page}
-      <Corner />
+      {!meeting && <Corner />}
       {/* A dialog left open would block the sign-in form. */}
       {session.signedIn && dialog}
       {dragging && <div className="drop">{T("Drop to upload", "ドロップしてアップロード")}</div>}

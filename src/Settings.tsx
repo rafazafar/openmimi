@@ -19,13 +19,13 @@ import { LinkDialog, languageChoices } from "./New";
 import { Avatar, needsAccounts, squarePicture } from "./people";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { length, message, type Prefs, setPref, size, T, usePrefs } from "./prefs";
-import { AccountBar, Logo, WorkspaceLogo } from "./Shell";
+import { AccountBar, Logo, NavigationDrawer, WorkspaceLogo } from "./Shell";
 import { Resources } from "./Resources";
 import { needsFirstAdmin, Security } from "./Security";
 import { TemplateLibrary } from "./Templates";
 import { Vocabulary } from "./Vocabulary";
 import { useApp } from "./store";
-import { Empty, Icon, IconButton, type IconName, Link, Off, Select, useEscape } from "./ui";
+import { Empty, Icon, IconButton, type IconName, Link, Off, Select, useWide } from "./ui";
 
 const LOCKED = () => T("Set by OpenMimi", "OpenMimi の固定設定");
 const needsElevenLabs = () =>
@@ -989,6 +989,7 @@ const shared = (s: Session): Page[] => [
 export function Settings({ page }: { page: string }) {
   const { session } = useApp(),
     [open, setOpen] = useState(false),
+    wide = useWide(),
     groups = [
       [T("Personal", "個人"), personal(session)],
       [T("Workspace settings", "ワークスペース設定"), shared(session)],
@@ -999,50 +1000,61 @@ export function Settings({ page }: { page: string }) {
   useEffect(() => {
     document.title = `${title} · OpenMimi`;
     setOpen(false);
-  }, [title, page]);
-  useEscape(open, () => setOpen(false));
-  return (
-    <div className={`settings ${open ? "drawer-open" : ""}`}>
-      {open && <div className="scrim" onClick={() => setOpen(false)} />}
-      <nav className="sidebar" aria-label={T("Settings", "設定")}>
+  }, [title, page, wide]);
+  const navigation = (
+    <nav className="sidebar settings-nav" aria-label={T("Settings", "設定")}>
+      {wide && (
         <Link to="/" className="brand" aria-label="OpenMimi">
           <Logo />
         </Link>
-        <Link to="/" className="nav-item back">
-          <Icon n="left" />
-          <span>{T("Back", "戻る")}</span>
-        </Link>
-        {groups.map(([head, list]) => (
-          <div key={head}>
-            <p>{head}</p>
-            {list.map((p) =>
-              p.body ? (
-                <Link
-                  key={p.id}
-                  to={`/settings${p.id && `/${p.id}`}`}
-                  className="nav-item"
-                  aria-current={p === now || p.id === now?.id ? "page" : undefined}
-                >
-                  <Icon n={p.icon} />
-                  <span>{p.name}</span>
-                </Link>
-              ) : (
-                <Off key={p.id} className="nav-item" label={p.name} why={p.why}>
-                  <Icon n={p.icon} />
-                  <span>{p.name}</span>
-                </Off>
-              ),
-            )}
-          </div>
-        ))}
-        <Link to="/integrations" className="nav-item push">
-          <Icon n="apps" />
-          <span>{T("Integrations & Apps", "連携とアプリ")}</span>
-        </Link>
-      </nav>
+      )}
+      <div className="nav-scroll">
+        <div className="settings-links">
+          <Link to="/" className="nav-item back">
+            <Icon n="left" />
+            <span>{T("Back", "戻る")}</span>
+          </Link>
+          {groups.map(([head, list]) => (
+            <div key={head}>
+              <p>{head}</p>
+              {list.map((p) =>
+                p.body ? (
+                  <Link
+                    key={p.id}
+                    to={`/settings${p.id && `/${p.id}`}`}
+                    className="nav-item"
+                    aria-current={p === now || p.id === now?.id ? "page" : undefined}
+                  >
+                    <Icon n={p.icon} />
+                    <span>{p.name}</span>
+                  </Link>
+                ) : (
+                  <Off key={p.id} className="nav-item" label={p.name} why={p.why}>
+                    <Icon n={p.icon} />
+                    <span>{p.name}</span>
+                  </Off>
+                ),
+              )}
+            </div>
+          ))}
+          <Link to="/integrations" className="nav-item push">
+            <Icon n="apps" />
+            <span>{T("Integrations & Apps", "連携とアプリ")}</span>
+          </Link>
+        </div>
+      </div>
+    </nav>
+  );
+  return (
+    <div className="settings">
+      {wide
+        ? navigation
+        : open && <NavigationDrawer close={() => setOpen(false)}>{navigation}</NavigationDrawer>}
       <header>
         <IconButton
           className="hamburger"
+          aria-expanded={open}
+          aria-haspopup="dialog"
           icon="menu"
           label={T("Menu", "メニュー")}
           onClick={() => setOpen(true)}

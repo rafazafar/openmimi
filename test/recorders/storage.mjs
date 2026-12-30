@@ -1,5 +1,5 @@
 import { wav } from "../factories/recording.mjs";
-import { withBrowser, recorderPage } from "../helpers/browser.mjs";
+import { withBrowser, recorderPage, checkSelectionTarget } from "../helpers/browser.mjs";
 import { session as makeSession } from "../factories/user.mjs";
 // Run after npm run build. The real file worker runs against local test files.
 import assert from "node:assert/strict";
@@ -70,6 +70,7 @@ await withBrowser(async (browser) => {
   await page.locator("#drive-files").setInputFiles(files);
   await click("Select new");
   await snap("drive-scan");
+  await checkSelectionTarget(page.locator(".storage-selected input").first());
   assert.equal(await page.locator(".storage-selected").count(), 2);
   await click("Review import");
   assert.equal(writes.length, 0);
@@ -96,6 +97,7 @@ await withBrowser(async (browser) => {
   await page.locator("#drive-files").setInputFiles([wav("renamed.wav", 1), wav("meeting.wav", 7)]);
   await click("Select new");
   await snap("drive-repeat");
+  await checkSelectionTarget(page.locator(".storage-selected input").first());
   assert.equal(await page.locator(".storage-selected").count(), 1);
   await page.locator(".storage-selected").getByText("meeting.wav").waitFor();
   assert(await page.locator(".storage-flow").evaluate((e) => e.scrollWidth <= e.clientWidth));
@@ -139,6 +141,7 @@ await withBrowser(async (browser) => {
   await page.reload();
   await page.locator("#choice-comu").click();
   await click("Choose notes");
+  await checkSelectionTarget(page.getByLabel("Standup"));
   await page.getByLabel("Standup").check();
   await click("Review import (1)");
   assert.equal(writes.length, 4);

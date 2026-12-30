@@ -39,6 +39,7 @@ import {
   Select,
   SharedTag,
   Star,
+  useMedia,
 } from "./ui";
 
 const ProjectKnowledge = lazy(() =>
@@ -619,6 +620,7 @@ function Table({
 }) {
   const actions = useActions(),
     accounts = useApp().session.accounts,
+    compact = useMedia("(max-width: 560px)"),
     [exporting, setExporting] = useState(false),
     [only, setOnly] = useState<Kind>("all"),
     [oldest, setOldest] = useState(false),
@@ -648,44 +650,56 @@ function Table({
       else n.delete(id);
       return n;
     });
+  const exportLabel = exporting
+      ? T("Exporting…", "書き出し中…")
+      : T("Export Markdown", "Markdown で書き出す"),
+    moveLabel = T("Move", "移動"),
+    deleteLabel = T("Delete", "削除");
+  const selection = chosen.length > 0 && (
+    <div className="picked" role="toolbar" aria-label={T("Selected records", "選択した記録")}>
+      <div className="selection-count" aria-live="polite">
+        <b>{N(chosen.length, "selected", "selected", compact ? "件選択" : "件を選択中")}</b>
+        {!mayChange && <small>{T("View only", "閲覧のみ")}</small>}
+      </div>
+      <button
+        className="button"
+        aria-label={exportLabel}
+        title={exportLabel}
+        disabled={exporting}
+        onClick={() => {
+          setExporting(true);
+          void actions.downloadMarkdown(chosen).finally(() => setExporting(false));
+        }}
+      >
+        <Icon n="download" />
+        <span>{exportLabel}</span>
+      </button>
+      <button
+        className="button"
+        aria-label={moveLabel}
+        title={moveLabel}
+        disabled={!mayChange}
+        onClick={() => actions.askMove(chosen)}
+      >
+        <Icon n="folderMove" />
+        <span>{moveLabel}</span>
+      </button>
+      <button
+        className="button danger"
+        aria-label={deleteLabel}
+        title={deleteLabel}
+        disabled={!mayChange}
+        onClick={() => actions.remove(chosen, () => setPicked(new Set()))}
+      >
+        <Icon n="trash" />
+        <span>{deleteLabel}</span>
+      </button>
+      <IconButton icon="x" label={T("Clear selection", "選択を解除")} onClick={() => setPicked(new Set())} />
+    </div>
+  );
   return (
     <>
-      {chosen.length > 0 && (
-        <div className="picked" role="toolbar" aria-label={T("Selected records", "選択した記録")}>
-          <b>{N(chosen.length, "selected", "selected", "件を選択中")}</b>
-          {!mayChange && (
-            <small>{T("Some of these are view only.", "閲覧のみの記録が含まれています。")}</small>
-          )}
-          <button
-            className="button"
-            disabled={exporting}
-            onClick={() => {
-              setExporting(true);
-              void actions.downloadMarkdown(chosen).finally(() => setExporting(false));
-            }}
-          >
-            {exporting ? T("Exporting…", "書き出し中…") : T("Export Markdown", "Markdown で書き出す")}
-          </button>
-          <button className="button" disabled={!mayChange} onClick={() => actions.askMove(chosen)}>
-            <Icon n="folderMove" />
-            {T("Move", "移動")}
-          </button>
-          <button
-            className="button danger"
-            disabled={!mayChange}
-            onClick={() => actions.remove(chosen, () => setPicked(new Set()))}
-          >
-            <Icon n="trash" />
-            {T("Delete", "削除")}
-          </button>
-          <IconButton
-            icon="x"
-            label={T("Clear selection", "選択を解除")}
-            onClick={() => setPicked(new Set())}
-          />
-        </div>
-      )}
-      <table className={chosen.length ? "picking" : ""}>
+      <table className={selection ? "records-selected" : ""}>
         <thead>
           <tr>
             <th className="tick">
@@ -699,6 +713,7 @@ function Table({
               )}
             </th>
             <th className="name">
+              {selection}
               <Menu
                 label={T("Type", "種類")}
                 align="start"
@@ -735,6 +750,7 @@ function Table({
           {shown.map((m) => (
             <MeetingRow
               key={m.id}
+              compact={compact}
               m={m}
               on={picked.has(m.id)}
               onPick={(on) => pick(m.id, on)}
@@ -824,12 +840,14 @@ function FolderRow({
   );
 }
 function MeetingRow({
+  compact,
   m,
   on,
   onPick,
   dragging,
   showPlace,
 }: {
+  compact: boolean;
   m: MeetingListItem;
   on: boolean;
   onPick: (on: boolean) => void;
@@ -860,10 +878,22 @@ function MeetingRow({
       <td className="tick">
         <Checkbox label={T(`Select ${m.name}`, `${m.name} を選択`)} on={on} onChange={onPick} />
       </td>
-      <td className="name">
+      <td className={compact ? "name compact-record" : "name"} colSpan={compact ? 2 : 1}>
         <div>
           <FileIcon type={m.contentType} />
-          <Link to={`/m/${m.id}`}>{m.name}</Link>
+          <Link to={`/m/${m.id}`} aria-label={m.name} title={m.name}>
+            {compact ? (
+              <>
+                <span>{m.name}</span>
+                <small>
+                  {when(m.createdAt)}
+                  {m.duration !== null && " · " + length(m.duration)}
+                </small>
+              </>
+            ) : (
+              m.name
+            )}
+          </Link>
           {m.everyone === 0 && <Private />}
           {m.isPublic && !state && <SharedTag />}
           {state && <span className={`pill ${m.status}`}>{state}</span>}
@@ -905,11 +935,15 @@ function MeetingRow({
           </span>
         </div>
       </td>
-      <td className="long">{length(m.duration)}</td>
-      <td className="date">{when(m.createdAt)}</td>
-      <td className="who">
-        <Creator id={m.ownerId} />
-      </td>
+      {!compact && (
+        <>
+          <td className="long">{length(m.duration)}</td>
+          <td className="date">{when(m.createdAt)}</td>
+          <td className="who">
+            <Creator id={m.ownerId} />
+          </td>
+        </>
+      )}
     </tr>
   );
 }

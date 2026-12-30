@@ -5,9 +5,11 @@ import {
   type MouseEvent,
   type ReactElement,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -33,6 +35,19 @@ export const usePath = () =>
     },
     () => location.pathname,
   );
+/** Keep the drawer and the tabbed meeting view on the same breakpoint. */
+export const useWide = () => useMedia("(min-width: 821px)");
+export function useMedia(rule: string) {
+  const query = useMemo(() => matchMedia(rule), [rule]);
+  const subscribe = useCallback(
+    (update: () => void) => {
+      query.addEventListener("change", update);
+      return () => query.removeEventListener("change", update);
+    },
+    [query],
+  );
+  return useSyncExternalStore(subscribe, () => query.matches);
+}
 export const Link = ({ to, onClick, ...p }: { to: string } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
   <a
     href={to}

@@ -1,7 +1,12 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Icon as Solar } from "@iconify/react/offline";
+import check from "@iconify-icons/solar/check-circle-bold";
+import warning from "@iconify-icons/solar/danger-circle-bold";
+import { gsap } from "gsap";
 import type { KnowledgeHit } from "../shared/knowledge";
 import { clock } from "../shared/transcript";
-import { folderPath } from "../shared/library";
+import { Drawer } from "./Drawer";
+import { Sidebar, useFold } from "./Sidebar";
 import { type MeetingListItem } from "../shared/meetings";
 import { knowledgeApi } from "./api/knowledge";
 import { libraryApi } from "./api/library";
@@ -10,19 +15,18 @@ import { Avatar } from "./people";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { message, setPref, spokenName, T, usePrefs, when } from "./prefs";
 import type { Recorder } from "./recorder";
-import { useApp, useMeetings } from "./store";
+import { useApp } from "./store";
 import {
   Dialog,
   FileIcon,
   go,
   Icon,
   IconButton,
-  type IconName,
   Link,
   Menu,
-  Off,
   PlaceIcon,
-  useEscape,
+  useMedia,
+  useWide,
   usePath,
 } from "./ui";
 
@@ -44,32 +48,44 @@ export const Logo = () => (
   </span>
 );
 
-const FOLDED = "openmimi-sidebar";
-export function Shell({ children }: { children: ReactNode }) {
-  const [folded, setFolded] = useState(() => {
-      try {
-        return localStorage.getItem(FOLDED) === "1";
-      } catch {
-        return false;
-      }
-    }),
-    [open, setOpen] = useState(false),
-    path = usePath();
-  useEffect(() => setOpen(false), [path]);
-  useEscape(open, () => setOpen(false));
-  const fold = () => {
-    setFolded(!folded);
-    try {
-      localStorage.setItem(FOLDED, folded ? "0" : "1");
-    } catch {
-      /* lasts until reload */
-    }
-  };
+export function NavigationDrawer({ close, children }: { close(): void; children?: ReactNode }) {
+  const { show, session, dialog } = useApp();
+  useEffect(() => {
+    if (!session.signedIn || dialog) close();
+  }, [dialog, session.signedIn, close]);
   return (
-    <div className={`shell ${folded ? "folded" : ""} ${open ? "drawer-open" : ""}`}>
-      <TopBar onMenu={() => setOpen(true)} />
-      {open && <div className="scrim" onClick={() => setOpen(false)} />}
-      <Sidebar folded={folded} onFold={fold} />
+    <Drawer
+      close={close}
+      brand={
+        <Link to="/" aria-label="OpenMimi">
+          <Logo />
+        </Link>
+      }
+    >
+      {children ?? (
+        <Sidebar
+          onFind={() => {
+            close();
+            show(<QuickFind />);
+          }}
+        />
+      )}
+    </Drawer>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const [folded, fold] = useFold("openmimi-sidebar"),
+    [open, setOpen] = useState(false),
+    wide = useWide(),
+    rail = useMedia("(min-width: 821px) and (max-width: 1164px)"),
+    path = usePath();
+  useEffect(() => setOpen(false), [path, wide, rail]);
+  return (
+    <div className={`shell ${wide && (folded || rail) ? "folded" : ""}`}>
+      <TopBar open={open} onMenu={() => setOpen(true)} />
+      {wide && <Sidebar folded={folded || rail} onFold={rail ? () => setOpen(true) : fold} />}
+      {open && <NavigationDrawer close={() => setOpen(false)} />}
       <main>
         {!/^\/folders\/[^/]+\/(?:knowledge|about)$/.test(path) && <MicrophoneSetup />}
         {children}
@@ -78,186 +94,19 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-function Item({
-  to,
-  icon,
-  children,
-  on,
-  within,
-}: {
-  to?: string;
-  icon: IconName;
-  children: string;
-  on?: boolean;
-  /** What is open is listed under this. */ within?: boolean;
-}) {
-  const inside = (
-    <>
-      <Icon n={icon} />
-      <span>{children}</span>
-    </>
-  );
-  return to ? (
-    <Link
-      to={to}
-      className={`nav-item ${within ? "within" : ""}`}
-      aria-current={on ? "page" : undefined}
-      title={children}
-    >
-      {inside}
-    </Link>
-  ) : (
-    <Off className="nav-item" label={children}>
-      {inside}
-    </Off>
-  );
-}
-/** The way to all projects, with the starred ones under it. */
-function Projects({ folded }: { folded?: boolean }) {
-  const { folders } = useApp(),
-    path = usePath(),
-    open = path.startsWith("/folders/")
-      ? folderPath(folders ?? [], path.split("/")[2] ?? null)[0]?.id
-      : undefined;
-  const starred = folded ? [] : (folders ?? []).filter((f) => f.root && f.starred),
-    within = starred.some((f) => f.id === open);
-  return (
-    <div className="nav-list projects">
-      <Item
-        to="/records"
-        icon="project"
-        on={/^\/(records|folders)/.test(path) && path !== "/records/starred" && !within}
-        within={within}
-      >
-        {T("Projects", "プロジェクト")}
-      </Item>
-      {starred.map((f) => (
-        <Link
-          key={f.id}
-          to={`/folders/${f.id}`}
-          className="nav-item sub"
-          aria-current={f.id === open ? "page" : undefined}
-          title={f.name}
-        >
-          <PlaceIcon project />
-          <span>{f.name}</span>
-        </Link>
-      ))}
-    </div>
-  );
-}
-const CLOSED = "openmimi-starred-closed";
-/** Starred folders and records, listed under a heading that folds. Starred projects are under Projects. */
-function Starred({ folded }: { folded?: boolean }) {
-  const { list } = useMeetings({ view: "starred" }),
-    { folders } = useApp(),
-    path = usePath(),
-    [closed, setClosed] = useState(() => {
-      try {
-        return localStorage.getItem(CLOSED) === "1";
-      } catch {
-        return false;
-      }
-    });
-  const all = [
-    ...(folders ?? [])
-      .filter((f) => f.starred && !f.root)
-      .map((f) => ({ id: f.id, name: f.name, to: `/folders/${f.id}`, icon: <PlaceIcon project={false} /> })),
-    ...(list ?? []).map((m) => ({
-      id: m.id,
-      name: m.name,
-      to: `/m/${m.id}`,
-      icon: <FileIcon type={m.contentType} />,
-    })),
-  ].slice(0, 20);
-  const fold = () => {
-    setClosed(!closed);
-    try {
-      localStorage.setItem(CLOSED, closed ? "0" : "1");
-    } catch {
-      /* lasts until reload */
-    }
-  };
-  return (
-    <div className="nav-list">
-      <div className="nav-row">
-        <Item to="/records/starred" icon="star" on={path === "/records/starred"}>
-          {T("Starred", "スター付き")}
-        </Item>
-        {!folded && all.length > 0 && (
-          <IconButton
-            icon={closed ? "down" : "up"}
-            size={14}
-            label={closed ? T("Show starred", "スター付きを表示") : T("Hide starred", "スター付きを隠す")}
-            aria-expanded={!closed}
-            onClick={fold}
-          />
-        )}
-      </div>
-      {!folded &&
-        !closed &&
-        all.map((x) => (
-          <Link
-            key={x.id}
-            to={x.to}
-            className="nav-item sub"
-            aria-current={path === x.to ? "page" : undefined}
-            title={x.name}
-          >
-            {x.icon}
-            <span>{x.name}</span>
-          </Link>
-        ))}
-    </div>
-  );
-}
-export function Sidebar({ folded, onFold }: { folded?: boolean; onFold?: () => void }) {
-  const path = usePath();
-  return (
-    <nav className="sidebar" aria-label={T("Main", "メイン")}>
-      <Item to="/" icon="home" on={path === "/"}>
-        {T("Home", "ホーム")}
-      </Item>
-      <Projects folded={folded} />
-      <Item to="/ask" icon="spark" on={path.startsWith("/ask")}>
-        {T("Ask AI", "AIに質問")}
-      </Item>
-      <Item to="/events" icon="calendar" on={path === "/events"}>
-        {T("Upcoming events", "今後の予定")}
-      </Item>
-      <hr />
-      <Starred folded={folded} />
-      <span className="push" />
-      <Item to="/recorders" icon="wave" on={path === "/recorders"}>
-        {T("Recorders", "レコーダー")}
-      </Item>
-      <Item to="/integrations" icon="apps" on={path === "/integrations"}>
-        {T("Integrations & Apps", "連携とアプリ")}
-      </Item>
-      <Item to="/settings" icon="gear">
-        {T("Settings", "設定")}
-      </Item>
-      {onFold && (
-        <button
-          type="button"
-          className="nav-item fold"
-          onClick={onFold}
-          title={folded ? T("Expand", "開く") : T("Collapse", "折りたたむ")}
-        >
-          <Icon n={folded ? "unfold" : "fold"} />
-          <span>{T("Collapse", "折りたたむ")}</span>
-        </button>
-      )}
-    </nav>
-  );
-}
-
 const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
-function TopBar({ onMenu }: { onMenu: () => void }) {
+function TopBar({ open, onMenu }: { open: boolean; onMenu: () => void }) {
   const { show } = useApp();
   return (
     <header className="topbar">
-      <IconButton className="hamburger" icon="menu" label={T("Menu", "メニュー")} onClick={onMenu} />
+      <IconButton
+        className="hamburger"
+        icon="menu"
+        label={T("Menu", "メニュー")}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={onMenu}
+      />
       <Link to="/" className="brand" aria-label="OpenMimi">
         <Logo />
       </Link>
@@ -658,7 +507,21 @@ function Live({ recorder }: { recorder: Recorder }) {
 /** What is going on in the background, whichever page is open. */
 export function Corner() {
   const { toast, hush, transfer, recorder, show, dialog } = useApp(),
-    path = usePath();
+    path = usePath(),
+    message = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!toast || !message.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const entry = gsap.from(message.current, {
+      opacity: 0,
+      y: 6,
+      duration: 0.2,
+      ease: "power2.out",
+      clearProps: "opacity,transform",
+    });
+    return () => {
+      entry.revert();
+    };
+  }, [toast]);
   useEffect(() => {
     const find = (e: KeyboardEvent) => {
       if (e.isComposing) return;
@@ -677,18 +540,18 @@ export function Corner() {
   }, [show, dialog]);
   return (
     <div className="corner">
-      <div role={toast?.problem ? "alert" : "status"}>
+      <div className="feedback" role={toast?.problem ? "alert" : "status"} aria-atomic="true">
         {toast && (
-          <div className={`toast ${toast.problem ? "bad" : ""}`}>
-            <Icon n={toast.problem ? "alert" : "check"} />
+          <div className={`toast ${toast.problem ? "bad" : ""}`} ref={message}>
+            <Solar icon={toast.problem ? warning : check} width={20} />
             <p>{toast.text}</p>
             {toast.act && (
               <button
                 type="button"
                 className="link act"
                 onClick={() => {
-                  toast.act!.run();
                   hush();
+                  toast.act!.run();
                 }}
               >
                 {toast.act.label}
