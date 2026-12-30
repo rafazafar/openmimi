@@ -2,8 +2,8 @@ import type { Catalog, DowayImportEntry, Summary } from "../../shared/recorders/
 import type { DowayFile } from "../../shared/recorders/protocols/doway";
 import { createConnection, recorderRequest } from "../api/recorders";
 
-// "Import over Bluetooth" selects the adapter. The browser still asks the
-// user to choose a device. Never store its name, identifier or serial number.
+// The browser controls device access. The server receives the adapter choice
+// without the Bluetooth device identifier, name or serial number.
 export const dowayAccess = { unofficial: true, experimental: true } as const;
 
 export function fileKey(file: Pick<DowayFile, "externalId" | "size">) {

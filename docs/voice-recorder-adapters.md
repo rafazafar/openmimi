@@ -28,6 +28,12 @@ OpenMimi can import saved MP3 files from X Note. We tested firmware `228344` wit
 5. Choose a project that you can edit or leave the recording **Unassigned**. To use one project for multiple recordings, select them and use **Assign project**. You can change individual rows after this step.
 6. Select **Import recording** or the button with the number of selected recordings. Keep the page open. OpenMimi checks each MP3 before upload. The usual transcription settings and charges apply.
 
+After OpenMimi reads the recording list, you can visit other pages in the same tab. Return to **Recorders → DOWAY** and select **Reconnect last recorder**. OpenMimi waits for you to select the button before it connects.
+
+After a reload or a browser restart, the shortcut is available only if the browser can return the same approved device. Otherwise, select **Import over Bluetooth** and choose the recorder again. OpenMimi saves a local hash for your account only in browsers that support this lookup. It never selects a recorder by name alone.
+
+Use **Choose another recorder** to change the selection. **Forget** clears the shortcut in OpenMimi. Your recordings and the browser's Bluetooth permissions stay unchanged.
+
 Use **All**, **New** and **Imported** to filter the list. Select an imported row to open the meeting. **Refresh** checks the recorder and the current projects again. Stop an active recording on the device before you import a saved file.
 
 **New** shows recordings that have no saved copy in OpenMimi. If a meeting is **In Trash**, select **Restore** to return it to the library. This uses the existing audio and transcript. If you permanently delete a meeting, its recording appears under **New** again. Importing it creates a new meeting. Transcription charges can apply again.

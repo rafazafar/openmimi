@@ -14,6 +14,7 @@ import { browserHint, bytesLabel, explanation, uploadError } from "./dowayMessag
 import { dowayAccess, dowayHistory, dowaySource, type Imported } from "./dowaySource";
 import { Device } from "./icons";
 import { AudioUpload } from "./MethodPicker";
+import { useDowayDevice } from "./useDowayDevice";
 
 type Adapter = Awaited<ReturnType<typeof chooseDoway>>;
 type Listing = Awaited<ReturnType<Adapter["list"]>> & { history?: Imported };
@@ -28,7 +29,7 @@ type Phase = "idle" | "connecting" | "select" | "refreshing" | "live" | "review"
 type Props = { sources: Summary[]; disabled: boolean; lock(value: boolean): void; activate(): void };
 
 export default function DowayImport({ disabled, sources, lock, activate }: Props) {
-  const { changed, folders, loadFolders } = useApp();
+  const { session, changed, folders, loadFolders } = useApp();
   const [offerAll, setOfferAll] = useState(false),
     [error, setError] = useState("");
   const current = useRef<Session | null>(null);
@@ -37,7 +38,7 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
   const [result, setResult] = useState<IngestResult>();
   const [uploaded, setUploaded] = useState(0);
   const [listing, setListing] = useState<Listing>();
-  const [previous, remember] = useState<BluetoothDevice>();
+  const { previous, checking, remember } = useDowayDevice(session);
   const [review, setReview] = useState<NormalizedRecording>();
   const [liveBytes, setLiveBytes] = useState(0);
   const projects = inOrder(folders ?? [])
@@ -67,13 +68,9 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
     step("idle");
   }
   useEffect(() => {
-    const hide = () => {
-      remember(undefined);
-      reset();
-    };
-    addEventListener("pagehide", hide);
+    addEventListener("pagehide", reset);
     return () => {
-      removeEventListener("pagehide", hide);
+      removeEventListener("pagehide", reset);
       current.current?.control.abort();
       current.current = null;
     };
@@ -93,7 +90,14 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
       reset();
       setOfferAll(true);
       if (!s.adapter && e instanceof DOMException && e.name === "NotFoundError") return;
-      if (e instanceof DowayError && (e.code === "unsupported" || e.code === "changed")) remember(undefined);
+      if (
+        previous &&
+        s.adapter?.device === previous &&
+        ((e instanceof DowayError && (e.code === "unsupported" || e.code === "changed")) ||
+          (e instanceof DOMException &&
+            ["SecurityError", "NotAllowedError", "NotFoundError"].includes(e.name)))
+      )
+        remember();
       setError(explanation(e));
     }
   }
@@ -234,18 +238,37 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
             <button
               type="button"
               className={result ? "button" : "button primary"}
-              disabled={disabled}
+              disabled={disabled || checking}
               onClick={() => connect(previous)}
             >
               <BluetoothIcon />
-              {previous
-                ? T("Reconnect last recorder", "前回のレコーダーに再接続")
-                : T("Import over Bluetooth", "Bluetooth で取り込む")}
+              {checking
+                ? T("Checking…", "確認中…")
+                : previous
+                  ? T("Reconnect last recorder", "前回のレコーダーに再接続")
+                  : T("Import over Bluetooth", "Bluetooth で取り込む")}
             </button>
             {previous && (
-              <button type="button" className="link" disabled={disabled} onClick={() => connect()}>
-                {T("Choose another recorder", "別のレコーダーを選択")}
-              </button>
+              <div className="doway-options">
+                <button type="button" className="link" disabled={disabled} onClick={() => connect()}>
+                  {error
+                    ? T("Choose a recorder", "レコーダーを選択")
+                    : T("Choose another recorder", "別のレコーダーを選択")}
+                </button>
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={T("Forget last recorder", "前回のレコーダーの登録を解除")}
+                  title={T("Forget this recorder in OpenMimi", "OpenMimi でこのレコーダーの登録を解除")}
+                  onClick={() => {
+                    remember();
+                    setError("");
+                    setOfferAll(false);
+                  }}
+                >
+                  {T("Forget", "登録を解除")}
+                </button>
+              </div>
             )}
             {error && (
               <p className="problem" role="alert">

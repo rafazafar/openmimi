@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { session } from "../factories/user.mjs";
+import { session, user } from "../factories/user.mjs";
 import { recorderPage, withBrowser } from "../helpers/browser.mjs";
 
 // Only the browser's BLE boundary is simulated. Use the production picker, protocol,
@@ -15,6 +15,8 @@ function bluetooth() {
     closes: 0,
     opens: 0,
     offlineAttempts: 0,
+    lookups: 0,
+    connectedIds: [],
   });
   const id = (n) => "0000b0b" + n + "-0000-1000-8000-00805f9b34fb";
   const ascii = (text) => new TextEncoder().encode(text);
@@ -59,7 +61,7 @@ function bluetooth() {
       },
     });
   }
-  function select() {
+  function select(idOverride) {
     if (test.mode === "hour") audio = sample(100000);
     const cmd = characteristic(1),
       reply = characteristic(2),
@@ -75,18 +77,20 @@ function bluetooth() {
       },
     };
     const device = new EventTarget();
-    device.id = test.mode === "different" ? "another-recorder" : "this-recorder";
+    device.id = idOverride ?? (test.mode === "different" ? "another-recorder" : "this-recorder");
     device.name = test.mode === "oem" || test.mode === "otherLive" ? "Brand B" : "X Note";
     let stale = false;
     device.gatt = {
       connected: false,
       async connect() {
+        if (test.mode === "revoked") throw new DOMException("Revoked", "SecurityError");
         if (test.mode === "offline") stale = true;
         if (stale) {
           test.offlineAttempts++;
           throw new DOMException("Device unavailable", "NetworkError");
         }
         this.connected = true;
+        test.connectedIds.push(device.id);
         test.opens++;
         return this;
       },
@@ -173,6 +177,30 @@ function bluetooth() {
       },
     },
   });
+  // A browser without getDevices still supports reconnects in the same document.
+  const grants = new URL(location.href).searchParams.get("grants");
+  if (grants === "blocked") {
+    for (const op of ["getItem", "setItem", "removeItem"]) {
+      const actual = Storage.prototype[op];
+      Storage.prototype[op] = function (key, ...args) {
+        if (key.startsWith("openmimi.doway.")) throw new DOMException("Blocked", "SecurityError");
+        return actual.call(this, key, ...args);
+      };
+    }
+  }
+  if (grants) {
+    navigator.bluetooth.getDevices = async () => {
+      test.lookups++;
+      if (grants === "denied") throw new DOMException("Denied", "SecurityError");
+      if (grants === "none") return [select("another-recorder")];
+      if (grants === "slow")
+        await new Promise((resolve) => {
+          window.releaseLookup = resolve;
+        });
+      // Both devices advertise the same name. The last recorder is second.
+      return [select("another-recorder"), select("this-recorder")];
+    };
+  }
 }
 
 await withBrowser(async (browser) => {
@@ -191,7 +219,8 @@ await withBrowser(async (browser) => {
     { filename: "20261229151539.mp3", size: 4245 * 144 + 40, id: "prior", folderId: "design" },
     { filename: "20261228163222.mp3", size: 50809 * 144 + 40, id: "older", folderId: "release" },
   ];
-  let historyFailed = false,
+  let account = "everyone",
+    historyFailed = false,
     restores = 0,
     delayRestore,
     failAt,
@@ -215,7 +244,9 @@ await withBrowser(async (browser) => {
       path = url.pathname;
     if (path === "/recorders") return route.fulfill({ path: "dist/index.html" });
     if (path.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + path });
-    if (path === "/api/session") return route.fulfill({ json: session() });
+    if (path === "/api/session") return route.fulfill({ json: session({ me: user({ id: account }) }) });
+    if (path === "/api/usage") return route.fulfill({ json: { meetings: 1, seconds: 20, bytes: 80 } });
+    if (path === "/api/calendar") return route.fulfill({ json: { accounts: [], events: [] } });
     if (path === "/api/folders") return route.fulfill({ json: folders });
     if (path === "/api/recorders") return route.fulfill({ json: { adapters: [], sources } });
     if (path === "/api/trash/prior/restore") {
@@ -287,8 +318,8 @@ await withBrowser(async (browser) => {
   const project = (time) => page.getByRole("combobox", { name: new RegExp(time) });
   const master = page.getByRole("checkbox", { name: /select all/i });
   const bulk = page.getByRole("combobox", { name: "Assign project to selected recordings" });
-  const setup = async () => {
-    await page.goto("https://mimi.test/recorders");
+  const setup = async (grants = "") => {
+    await page.goto("https://mimi.test/recorders" + (grants ? "?grants=" + grants : ""));
     if (!sources.length) await page.locator(".more-recorders").click();
     await page.locator("#choice-doway").click();
     await phase("idle");
@@ -374,6 +405,14 @@ await withBrowser(async (browser) => {
   assert.equal(payloads[1].recording.externalId, createHash("sha256").update(uploads[0]).digest("hex"));
   assert.doesNotMatch(JSON.stringify(payloads), /private-id|Brand B/);
   await back();
+  const beforeHome = (await state()).opens;
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.locator(".ways-grid").waitFor();
+  await page.getByRole("link", { name: "Recorders", exact: true }).click();
+  await page.locator("#choice-doway").click();
+  await button("Reconnect last recorder").waitFor();
+  assert.equal((await state()).opens, beforeHome);
+  await snapshot("remembered");
   await choose("oem", "Reconnect last recorder");
   await page.locator('a[href="/m/meeting2"]').waitFor();
   assert.equal((await state()).choices.length, previous);
@@ -563,6 +602,94 @@ await withBrowser(async (browser) => {
   await back();
   await choose("empty", "Choose another recorder");
   await page.getByText("No recordings found.").waitFor();
+
+  // A new document must use a saved choice and a matching browser grant.
+  // Do not guess from the name or connect just because the pane is visible.
+  const importedBefore = payloads.length;
+  const reconnectLast = button("Reconnect last recorder");
+  const pickRecorder = button("Import over Bluetooth");
+  const stored = () => page.evaluate(() => JSON.stringify(localStorage));
+  await setup("both");
+  await pickRecorder.waitFor();
+  assert.equal((await state()).lookups, 0);
+  await choose("library");
+  await phase("select");
+  const saved = await stored();
+  assert.doesNotMatch(saved, /private-id|this-recorder|X Note/);
+  await page.reload();
+  await page.locator("#choice-doway").click();
+  await reconnectLast.waitFor();
+  assert.equal((await state()).lookups, 1);
+  assert.equal((await state()).opens, 0);
+  await choose("library", "Reconnect last recorder");
+  await phase("select");
+  assert.deepEqual((await state()).connectedIds, ["this-recorder"]);
+  assert.equal((await state()).choices.length, 0);
+  await back();
+  await choose("cancel", "Choose another recorder");
+  await reconnectLast.waitFor();
+  assert.equal(await stored(), saved);
+  await choose("unsupported", "Choose another recorder");
+  await page.getByText(/can’t import over Bluetooth/).waitFor();
+  await reconnectLast.waitFor();
+  assert.equal(await stored(), saved);
+
+  account = "second-user";
+  await setup("both");
+  await pickRecorder.waitFor();
+  assert.equal((await state()).lookups, 0);
+  account = "everyone";
+  for (const grants of ["denied", "none"]) {
+    await setup(grants);
+    await pickRecorder.waitFor();
+    assert.equal((await state()).lookups, 1);
+    assert.equal((await state()).opens, 0);
+    assert.equal((await state()).choices.length, 0);
+  }
+
+  // A late lookup must not replace the user's more recent selection.
+  await setup("slow");
+  await pickRecorder.waitFor();
+  await choose("different");
+  await phase("select");
+  await page.evaluate(() => window.releaseLookup());
+  await back();
+  await choose("library", "Reconnect last recorder");
+  await phase("select");
+  assert.deepEqual((await state()).connectedIds, ["another-recorder", "another-recorder"]);
+  await setup("both");
+  await choose("library", "Reconnect last recorder");
+  await phase("select");
+  assert.deepEqual((await state()).connectedIds, ["another-recorder"]);
+  assert.equal((await state()).choices.length, 0);
+  await back();
+  await choose("revoked", "Reconnect last recorder");
+  await pickRecorder.waitFor();
+  await page.getByText(/Check Bluetooth access/).waitFor();
+  await choose("library");
+  await phase("select");
+  await back();
+  await button("Forget last recorder").click();
+  await pickRecorder.waitFor();
+  await setup("both");
+  await pickRecorder.waitFor();
+  assert.equal((await state()).lookups, 0);
+  await setup("blocked");
+  await choose("library");
+  await phase("select");
+  await back();
+  await choose("library", "Reconnect last recorder");
+  await phase("select");
+  assert.equal((await state()).choices.length, 1);
+  await back();
+  await choose("offline", "Reconnect last recorder");
+  await page.getByRole("alert").waitFor();
+  assert.equal((await state()).choices.length, 1);
+  await choose("library", "Choose a recorder");
+  await phase("select");
+  assert.equal((await state()).choices.length, 2);
+  assert.equal(payloads.length, importedBefore);
+  assert.doesNotMatch(JSON.stringify(payloads), /private-id|this-recorder|another-recorder|Brand B/);
   await page.setViewportSize({ width: 375, height: 780 });
   await page.evaluate(() =>
     localStorage.setItem("openmimi-prefs", JSON.stringify({ lang: "ja", theme: "dark" })),

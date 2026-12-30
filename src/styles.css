@@ -380,6 +380,10 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .device-step { margin-top: 10px; }
 /* DOWAY — switch from the device picker to the recordings. */
 .doway-start .link, .method-picker.doway > .link { display: block; margin: 12px auto 0; min-height: 34px; }
+.doway-options { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; column-gap: 18px; }
+.doway-options .link { margin-inline: 0; }
+.doway-options .link:last-child { color: var(--muted); }
+.doway-options .link:hover { text-decoration: underline; }
 .doway-start .problem { color: var(--red); font-size: 13px; }
 .shell > main > .recorders:has(.doway-library) { padding-block: 0; scroll-padding-block: 44px 130px; }
 .recorder-wrap:has(.doway-library) { padding: clamp(14px, 2.5cqw, 28px) 0; }
