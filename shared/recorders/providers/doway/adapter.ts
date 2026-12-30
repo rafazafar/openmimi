@@ -3,7 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { descriptor } from "../../catalog";
 import { recording } from "../../normalize";
 import type { GattTransport } from "../../ports";
-import type { Query, RecorderAdapter, Reference, Selection } from "../../types";
+import type { NormalizedRecording, Query, RecorderAdapter, Reference, Selection } from "../../types";
 import {
   DOWAY,
   DowayError,
@@ -11,7 +11,9 @@ import {
   dowayAudio,
   entry,
   fileRequest,
+  freeFraction,
   lostDowayConnection,
+  removeRequest,
   requireDoway,
   response,
   sizeAt,
@@ -31,7 +33,10 @@ export type DowayInfo = {
   battery?: number;
   live: boolean;
   active: boolean;
+  free?: number;
+  cleanup: boolean;
 };
+export type VerifyDoway = (record: NormalizedRecording, signal: AbortSignal) => Promise<boolean>;
 const interrupted = () => new DowayError("interrupted");
 
 // The timer covers connection, discovery and notifications. A large transfer can
@@ -45,8 +50,8 @@ async function session<T>(open: Open, signal: AbortSignal, run: (link: Session) 
   cancel.addEventListener("abort", abort, { once: true });
   let port: Port | undefined;
   let expires = Date.now() + 15000;
-  const touch = () => {
-    expires = Date.now() + 8000;
+  const touch = (timeout = 8000) => {
+    expires = Date.now() + timeout;
   };
   const timeout = setInterval(() => {
     if (Date.now() >= expires) end.abort(interrupted());
@@ -76,7 +81,7 @@ class Session {
   constructor(
     private port: Port,
     private signal: AbortSignal,
-    private touch: () => void,
+    private touch: (timeout?: number) => void,
     private fail: (error: unknown) => void,
   ) {}
   private async listen(id: string) {
@@ -136,9 +141,12 @@ class Session {
     // Keep the identifier local. The upload uses the MP3 content hash.
     const identity = bytesToHex(serial) + ":" + firmware;
     requireDoway(!previous || identity === previous, "changed");
+    const tested = this.port.name === "X Note" && firmware === "228344" && status.length === 52;
     const info: DowayInfo = {
       firmware,
-      tested: this.port.name === "X Note" && firmware === "228344" && status.length === 52,
+      tested,
+      cleanup: tested && status[10] === 0,
+      free: tested ? freeFraction(status) : undefined,
       live: this.port.live,
       active: status[status.length === 52 ? 10 : 12] === 1,
       battery: status[9]! <= 100 ? status[9] : undefined,
@@ -161,6 +169,32 @@ class Session {
       return false;
     });
     return files;
+  }
+
+  async verify(record: NormalizedRecording, verify: VerifyDoway) {
+    // Saving the MP3 can take longer than a Bluetooth exchange. A disconnect
+    // or cancellation still invalidates this session while the server works.
+    this.touch(Infinity);
+    try {
+      requireDoway((await verify(record, this.signal)) === true, "unverified");
+    } finally {
+      this.touch();
+    }
+    this.signal.throwIfAborted();
+  }
+
+  async idleStatus() {
+    const status = await this.exchange(command(5));
+    requireDoway(status.length === 52 && status[10] === 0, "active");
+    return status;
+  }
+
+  async remove(file: DowayFile) {
+    const request = removeRequest(file);
+    const stage = await this.exchange(request);
+    requireDoway(stage.length === 1 && stage[0] === 0, "uncertain");
+    const commit = await this.exchange(request);
+    requireDoway(commit.length === 1 && commit[0] === 1, "uncertain");
   }
 
   async transfer(file: DowayFile, buffer: Uint8Array, progress: { received: number }, notify: () => void) {
@@ -236,7 +270,7 @@ function normalize(bytes: Uint8Array<ArrayBuffer>, createdAt: number, name: stri
     "doway",
     "files",
     bytesToHex(sha256(data)),
-    "DOWAY " + title,
+    "Doway " + title,
     Math.min(createdAt, Date.now()),
     { duration },
     { kind: "blob", blob, filename: name + ".mp3", contentType: blob.type, size: blob.size },
@@ -248,6 +282,7 @@ export function dowayAdapter(open: Open, options: DowayOptions, signal: AbortSig
   let identity: string | undefined,
     busy = false;
   let files = new Map<string, DowayFile>();
+  let cleanupEnabled = false;
   const end = new AbortController();
   const lifetime = AbortSignal.any([signal, end.signal]);
   async function connect<T>(cancel: AbortSignal, action: (link: Session, info: DowayInfo) => Promise<T>) {
@@ -267,37 +302,90 @@ export function dowayAdapter(open: Open, options: DowayOptions, signal: AbortSig
     requireDoway(!query.kind || query.kind === "files");
     return connect(AbortSignal.any([lifetime, cancel]), async (link, info) => {
       files = await link.list();
-      return { info, items: [...files.values()].sort((a, b) => b.createdAt - a.createdAt) };
+      cleanupEnabled = info.cleanup;
+      return listing(info);
     });
   }
-  async function read(ref: Reference, selection: Selection = {}, cancel = lifetime) {
+  function listing(info: DowayInfo) {
+    return { info, items: [...files.values()].sort((a, b) => b.createdAt - a.createdAt) };
+  }
+  async function download<T>(
+    ref: Reference,
+    cancel: AbortSignal,
+    finish: (link: Session, info: DowayInfo, file: DowayFile, record: NormalizedRecording) => Promise<T>,
+    cleanup = false,
+  ) {
     const file = files.get(ref.externalId);
     const active = AbortSignal.any([lifetime, cancel]);
     active.throwIfAborted();
-    requireDoway(
-      file && ref.kind === "files" && file.size > 0 && file.size <= DOWAY.limit && selection.audio !== false,
-      "unavailable",
-    );
+    requireDoway(file && ref.kind === "files" && file.size > 0 && file.size <= DOWAY.limit, "unavailable");
     const bytes = new Uint8Array(file.size),
       progress = { received: 0 };
+    let transferred = false;
     for (let retry = 0; ; retry++) {
       active.throwIfAborted();
       const notify = () => options.progress?.(progress.received, file.size, retry);
       notify();
       try {
-        await connect(active, async (link, info) => {
+        return await connect(active, async (link, info) => {
           requireDoway(!info.active, "active");
+          requireDoway(!cleanup || info.cleanup, "unsupported");
           const entries = await link.list();
           requireDoway(entries.get(file.externalId)?.size === file.size, "changed");
           await link.transfer(file, bytes, progress, notify);
+          active.throwIfAborted();
+          transferred = true;
+          return finish(link, info, file, normalize(bytes, file.createdAt, file.externalId));
         });
-        active.throwIfAborted();
-        return normalize(bytes, file.createdAt, file.externalId);
       } catch (error) {
         active.throwIfAborted();
-        if (retry >= 3 || !lostDowayConnection(error)) throw error;
+        // Never retry an upload or a deletion after losing its reply.
+        if (transferred || retry >= 3 || !lostDowayConnection(error)) throw error;
+        // A deletion requires every byte from the current connection. An
+        // overlap alone cannot rule out a replacement with a different start.
+        if (cleanup) progress.received = 0;
       }
       await new Promise((r) => setTimeout(r, 500 * (retry + 1)));
+    }
+  }
+  async function read(ref: Reference, selection: Selection = {}, cancel = lifetime) {
+    requireDoway(selection.audio !== false, "unavailable");
+    return download(ref, cancel, async (_link, _info, _file, record) => record);
+  }
+  async function remove(selected: DowayFile, verify: VerifyDoway, cancel = lifetime, removing = () => {}) {
+    requireDoway(cleanupEnabled && files.get(selected.externalId)?.size === selected.size, "unavailable");
+    let sent = false;
+    try {
+      return await download(
+        selected,
+        cancel,
+        async (link, info, file, record) => {
+          await link.verify(record, verify);
+          const before = await link.list();
+          requireDoway(before.get(file.externalId)?.size === file.size, "changed");
+          await link.idleStatus();
+          cancel.throwIfAborted();
+          removing();
+          sent = true;
+          cleanupEnabled = false;
+          await link.remove(file);
+          const after = await link.list();
+          requireDoway(!after.has(file.externalId) && after.size === before.size - 1, "uncertain");
+          for (const [id, f] of after) requireDoway(before.get(id)?.size === f.size, "uncertain");
+          const status = await link.idleStatus();
+          files = after;
+          cleanupEnabled = true;
+          return listing({
+            ...info,
+            free: freeFraction(status),
+            battery: status[9]! <= 100 ? status[9] : info.battery,
+          });
+        },
+        true,
+      );
+    } catch (error) {
+      if (sent) throw new DowayError("uncertain");
+      throw error;
     }
   }
   async function captureSegment(stop: AbortSignal, onBytes: (count: number) => void) {
@@ -315,5 +403,5 @@ export function dowayAdapter(open: Open, options: DowayOptions, signal: AbortSig
       end.abort();
     },
   } satisfies RecorderAdapter;
-  return { ...adapter, captureSegment };
+  return { ...adapter, captureSegment, remove };
 }

@@ -12,6 +12,16 @@ export function fileKey(file: Pick<DowayFile, "externalId" | "size">) {
 
 export type Imported = Map<string, Pick<DowayImportEntry, "id" | "folderId" | "inTrash">>;
 
+export async function verifySaved(id: string, file: DowayFile, sha256: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const result = await recorderRequest<{ id: string; verified: boolean }>(
+    "/doway/imports/" + encodeURIComponent(id) + "/verify",
+    { filename: file.externalId + ".mp3", size: file.size, sha256 },
+    AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+  );
+  return result.id === id && result.verified === true;
+}
+
 export async function dowayHistory(signal: AbortSignal) {
   const history: Imported = new Map();
   let cursor = "";
@@ -48,7 +58,7 @@ export async function dowaySource(sources: Summary[], folder: string, signal: Ab
     return (
       await createConnection({
         provider: "doway",
-        label: "DOWAY",
+        label: "Doway",
         paths: ["doway-gatt"],
         options: dowayAccess,
       })

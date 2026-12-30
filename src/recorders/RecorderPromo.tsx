@@ -30,8 +30,8 @@ export function RecorderPromo({
           <h2>{T("Use a voice recorder?", "録音を取り込む")}</h2>
           <p>
             {T(
-              "Import audio from a USB recorder, SD card, Plaud or Comu.",
-              "ICレコーダー、SDカード、Plaud、Comu の音声を取り込めます。",
+              "Import audio from a USB recorder, SD card, Plaud, Doway or Comu.",
+              "ICレコーダー、SDカード、Plaud、Doway、Comu の音声を取り込めます。",
             )}
           </p>
           <span className="link">

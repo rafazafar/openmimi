@@ -213,7 +213,7 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
         <div className="recorder-hero">
           <Device provider="doway" />
         </div>
-        <h2>DOWAY</h2>
+        <h2>Doway</h2>
         {!supported ? (
           <>
             <p>{browserHint()}</p>
@@ -304,7 +304,7 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
     );
 
   const { info, items, history } = listing;
-  const recorder = info.tested ? "X Note" : "DOWAY";
+  const recorder = info.tested ? "X Note" : "Doway";
   const heading = { recorder, info, refresh, close: reset, refreshing: phase === "refreshing" };
   if (!info.active)
     return (
@@ -326,6 +326,20 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
           const s = current.current!;
           s.progress = progress;
           return s.adapter!.read(file, {}, cancel);
+        }}
+        remove={async (file, cancel, progress, verify, removing) => {
+          const s = current.current!;
+          s.progress = progress;
+          try {
+            const list = await s.adapter!.remove(file, verify, cancel, removing);
+            if (current.current === s) setListing((old) => old && { ...old, ...list });
+          } catch (error) {
+            if (current.current === s && error instanceof DowayError && error.code === "uncertain") {
+              // Only a new directory read can resolve a lost acknowledgement.
+              setListing((old) => old && { ...old, info: { ...old.info, cleanup: false, free: undefined } });
+            }
+            throw error;
+          }
         }}
         save={save}
         imported={(key, id, target, existing) => {

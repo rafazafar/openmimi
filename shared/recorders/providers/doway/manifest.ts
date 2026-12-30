@@ -3,7 +3,8 @@ import type { Manifest } from "../contract";
 export const DOWAY_LIMIT = 256 * 1024 ** 2;
 
 export const manifest: Manifest = {
-  name: "DOWAY",
+  name: "Doway",
+  featured: true,
   models: ["X Note", "FW920"],
   tier: 3,
   localKind: "files",
@@ -14,7 +15,7 @@ export const manifest: Manifest = {
   paths: [
     {
       id: "doway-gatt",
-      name: "DOWAY Bluetooth",
+      name: "Doway Bluetooth",
       picker: "device",
       runtime: "local",
       flags: ["audio", "live", "directHardware"],

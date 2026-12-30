@@ -1649,6 +1649,81 @@ test("DOWAY binds each file to its selected project and returns only the owner's
   expect((await owner("/recorders/" + drive.id + "/import" + dest, "POST", input)).status).toBe(403);
 });
 
+test("Doway cleanup requires the owner's committed, intact original even if two files have the same size", async () => {
+  const settings = { ...access, PROCESS: { create: vi.fn() } as unknown as Env["PROCESS"] };
+  const owner = person("cleanup@test", settings);
+  const other = person("other-cleanup@test", settings);
+  const { connection } = await result<Saved>(
+    owner(root, "POST", {
+      provider: "doway",
+      label: "Doway",
+      paths: ["doway-gatt"],
+      options: { experimental: true, unofficial: true },
+    }),
+    201,
+  );
+  const path = "/recorders/" + connection.id;
+  const data = Uint8Array.of(73, 68, 51, 4);
+  const check = {
+    filename: "20261230183407.mp3",
+    size: data.length,
+    sha256: "875697501557841c577d32771acb29e50ce512c416ed9a3926f8f3abdaa3c081",
+  };
+  const recording = {
+    provider: "doway",
+    kind: "files",
+    createdAt: 1700000000000,
+    externalId: check.sha256,
+    audio: { filename: check.filename, contentType: "audio/mpeg", size: check.size },
+  };
+  const { id, claim } = await result<{ id: string; claim: string }>(
+    owner(path + "/import", "POST", { recording, expectedFolderId: null }),
+    201,
+  );
+  const verify = "/recorders/doway/imports/" + id + "/verify";
+  const verified = async (patch = {}, who = owner) => {
+    const reply = await who(verify, "POST", { ...check, ...patch });
+    expect(reply.headers.get("cache-control")).toContain("no-store");
+    return (await result<{ verified: boolean }>(Promise.resolve(reply))).verified;
+  };
+  expect(await verified()).toBe(false);
+  const prefix = path + "/uploads/" + id;
+  const headers = { "X-Recorder-Claim": claim };
+  const part = await result(owner(prefix + "/parts/1", "PUT", data, headers));
+  await result(owner(prefix + "/finish", "POST", { recording, parts: [part] }, headers), 202);
+  expect(await verified()).toBe(true);
+  expect(await verified({}, other)).toBe(false);
+  expect(await verified({ filename: "20261230183408.mp3" })).toBe(false);
+  expect(await verified({ sha256: "0".repeat(64) })).toBe(false);
+  expect(await verified({ size: data.length + 1 })).toBe(false);
+  expect((await owner(verify, "POST", { ...check, sha256: "" })).status).toBe(400);
+  const duringCheck = (change: () => Promise<unknown>) =>
+    person("cleanup@test", {
+      ...settings,
+      FILES: {
+        get: env.FILES.get.bind(env.FILES),
+        async head(key: string) {
+          await change();
+          return env.FILES.head(key);
+        },
+      } as unknown as R2Bucket,
+    });
+  const trashed = duringCheck(() =>
+    env.DB.prepare("UPDATE meetings SET deleted_at=1 WHERE id=?").bind(id).run(),
+  );
+  expect(await verified({}, trashed)).toBe(false);
+  expect(await verified()).toBe(false);
+  await env.DB.prepare("UPDATE meetings SET deleted_at=NULL, status='failed' WHERE id=?").bind(id).run();
+  expect(await verified()).toBe(false);
+  await env.DB.prepare("UPDATE meetings SET status='ready' WHERE id=?").bind(id).run();
+  expect(await verified()).toBe(true);
+  const replaced = duringCheck(() => env.FILES.put(id + "/audio", Uint8Array.of(73, 68, 51, 5)));
+  expect(await verified({}, replaced)).toBe(false);
+  expect(await verified()).toBe(false);
+  await env.FILES.delete(id + "/audio");
+  expect(await verified()).toBe(false);
+});
+
 test("A manual DOWAY import after permanent deletion recreates exactly one meeting", async () => {
   const start = vi.fn();
   const appEnv = { ...access, PROCESS: { create: start } as unknown as Env["PROCESS"] };

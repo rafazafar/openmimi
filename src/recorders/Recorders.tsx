@@ -108,6 +108,7 @@ export function RecordersPage() {
   const family =
     all.find((f) => f.sources.some((s) => s.id === working)) ??
     all.find((f) => f.provider === selection) ??
+    all.find((f) => f.sources.length) ??
     all[0]!;
   const { provider, sources } = family;
   const viewing = !!sources.length && !adding;

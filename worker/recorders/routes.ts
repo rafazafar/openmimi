@@ -11,6 +11,7 @@ import { arm } from "./live";
 import { management } from "./management";
 import { readJob, current, dowayImports } from "./store";
 import { enqueue } from "./sync";
+import { verifyDowayImport } from "./verify";
 
 export const recorders = new Hono<App>().basePath("/recorders");
 recorders.onError(recorderError);
@@ -20,6 +21,12 @@ const mine = (c: Context<App>, need: "metadata" | "cloud" = "metadata") =>
 recorders.get("/doway/imports", async (c) => {
   c.header("Cache-Control", "private, no-store");
   return c.json(await dowayImports(c.env.DB, c.var.user, c.req.query("after")));
+});
+recorders.post("/doway/imports/:id/verify", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const id = c.req.param("id");
+  const verified = await verifyDowayImport(c.env, c.var.user, id, await body(c.req.raw));
+  return c.json({ id, verified });
 });
 recorders.post("/:source/list", async (c) => {
   const s = await mine(c, "cloud"),

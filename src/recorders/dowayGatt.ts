@@ -21,7 +21,7 @@ export async function chooseDoway(
               { services: [DOWAY.service] },
               ...(same?.name
                 ? [{ name: same.name }]
-                : ["X Note", "FW920", "DOWAY", "Max 7"].map((namePrefix) => ({ namePrefix }))),
+                : ["X Note", "FW920", "DOWAY", "Doway", "Max 7"].map((namePrefix) => ({ namePrefix }))),
             ],
           }),
       optionalServices: [DOWAY.service],
@@ -52,8 +52,23 @@ export async function chooseDoway(
     options,
     signal,
   );
+  // Replies have no request ID. A second OpenMimi tab must not interleave
+  // a list or a download with the verification and deletion on this link.
+  function exclusive<Args extends unknown[], Result>(operation: (...args: Args) => Promise<Result>) {
+    return (...args: Args) => {
+      if (!navigator.locks) return operation(...args);
+      return navigator.locks.request("openmimi-doway-gatt:" + device.id, { ifAvailable: true }, (lock) => {
+        requireDoway(lock, "busy");
+        return operation(...args);
+      });
+    };
+  }
   return {
     ...adapter,
+    list: exclusive(adapter.list),
+    read: exclusive(adapter.read),
+    remove: exclusive(adapter.remove),
+    captureSegment: exclusive(adapter.captureSegment),
     get device() {
       return device;
     },

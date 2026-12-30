@@ -141,6 +141,7 @@ export const routes = {
     "/recorders/connections/:id/bridge-token",
     "/recorders/connections/:id/rotate-webhook",
     "/recorders/connections/:id/test",
+    "/recorders/doway/imports/:id/verify",
     "/recorders/hooks/omi/:source/audio",
     "/recorders/hooks/omi/:source/day",
     "/recorders/hooks/omi/:source/memory",

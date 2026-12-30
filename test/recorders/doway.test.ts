@@ -7,6 +7,8 @@ import {
   dowayAudio,
   entry,
   fileRequest,
+  freeFraction,
+  removeRequest,
   response,
   sizeAt,
 } from "../../shared/recorders/protocols/doway";
@@ -96,13 +98,15 @@ type Scenario = {
   overflow?: boolean;
   noAck?: boolean;
   wrongSerial?: boolean;
+  cleanup?: "ok" | "lost" | "noChange" | "wrongStage" | "otherMissing" | "started" | "replaced";
 };
 function recorder(s: Scenario = {}) {
   const bytes = audio(),
     offsets: number[] = [],
     codes: number[] = [],
     closed = vi.fn();
-  let attempts = 0;
+  let attempts = 0,
+    deletions = 0;
   const open = vi.fn(async () => {
     const connection = ++attempts;
     const sinks = new Map<string, ReadableStreamDefaultController<Uint8Array>>();
@@ -160,7 +164,9 @@ function recorder(s: Scenario = {}) {
           case 5: {
             const status = new Uint8Array(s.statusSize ?? 52);
             status[9] = 84;
-            status[status.length === 52 ? 10 : 12] = s.active ? 1 : 0;
+            status[status.length === 52 ? 10 : 12] =
+              s.active || (s.cleanup === "started" && codes.includes(11)) ? 1 : 0;
+            if (s.cleanup) status.set([0, 0, 234, 60, 0, 0, 234, 56]);
             return reply(5, status);
           }
           case 3:
@@ -170,7 +176,10 @@ function recorder(s: Scenario = {}) {
             const item = file(
               connection > 1 && s.change === "size" ? bytes.length + 1 : (s.size ?? bytes.length),
             );
-            reply(10, item);
+            if (s.cleanup && !(deletions === 2 && s.cleanup === "otherMissing"))
+              reply(10, file(22222, "20260611140000"));
+            if (deletions < 2 || s.cleanup === "noChange")
+              reply(10, s.cleanup === "replaced" && codes.includes(11) ? file(bytes.length + 1) : item);
             if (s.duplicate) reply(10, item);
             return reply(10, new Uint8Array([2]));
           }
@@ -198,6 +207,15 @@ function recorder(s: Scenario = {}) {
             }
             return;
           }
+          case 13: {
+            expect(s.cleanup).toBeTruthy();
+            expect(payload).toEqual(ascii(name));
+            deletions++;
+            if (s.cleanup === "lost") throw new DOMException("Lost", "NetworkError");
+            const ack =
+              s.cleanup === "wrongStage" || deletions === 2 ? "a00a010d0101d0ce" : "a00a010d0100110e";
+            return push(DOWAY.reply, hexToBytes(ack));
+          }
           default:
             throw Error("unsupported command " + code);
         }
@@ -217,6 +235,77 @@ function recorder(s: Scenario = {}) {
     bytes,
   };
 }
+
+test("X Note storage uses matching counters and rejects implausible readings", () => {
+  const status = new Uint8Array(52);
+  expect(freeFraction(status)).toBeUndefined();
+  status.set([0, 0, 234, 60, 0, 0, 234, 56]);
+  expect(freeFraction(status)).toBe(59960 / 59964);
+  expect(freeFraction(status.slice(0, 30))).toBeUndefined();
+  status[7] = 61;
+  expect(freeFraction(status)).toBeUndefined();
+  expect(freeFraction(status.fill(255))).toBeUndefined();
+});
+
+test("cleanup requests exactly one named file after verification and confirms the new directory", async () => {
+  const m = recorder({ cleanup: "ok" });
+  const { items } = await m.device.list();
+  const file = items[0]!;
+  expect(response(removeRequest(file))).toEqual({ code: 13, payload: ascii(name) });
+  for (const externalId of ["", "*", name + "1", name + ".mp3"]) {
+    expect(() => removeRequest({ ...file, externalId })).toThrow();
+  }
+  const verify = vi.fn(async (record: { externalId: string }) => {
+    expect(m.codes).not.toContain(13);
+    return record.externalId === bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", m.bytes)));
+  });
+  const result = await m.device.remove(file, verify);
+  expect(verify).toHaveBeenCalledOnce();
+  expect(result.items.map((f) => f.externalId)).toEqual(["20260611140000"]);
+  expect(m.codes.slice(-7)).toEqual([11, 10, 5, 13, 13, 10, 5]);
+  await expect(m.device.remove(file, verify)).rejects.toThrow();
+  expect(verify).toHaveBeenCalledOnce();
+});
+
+test("a changed or unsupported device, failed verification or cancellation never issues a delete", async () => {
+  for (const options of [
+    { label: "OEM" },
+    { firmware: "228345" },
+    { statusSize: 30 },
+    { active: true },
+    { change: "serial" },
+    { cleanup: "started" },
+    { cleanup: "replaced" },
+  ] as const) {
+    const m = recorder(options);
+    const { items } = await m.device.list();
+    await expect(m.device.remove(items[0]!, async () => true)).rejects.toThrow();
+    expect(m.codes).not.toContain(13);
+  }
+  for (const mode of ["cancel", "unverified", "server failure"]) {
+    const m = recorder({ cleanup: "ok" });
+    const { items } = await m.device.list();
+    await expect(
+      m.device.remove(items[0]!, async () => {
+        if (mode === "cancel") m.controller.abort();
+        if (mode === "server failure") throw new Error("offline");
+        return mode !== "unverified";
+      }),
+    ).rejects.toThrow();
+    expect(m.codes).not.toContain(13);
+  }
+});
+
+test("never repeat an uncertain deletion or treat an acknowledgement as proof", async () => {
+  for (const cleanup of ["wrongStage", "lost", "noChange", "otherMissing"] as const) {
+    const m = recorder({ cleanup });
+    const { items } = await m.device.list();
+    await expect(m.device.remove(items[0]!, async () => true)).rejects.toMatchObject({ code: "uncertain" });
+    await expect(m.device.remove(items[0]!, async () => true)).rejects.toThrow();
+    expect(m.codes.filter((c) => c === 13)).toHaveLength(["lost", "wrongStage"].includes(cleanup) ? 1 : 2);
+    expect(m.open).toHaveBeenCalledTimes(2);
+  }
+});
 
 test("require both permissions before I/O and reject unrelated firmware before confirmation", async () => {
   const open = vi.fn();
@@ -287,6 +376,16 @@ test("reconnect, verify 4 KiB of overlap and reject a same-size replacement", as
     expect(m.offsets).toEqual([0, 6100 - 4096]);
     expect(m.closed).toHaveBeenCalledTimes(3);
   }
+});
+
+test("cleanup reads every byte again after a disconnect, before verifying or deleting", async () => {
+  const m = recorder({ cleanup: "ok", drop: true });
+  const { items } = await m.device.list();
+  const verify = vi.fn(async () => true);
+  await m.device.remove(items[0]!, verify);
+  expect(m.offsets).toEqual([0, 0]);
+  expect(verify).toHaveBeenCalledOnce();
+  expect(m.codes.filter((n) => n === 13)).toHaveLength(2);
 });
 
 test("cancel a stalled transfer, close the port and never retry", async () => {

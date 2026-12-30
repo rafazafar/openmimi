@@ -23,6 +23,11 @@ export function explanation(error: unknown) {
     );
   if (error instanceof DowayError) {
     switch (error.code) {
+      case "busy":
+        return T(
+          "Another tab is using this recorder. Wait for it to finish.",
+          "別のタブでこのレコーダーを使用しています。操作が終わるまでお待ちください。",
+        );
       case "unsupported":
         return T(
           "This recorder can’t import over Bluetooth. Try another device or import an audio file.",
@@ -51,8 +56,8 @@ export function explanation(error: unknown) {
     }
   }
   return T(
-    "Could not read the recorder. Wake the recorder. Disconnect the DOWAY app and try again.",
-    "レコーダーを読み取れません。電源を入れ、DOWAY との接続を解除し、再試行してください。",
+    "Could not read the recorder. Wake the recorder. Disconnect the Doway app and try again.",
+    "レコーダーを読み取れません。電源を入れ、Doway との接続を解除し、再試行してください。",
   );
 }
 

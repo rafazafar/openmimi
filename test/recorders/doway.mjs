@@ -10,6 +10,7 @@ function bluetooth() {
     mode: "oem",
     choices: [],
     writes: [],
+    removed: [],
     reads: [],
     offsets: [],
     closes: 0,
@@ -79,7 +80,8 @@ function bluetooth() {
     const device = new EventTarget();
     device.id = idOverride ?? (test.mode === "different" ? "another-recorder" : "this-recorder");
     device.name = test.mode === "oem" || test.mode === "otherLive" ? "Brand B" : "X Note";
-    let stale = false;
+    let stale = false,
+      staged;
     device.gatt = {
       connected: false,
       async connect() {
@@ -99,6 +101,7 @@ function bluetooth() {
         return service;
       },
       disconnect() {
+        staged = undefined;
         this.connected = false;
         test.closes++;
       },
@@ -116,6 +119,7 @@ function bluetooth() {
           return send([0]);
         case 5: {
           const status = new Uint8Array(52);
+          status.set([0, 0, 234, 60, 0, 0, 234, 56]);
           status[9] = 62;
           status[10] = ["live", "otherLive"].includes(test.mode) ? 1 : 0;
           return send(status);
@@ -127,9 +131,9 @@ function bluetooth() {
               send([1, ...ascii("202611081026" + String(n).padStart(2, "0")), ...asU32(audio.length), 0]);
             return send([2]);
           }
-          if (test.mode === "library" || test.mode === "pair") {
+          if (["library", "pair", "lostDelete"].includes(test.mode)) {
             for (const [date, frames] of library.slice(0, test.mode === "pair" ? 2 : undefined))
-              send([1, ...ascii(date), ...asU32(frames * 144 + 40), 0]);
+              if (!test.removed.includes(date)) send([1, ...ascii(date), ...asU32(frames * 144 + 40), 0]);
             return send([2]);
           }
           for (const [date, size] of [
@@ -160,6 +164,19 @@ function bluetooth() {
             if (((i - offset) / 244) % 256 === 255) await new Promise((resolve) => setTimeout(resolve, 0));
           }
           return send([2]);
+        }
+        case 13: {
+          const date = new TextDecoder().decode(bytes.slice(5, -2));
+          if (date !== test.reads.at(-1) || test.removed.includes(date)) throw Error("Wrong recording");
+          if (!staged) {
+            staged = date;
+            return send([0]);
+          }
+          if (staged !== date) throw Error("Changed delete request");
+          staged = undefined;
+          test.removed.push(date);
+          if (test.mode === "lostDelete") throw new DOMException("lost acknowledgement", "NetworkError");
+          return send([1]);
         }
         default:
           throw Error("unexpected device command");
@@ -204,7 +221,8 @@ function bluetooth() {
 }
 
 await withBrowser(async (browser) => {
-  const { page, errors } = await recorderPage(browser, 5000);
+  const context = await browser.newContext({ locale: "en-US", permissions: ["microphone"] });
+  const { page, errors } = await recorderPage(context, 5000);
   const sources = [],
     payloads = [],
     uploads = [],
@@ -219,6 +237,9 @@ await withBrowser(async (browser) => {
     { filename: "20261229151539.mp3", size: 4245 * 144 + 40, id: "prior", folderId: "design" },
     { filename: "20261228163222.mp3", size: 50809 * 144 + 40, id: "older", folderId: "release" },
   ];
+  const verifications = [];
+  let allowCleanup = false,
+    waitForCheck;
   let account = "everyone",
     historyFailed = false,
     restores = 0,
@@ -263,6 +284,16 @@ await withBrowser(async (browser) => {
       return historyFailed
         ? route.fulfill({ status: 503, json: {} })
         : route.fulfill({ json: { items: history } });
+    }
+    if (path.startsWith("/api/recorders/doway/imports/") && path.endsWith("/verify")) {
+      assert.equal(req.method(), "POST");
+      const id = path.split("/").at(-2);
+      const { filename, size, sha256 } = req.postDataJSON();
+      assert.match(sha256, /^[0-9a-f]{64}$/);
+      assert(history.some((h) => !h.inTrash && h.id === id && h.filename === filename && h.size === size));
+      verifications.push({ id, filename, sha256 });
+      if (waitForCheck) await waitForCheck;
+      return route.fulfill({ json: { id, verified: allowCleanup } });
     }
     if (path === "/api/recorders/connections") {
       const data = req.postDataJSON();
@@ -320,7 +351,8 @@ await withBrowser(async (browser) => {
   const bulk = page.getByRole("combobox", { name: "Assign project to selected recordings" });
   const setup = async (grants = "") => {
     await page.goto("https://mimi.test/recorders" + (grants ? "?grants=" + grants : ""));
-    if (!sources.length) await page.locator(".more-recorders").click();
+    await page.locator("#choice-plaud + #choice-doway + #choice-comu").waitFor();
+    assert.equal(await page.locator("#choice-doway b").innerText(), "Doway");
     await page.locator("#choice-doway").click();
     await phase("idle");
   };
@@ -367,6 +399,7 @@ await withBrowser(async (browser) => {
     await page.locator(".doway").innerText(),
     /private-id|Brand B|228344|protocol|experimental/i,
   );
+  assert.equal(await page.getByRole("switch").count(), 0);
   assert(await file("12:03:01").isDisabled());
   assert(await file("12:05:01").isDisabled());
   assert(await file("12:04:01").isChecked());
@@ -485,7 +518,19 @@ await withBrowser(async (browser) => {
   await project("10:52:49").selectOption("long");
   await page.locator(".doway-tabs button").last().click();
   assert.equal(await page.locator(".doway-row").count(), 2);
-  assert.equal(await master.count(), 0);
+  assert.equal(await master.count(), 1);
+  assert(await button("Free up space").isDisabled());
+  await master.check();
+  assert.equal(await page.locator(".doway-row input:checked").count(), 2);
+  await master.uncheck();
+  await file("15:15:39").check();
+  await snapshot("cleanup");
+  await button("Free up space").click();
+  await page.getByRole("dialog").waitFor();
+  await snapshot("confirm");
+  await button("Cancel").click();
+  assert.equal(verifications.length, 0);
+  assert.equal((await state()).writes.includes(13), false);
   await page.locator(".doway-tabs button").nth(1).click();
   assert.equal(await page.locator(".doway-row").count(), 4);
   await page.locator(".doway-tabs button").first().click();
@@ -690,6 +735,120 @@ await withBrowser(async (browser) => {
   assert.equal((await state()).choices.length, 2);
   assert.equal(payloads.length, importedBefore);
   assert.doesNotMatch(JSON.stringify(payloads), /private-id|this-recorder|another-recorder|Brand B/);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByText(">99% free", { exact: true }).waitFor();
+  // Another tab owns the device. This tab may not even open a connection.
+  const other = await page.context().newPage();
+  await other.route("https://mimi.test/lock", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>Busy</title>" }),
+  );
+  await other.goto("https://mimi.test/lock");
+  await other.evaluate(
+    () =>
+      new Promise((resolve) => {
+        navigator.locks.request("openmimi-doway-gatt:this-recorder", () => {
+          resolve(true);
+          return new Promise(() => {});
+        });
+      }),
+  );
+  const beforeBusy = (await state()).opens;
+  await button("Refresh recordings").click();
+  await page.getByText(/Another tab is using this recorder/).waitFor();
+  assert.equal((await state()).opens, beforeBusy);
+  await other.close();
+  await button("Refresh recordings").click();
+  await phase("select");
+  assert.equal((await state()).opens, beforeBusy + 1);
+  const auto = page.getByRole("switch", { name: "Delete after import" });
+  assert(!(await auto.isChecked()));
+  const importedTab = page.locator(".doway-tabs button").last();
+  await importedTab.click();
+  await file("18:34:07").check();
+  await button("Free up space").click();
+  await button("Delete from X Note").click();
+  await page.getByText(/Couldn’t verify the saved audio/).waitFor();
+  assert(!(await state()).writes.includes(13));
+  assert.equal(verifications.at(-1).filename, "20261230183407.mp3");
+  allowCleanup = true;
+  let resumeCheck;
+  waitForCheck = new Promise((resolve) => {
+    resumeCheck = resolve;
+  });
+  await button("Free up space").click();
+  await button("Delete from X Note").click();
+  await phase("verifying");
+  await button("Cancel").click();
+  resumeCheck();
+  await phase("select");
+  assert(!(await state()).writes.includes(13));
+  await button("Free up space").click();
+  await button("Delete from X Note").click();
+  await page.getByText(/Freed 107 kB/).waitFor();
+  assert.deepEqual((await state()).removed, ["20261230183407"]);
+  assert.equal(await file("18:34:07").count(), 0);
+  assert.equal(payloads.length, importedBefore);
+  await snapshot("cleaned");
+  await page.locator(".doway-tabs button").first().click();
+  await file("10:52:49").check();
+  await auto.click();
+  await snapshot("automatic");
+  const reads = (await state()).reads.length;
+  await button("Import & delete").click();
+  await page.getByText(/Freed 1.6 MB/).waitFor();
+  assert.equal((await state()).reads.length, reads + 1);
+  assert.equal(verifications.at(-1).sha256, payloads.at(-1).recording.externalId);
+  assert.deepEqual((await state()).removed, ["20261230183407", "20261227105249"]);
+  await importedTab.click();
+  await file("15:15:39").check();
+  await mode("lostDelete");
+  await button("Free up space").click();
+  await button("Delete from X Note").click();
+  await page.getByText(/Couldn’t confirm deletion/).waitFor();
+  assert.equal(await button("Free up space").count(), 0);
+  assert.equal((await state()).writes.filter((n) => n === 13).length, 6);
+  await button("Refresh recordings").click();
+  await phase("select");
+  assert.equal(await file("15:15:39").count(), 0);
+  assert.equal((await state()).writes.filter((n) => n === 13).length, 6);
+  await mode("library");
+  await master.check();
+  const afterLoss = (await state()).removed;
+  const lastBatch = ["20261230185252", "20261229091628", "20261228163222"];
+  await button("Free up space").click();
+  await page
+    .getByRole("dialog")
+    .getByText(/Delete 3 recordings/)
+    .waitFor();
+  await button("Delete from X Note").click();
+  await page.getByText("No recordings found.").waitFor({ timeout: 15000 });
+  assert.deepEqual((await state()).removed, [...afterLoss, ...lastBatch]);
+  assert.equal(payloads.length, importedBefore + 1);
+  history.pop();
+  // Losing an upload or stopping after a save must leave the device untouched.
+  await setup();
+  await choose("library");
+  await phase("select");
+  assert(!(await auto.isChecked()));
+  failAt = payloads.length + 1;
+  await auto.click();
+  await button("Import & delete").click();
+  await phase("retry");
+  assert(!(await auto.isChecked()));
+  assert(!(await state()).writes.includes(13));
+  let resumeUpload;
+  delayUpload = new Promise((resolve) => {
+    resumeUpload = resolve;
+  });
+  await auto.click();
+  await button("Import & delete").click();
+  await phase("saving");
+  await button("Stop after saving").click();
+  resumeUpload();
+  await phase("select");
+  assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 6);
+  assert(!(await state()).writes.includes(13));
+  history.pop();
   await page.setViewportSize({ width: 375, height: 780 });
   await page.evaluate(() =>
     localStorage.setItem("openmimi-prefs", JSON.stringify({ lang: "ja", theme: "dark" })),
@@ -702,6 +861,15 @@ await withBrowser(async (browser) => {
   await page.setViewportSize({ width: 320, height: 650 });
   await fit();
   await snapshot("narrow");
+  await importedTab.click();
+  await fit();
+  await file("18:34:07").check();
+  await fit();
+  await snapshot("cleanup-ja");
+  await button("空き容量を増やす").click();
+  await page.getByRole("dialog").waitFor();
+  assert(await page.getByRole("dialog").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await button("キャンセル").click();
   sources.length = 0;
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "bluetooth", { value: undefined, configurable: true });
@@ -715,6 +883,6 @@ await withBrowser(async (browser) => {
   await snapshot("unsupported");
   assert.deepEqual(errors, []);
   console.log(
-    "DOWAY Bluetooth picker, project assignment, history, queue, retry, live and hour-long transfers passed.",
+    "Doway Bluetooth import, retry, verified cleanup, tab locks, live audio and hour-long transfers passed.",
   );
 });

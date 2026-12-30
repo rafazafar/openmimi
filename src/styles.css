@@ -378,7 +378,7 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .recorder-form summary { cursor: pointer; color: var(--body); font-size: 13px; }
 .recorder-form:has(.pair) .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 12px; }
 .device-step { margin-top: 10px; }
-/* DOWAY — switch from the device picker to the recordings. */
+/* Doway — switch from the device picker to the recordings. */
 .doway-start .link, .method-picker.doway > .link { display: block; margin: 12px auto 0; min-height: 34px; }
 .doway-options { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; column-gap: 18px; }
 .doway-options .link { margin-inline: 0; }
@@ -397,7 +397,10 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .doway-header .recorder-device { width: 44px; }
 .doway-header h2 { font-size: 25px; line-height: 32px; letter-spacing: -.035em; }
 .doway-header h2:focus { outline: none; }
-.doway-battery { margin-left: auto; gap: 7px; color: var(--body); font-size: 13px; font-weight: 500; }
+.doway-space, .doway-battery { display: inline-flex; align-items: center; gap: 7px; color: var(--body); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.doway-space, .doway-header h2 + .doway-battery { margin-left: auto; }
+.doway-space[data-low=true] { color: var(--red); }
+.doway-space + .doway-battery:not(:empty) { padding-left: 14px; border-left: 1px solid var(--edge); }
 .doway-refresh { gap: 7px; margin-left: 5px; padding: 6px 12px; border-radius: 9px; color: var(--body); font-size: 13px; font-weight: 520; background: var(--hover); }
 .doway-refresh:enabled:hover { background: var(--fill); color: var(--ink); }
 .doway-header button:disabled { opacity: .55; }
@@ -444,6 +447,9 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .doway-state.problem, .doway-project.missing { color: var(--red); }
 .doway-row > .icon { color: var(--muted); }
 .doway-name[href]::after, .doway-name:has(input:enabled)::before { content: ""; position: absolute; inset: 0; }
+.doway-name.doway-clean-item::before { content: none; }
+.doway-clean-item label { display: grid; place-items: center; position: relative; z-index: 1; margin: -10px; padding: 10px; cursor: pointer; }
+.doway-clean-item a::after { content: ""; position: absolute; inset: 0; }
 .doway-row:has(a:hover) .doway-date b, .doway-row:has(a:hover) > .icon { color: var(--accent); }
 .doway-destination { min-width: 0; }
 .doway-project, .doway-saved { font-size: 13px; color: var(--body); }
@@ -462,6 +468,19 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .doway-library .doway-actions .button { font-size: 14px; min-height: 40px; font-weight: 550; padding-inline: 17px; transition: background .16s, color .16s; white-space: nowrap; }
 .doway-actions .doway-project { width: 174px; }
 .doway-actions .doway-project select { height: 40px; }
+.doway-auto { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; font-weight: 500; color: var(--body); }
+.doway-auto:disabled { opacity: .65; }
+.doway-auto .toggle { width: 32px; height: 18px; }
+.doway-auto .toggle::after { width: 14px; height: 14px; }
+.doway-auto[aria-checked=true] .toggle { background: var(--blue-fill); }
+.doway-auto[aria-checked=true] .toggle::after { left: 16px; }
+.doway-library .doway-free:enabled { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 32%, transparent); }
+.doway-library .doway-free:enabled:hover { background: var(--selected); }
+.doway-notice b { color: var(--ink); font-weight: 550; }
+.doway-feedback { display: flex; gap: 7px; align-items: center; margin-top: 12px; padding: 4px 4px 4px 12px; border-radius: 8px; font-size: 13px; color: var(--saved); background: color-mix(in srgb, currentColor 6%, var(--card)); }
+.doway-feedback.problem { color: var(--red); }
+.doway-feedback .link { flex: none; margin-left: auto; font-weight: 550; }
+.doway-feedback span { margin-right: auto; }
 .doway-selection { margin-right: auto; flex-wrap: wrap; gap: 0 10px; }
 .doway-selection b { font-weight: 550; }
 .doway-selection small { font-size: 13px; }
@@ -502,15 +521,28 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
   .doway-library .doway-actions .button { min-height: 42px; padding-inline: 13px; }
   .doway-selection { flex-flow: column; align-items: start; gap: 0; font-size: 13px; }
   .doway-notice { margin: 4px 0 0; }
+  .doway-auto { font-size: 12px; gap: 6px; }
+  .doway-actions:has(.doway-auto) .button.primary { width: 100%; }
 }
 @container (max-width: 540px) {
+  .doway-header:has(.doway-space) { display: grid; grid-template-columns: auto auto 1fr auto auto; grid-template-rows: auto auto; row-gap: 0; }
+  .doway-header:has(.doway-space) > :is(button, .recorder-device, .doway-battery) { grid-row: 1 / 3; }
+  .doway-header:has(.doway-space) h2 { grid-column: 3; line-height: 24px; }
+  .doway-space { grid-column: 3; grid-row: 2; margin: 0; font-size: 11px; line-height: 16px; color: var(--muted); }
+  .doway-space svg { display: none; }
+  .doway-space + .doway-battery:not(:empty) { padding-left: 0; border-left: 0; }
+  .doway-actions:has(.doway-project) .doway-auto { min-height: 32px; }
+  .doway-feedback { font-size: 12px; }
+  .doway-feedback > svg { display: none; }
   .doway-library .doway-actions:has(.doway-project) .button { width: 100%; }
-  .doway-library .doway-actions .button:not(.primary) { white-space: normal; max-width: 45%; }
+  .doway-library .doway-actions .button:not(.primary, .doway-free) { white-space: normal; max-width: 45%; }
 }
 @container (max-width: 320px) {
   .doway-tabs { justify-content: space-between; gap: 5px; }
   .doway-tabs button { font-size: 12px; gap: 4px; }
   .doway-header .recorder-device { display: none; }
+  .doway-header:has(.doway-space) { grid-template-columns: auto 1fr auto auto; }
+  .doway-header:has(.doway-space) h2, .doway-space { grid-column: 2; }
   .doway-row { grid-template-columns: minmax(108px, 42fr) minmax(70px, 40fr) 49px; }
   .doway-name, .doway-columns label { gap: 7px; }
   .doway-grid { padding-inline: 6px; }

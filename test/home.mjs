@@ -79,7 +79,7 @@ await withBrowser(async (browser) => {
     await page.keyboard.press("Enter");
     await page.locator(".recorders h1").waitFor();
     const cards = page.locator(".recorder-art img");
-    assert.equal(await cards.count(), 3);
+    assert.equal(await cards.count(), 4);
     await page.locator(".more-recorders").click();
     assert.equal(await cards.count(), 10);
     await cards.evaluateAll((images) => Promise.all(images.map((image) => image.decode())));

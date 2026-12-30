@@ -13,9 +13,18 @@ export const DOWAY = {
 
 export class DowayError extends Error {
   constructor(
-    readonly code: "unsupported" | "changed" | "interrupted" | "invalid" | "active" | "unavailable",
+    readonly code:
+      | "unsupported"
+      | "changed"
+      | "interrupted"
+      | "invalid"
+      | "active"
+      | "unavailable"
+      | "unverified"
+      | "uncertain"
+      | "busy",
   ) {
-    super("DOWAY: " + code);
+    super("Doway: " + code);
   }
 }
 
@@ -40,13 +49,24 @@ function crc(data: Uint8Array) {
   return value;
 }
 
-export function command(code: 1 | 2 | 3 | 5 | 10 | 11, payload = new Uint8Array(0)) {
+function packet(code: number, payload: Uint8Array) {
   requireDoway(payload.length <= 255);
   const bytes = new Uint8Array(7 + payload.length);
   bytes.set([0xa0, 10, 1, code, payload.length]);
   bytes.set(payload, 5);
   new DataView(bytes.buffer).setUint16(bytes.length - 2, crc(bytes.subarray(0, -2)));
   return bytes;
+}
+
+export function command(code: 1 | 2 | 3 | 5 | 10 | 11, payload = new Uint8Array(0)) {
+  return packet(code, payload);
+}
+
+// Only an exact filename from a validated directory entry can be addressed.
+// There is deliberately no option for a range, an index or an empty name.
+export function removeRequest(file: DowayFile) {
+  requireDoway(/^20\d{12}$/.test(file.externalId) && file.size > 0 && file.size <= DOWAY.limit);
+  return packet(13, new TextEncoder().encode(file.externalId));
 }
 
 export function response(bytes: Uint8Array) {
@@ -62,6 +82,15 @@ export type DowayFile = { kind: "files"; externalId: string; createdAt: number; 
 
 export function sizeAt(data: Uint8Array, index: number) {
   return new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(index);
+}
+
+// X Note reports two counters in the same units. Their ratio does not
+// depend on the allocation unit or the size of the filesystem overhead.
+export function freeFraction(status: Uint8Array) {
+  if (status.length !== 52) return;
+  const total = sizeAt(status, 0),
+    free = sizeAt(status, 4);
+  return total > 0 && total !== 0xffffffff && free <= total ? free / total : undefined;
 }
 
 export function entry(data: Uint8Array): DowayFile {

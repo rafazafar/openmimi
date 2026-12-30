@@ -5,6 +5,7 @@ import { T } from "../prefs";
 import { useApp } from "../store";
 import { Checkbox, Icon, Link } from "../ui";
 import { bytesLabel } from "./dowayMessages";
+import { DeleteAfterImport, FreeSpace, RecorderSpace } from "./DowayStorage";
 import { fileKey, type Imported } from "./dowaySource";
 import { Device } from "./icons";
 import { type Transfer, useDowayQueue } from "./useDowayQueue";
@@ -54,7 +55,8 @@ export function RecorderHeader({
   refresh,
   close,
   busy,
-}: Heading & { busy: boolean }) {
+  recorded,
+}: Heading & { busy: boolean; recorded?: number }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -76,6 +78,7 @@ export function RecorderHeader({
       <h2 ref={heading} tabIndex={-1}>
         {recorder}
       </h2>
+      <RecorderSpace free={info.free} bytes={recorded} />
       <span className="doway-battery">
         {battery !== undefined && (
           <>
@@ -186,6 +189,7 @@ function ProjectField({
 function valid(f: DowayFile) {
   return f.size > 0 && f.size <= DOWAY.limit;
 }
+const totalBytes = (items: DowayFile[]) => items.reduce((sum, f) => sum + f.size, 0);
 function timeOf(f: DowayFile) {
   return f.externalId.slice(8).replace(/(..)(..)(..)/, "$1:$2:$3");
 }
@@ -213,6 +217,8 @@ export function DowayList(props: Props) {
   const { session, restoreMeetings } = useApp();
   const [restoring, setRestoring] = useState<string>();
   const [filter, show] = useState<Filter>("all");
+  const [marked, mark] = useState(new Set<string>());
+  const [automatic, setAutomatic] = useState(false);
   const [limit, setLimit] = useState(50);
   const [assignments, assign] = useState<Record<string, string>>({});
   const project = (file: DowayFile) => assignments[fileKey(file)] ?? defaultProject;
@@ -224,6 +230,8 @@ export function DowayList(props: Props) {
     start,
     progress,
     failure,
+    feedback,
+    dismiss,
     locked: queueLocked,
     clear,
     cancel,
@@ -252,13 +260,19 @@ export function DowayList(props: Props) {
   }
   const imported = items.filter((f) => history?.has(fileKey(f)));
   const fresh = history ? items.filter((f) => valid(f) && !history.has(fileKey(f))) : [];
-  const checked = fresh.filter((f) => selected.has(fileKey(f)));
+  const removable = props.info.cleanup
+    ? imported.filter((f) => valid(f) && !history?.get(fileKey(f))?.inTrash)
+    : [];
+  const cleanup = filter === "imported";
+  const candidates = cleanup ? removable : fresh;
+  const selection = cleanup ? marked : selected;
+  const checked = candidates.filter((f) => selection.has(fileKey(f)));
   const count = checked.length;
-  const bytes = checked.reduce((sum, f) => sum + f.size, 0);
-  const all = count > 0 && count === fresh.length;
+  const bytes = totalBytes(checked);
+  const all = count > 0 && count === candidates.length;
   const shown = filter === "new" ? fresh : filter === "imported" ? imported : items;
   const titles = new Map(projects);
-  const missing = checked.some((f) => project(f) && !titles.has(project(f)));
+  const missing = !cleanup && checked.some((f) => project(f) && !titles.has(project(f)));
   const assignable = projects.length > 0 || !!defaultProject || Object.values(assignments).some(Boolean);
   const master = all ? T("Deselect all", "すべて解除") : T("Select all", "すべて選択");
   const tabs: [Filter, string, number][] = [
@@ -266,19 +280,28 @@ export function DowayList(props: Props) {
     ["new", T("New", "未取り込み"), fresh.length],
     ["imported", T("Imported", "取り込み済み"), imported.length],
   ];
-  const selectedMessage = T(`${count} selected`, `${count} 件選択中`);
+  const available = bytesLabel(totalBytes(removable));
+  const selectedMessage =
+    cleanup && !count
+      ? T(`Free up to ${available}`, `最大 ${available} を削除可能`)
+      : T(`${count} selected`, `${count} 件選択中`);
   const retry = failure && checked.some((f) => fileKey(f) === failure.key);
   const reconnect = retry && failure.reconnect;
   const pending = !!failure?.record;
   const percent = Math.floor((progress?.fraction ?? 0) * 100);
+  const waiting = progress?.stage === "verifying" || progress?.stage === "deleting";
   const stage =
-    progress?.stage === "saving"
-      ? T("Saving", "保存中")
-      : progress?.retries
-        ? progress.fraction
-          ? T("Resuming", "再開中")
-          : T("Reconnecting", "再接続中")
-        : T("Downloading", "受信中");
+    progress?.stage === "deleting"
+      ? T("Deleting", "削除中")
+      : progress?.stage === "verifying" || progress?.stage === "checking"
+        ? T("Verifying", "照合中")
+        : progress?.stage === "saving"
+          ? T("Saving", "保存中")
+          : progress?.retries
+            ? progress.fraction
+              ? T("Resuming", "再開中")
+              : T("Reconnecting", "再接続中")
+            : T("Downloading", "受信中");
   const privateByDefault = session.workspace?.newRecords === "private" && session.accounts;
   const someAssigned = checked.some((f) => !!project(f));
   function setProject(files: DowayFile[], id: string) {
@@ -286,19 +309,24 @@ export function DowayList(props: Props) {
   }
   function toggle(f: DowayFile, on: boolean) {
     const key = fileKey(f);
-    const next = new Set(selected);
+    const next = new Set(selection);
     if (on) next.add(key);
     else {
       next.delete(key);
       if (failure?.key === key) clear();
     }
-    select(next);
+    if (cleanup) mark(next);
+    else {
+      if (!next.size) setAutomatic(false);
+      select(next);
+    }
   }
   function run() {
-    if (!count || missing || busy || disabled) return;
+    if (!count || missing || busy || disabled || cleanup) return;
     if (retry)
       checked.sort((a, b) => Number(fileKey(b) === failure.key) - Number(fileKey(a) === failure.key));
-    void start(checked, project);
+    setAutomatic(false);
+    void start(checked, { project, cleanup: props.info.cleanup && automatic });
   }
   return (
     <div
@@ -311,7 +339,17 @@ export function DowayList(props: Props) {
         }
       }}
     >
-      <RecorderHeader {...props} busy={locked} />
+      <RecorderHeader
+        {...props}
+        recorded={totalBytes(items)}
+        busy={locked}
+        refresh={() => {
+          dismiss();
+          setAutomatic(false);
+          mark(new Set());
+          props.refresh();
+        }}
+      />
       {error && (
         <p className="problem" role="alert">
           {error}
@@ -338,6 +376,10 @@ export function DowayList(props: Props) {
               aria-pressed={filter === id}
               disabled={busy || pending}
               onClick={() => {
+                if (id !== filter) {
+                  setAutomatic(false);
+                  mark(new Set(id === "imported" && removable.length === 1 ? removable.map(fileKey) : []));
+                }
                 show(id);
                 setLimit(50);
               }}
@@ -356,7 +398,7 @@ export function DowayList(props: Props) {
           }
         >
           <div className="doway-grid doway-columns">
-            {filter !== "imported" && fresh.length ? (
+            {candidates.length ? (
               <label>
                 <Checkbox
                   label={master}
@@ -364,8 +406,15 @@ export function DowayList(props: Props) {
                   some={!!count && !all}
                   disabled={busy || pending}
                   onChange={(on) => {
-                    select(new Set(on ? fresh.map(fileKey) : []));
-                    if (!on) clear();
+                    const next = new Set(on ? candidates.map(fileKey) : []);
+                    if (cleanup) mark(next);
+                    else {
+                      select(next);
+                      if (!on) {
+                        clear();
+                        setAutomatic(false);
+                      }
+                    }
                   }}
                 />
                 {master}
@@ -381,7 +430,8 @@ export function DowayList(props: Props) {
             {shown.slice(0, limit).map((file) => {
               const key = fileKey(file);
               const done = history?.get(key);
-              const on = selected.has(key) && !done && valid(file) && !!history;
+              const canRemove = cleanup && props.info.cleanup && !!done && !done.inTrash && valid(file);
+              const on = selection.has(key) && (canRemove || !done) && valid(file) && !!history;
               const title = day(file) + " " + timeOf(file);
               const current = progress?.key === key;
               const blocked = !valid(file) || !history;
@@ -415,6 +465,20 @@ export function DowayList(props: Props) {
                       <Icon n="trash" size={18} />
                       {date}
                     </span>
+                  ) : canRemove ? (
+                    <span className="doway-name doway-clean-item">
+                      <label>
+                        <Checkbox
+                          label={T("Select recording", "録音を選択") + " · " + title}
+                          on={on}
+                          disabled={busy || disabled}
+                          onChange={(on) => toggle(file, on)}
+                        />
+                      </label>
+                      <Link to={"/m/" + done.id} aria-label={open} title={open}>
+                        {date}
+                      </Link>
+                    </span>
                   ) : done ? (
                     <Link to={"/m/" + done.id} className="doway-name" aria-label={open} title={open}>
                       <Icon n="cloudCheck" size={18} />
@@ -444,6 +508,11 @@ export function DowayList(props: Props) {
                       >
                         {restoring === done.id ? <i className="spin" /> : T("Restore", "復元")}
                       </button>
+                    </span>
+                  ) : current && done ? (
+                    <span className="doway-state">
+                      <i className="spin" />
+                      {stage}
                     </span>
                   ) : done ? (
                     <span className="doway-state doway-imported">
@@ -498,7 +567,24 @@ export function DowayList(props: Props) {
               : T("No imported recordings yet.", "取り込み済みの録音はありません。")}
         </p>
       )}
-      {(progress || (fresh.length > 0 && filter !== "imported")) && (
+      {!progress && feedback && (
+        <div
+          className={"doway-feedback" + (feedback.problem ? " problem" : "")}
+          role={feedback.problem ? "alert" : "status"}
+        >
+          {!feedback.problem && <Icon n="check" size={16} />}
+          <span>{feedback.message}</span>
+          {feedback.id && (
+            <Link className="link" to={"/m/" + feedback.id}>
+              {T("Open meeting", "記録を開く")}
+            </Link>
+          )}
+          <button className="icon-button" type="button" aria-label={T("Dismiss", "閉じる")} onClick={dismiss}>
+            <Icon n="x" size={15} />
+          </button>
+        </div>
+      )}
+      {(progress || candidates.length > 0) && (
         <footer className="doway-actions">
           {failure && retry && (
             <div role="alert" className="doway-failure">
@@ -524,19 +610,22 @@ export function DowayList(props: Props) {
                     `${progress.number} of ${progress.total}`,
                     `${progress.total} 件中 ${progress.number} 件目`,
                   )}{" "}
-                  · {stage} {percent}%
+                  · {stage} {waiting ? "…" : percent + "%"}
                 </span>
-                <progress value={progress.fraction} max={1} aria-label={stage} />
+                <progress value={waiting ? undefined : progress.fraction} max={1} aria-label={stage} />
               </div>
-              {(progress.stage !== "saving" || progress.number < progress.total) && (
-                <button type="button" className="button" onClick={cancel} disabled={stopping}>
-                  {stopping
-                    ? T("Stopping…", "停止中…")
-                    : progress.stage === "saving"
-                      ? T("Stop after this file", "この録音の後で停止")
-                      : T("Cancel", "キャンセル")}
-                </button>
-              )}
+              {progress.stage !== "deleting" &&
+                (progress.stage !== "saving" || progress.cleanup || progress.number < progress.total) && (
+                  <button type="button" className="button" onClick={cancel} disabled={stopping}>
+                    {stopping
+                      ? T("Stopping…", "停止中…")
+                      : progress.stage === "saving" && progress.cleanup
+                        ? T("Stop after saving", "保存後に停止")
+                        : progress.stage === "saving"
+                          ? T("Stop after this file", "この録音の後で停止")
+                          : T("Cancel", "キャンセル")}
+                  </button>
+                )}
             </>
           ) : (
             <>
@@ -544,7 +633,7 @@ export function DowayList(props: Props) {
                 <b>{selectedMessage}</b>
                 {count > 0 && <small>{bytesLabel(bytes)}</small>}
               </div>
-              {count > 1 && assignable && (
+              {!cleanup && count > 1 && assignable && (
                 <ProjectField
                   projects={projects}
                   label={T("Assign project to selected recordings", "選択した録音の保存先")}
@@ -552,27 +641,53 @@ export function DowayList(props: Props) {
                   change={(id) => setProject(checked, id)}
                 />
               )}
-              <button
-                type="button"
-                className="button primary"
-                onClick={run}
-                disabled={!count || busy || disabled || missing}
-              >
-                {reconnect ? <BluetoothIcon /> : <Icon n="download" size={17} />}
-                {reconnect
-                  ? T("Reconnect & import", "再接続して取り込む")
-                  : retry
-                    ? T("Retry import", "取り込みを再試行")
-                    : count > 1
-                      ? T(`Import ${count} recordings`, `${count} 件を取り込む`)
-                      : T("Import recording", "録音を取り込む")}
-              </button>
+              {!cleanup && props.info.cleanup && (
+                <DeleteAfterImport
+                  on={automatic}
+                  disabled={busy || disabled || !count}
+                  toggle={() => setAutomatic(!automatic)}
+                />
+              )}
+              {cleanup ? (
+                <FreeSpace
+                  count={count}
+                  bytes={bytes}
+                  disabled={busy || disabled}
+                  confirm={() => history && void start(checked, { history })}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={run}
+                  disabled={!count || busy || disabled || missing}
+                >
+                  {reconnect ? <BluetoothIcon /> : <Icon n="download" size={17} />}
+                  {automatic && props.info.cleanup
+                    ? T("Import & delete", "取り込んで削除")
+                    : reconnect
+                      ? T("Reconnect & import", "再接続して取り込む")
+                      : retry
+                        ? T("Retry import", "取り込みを再試行")
+                        : count > 1
+                          ? T(`Import ${count} recordings`, `${count} 件を取り込む`)
+                          : T("Import recording", "録音を取り込む")}
+                </button>
+              )}
             </>
           )}
         </footer>
       )}
       {!progress && filter !== "imported" && fresh.length > 0 && (
         <small className="doway-notice">
+          {automatic && props.info.cleanup && (
+            <b>
+              {T(
+                "Verified recordings will be deleted from X Note.",
+                "照合した録音を X Note から削除します。",
+              )}{" "}
+            </b>
+          )}
           {missing ? (
             <span className="problem">
               {T("Choose an available project.", "保存可能なプロジェクトを選択してください。")}

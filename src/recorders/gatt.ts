@@ -52,6 +52,7 @@ export async function connectGatt(
     },
     async write(id, name, bytes) {
       const c = await characteristic(id, name);
+      signal.throwIfAborted();
       if (c.properties.write) await c.writeValueWithResponse(bytes.slice());
       else await c.writeValueWithoutResponse(bytes.slice());
     },

@@ -252,7 +252,7 @@ await withBrowser(async (browser) => {
     .getByText(/Needs attention/)
     .waitFor();
   assert.equal(await page.getByText("Connected", { exact: true }).count(), 0);
-  assert.equal(await choices.count(), 6);
+  assert.equal(await choices.count(), 7);
   await page.locator(".more-recorders").click();
   assert.equal(await choices.count(), 10);
   const visited = new Set();

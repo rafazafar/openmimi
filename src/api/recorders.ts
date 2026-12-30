@@ -13,9 +13,9 @@ import { uploadRecording } from "../../shared/recorders/bridge";
 import type { NormalizedRecording } from "../../shared/recorders/types";
 import { call, persist } from "./transport";
 
-export async function recorderRequest<T>(path: string, body?: object) {
+export async function recorderRequest<T>(path: string, body?: object, signal?: AbortSignal) {
   return (
-    await call(checkedPath(body ? "POST" : "GET", "/recorders" + path), body ? "POST" : "GET", body)
+    await call(checkedPath(body ? "POST" : "GET", "/recorders" + path), body ? "POST" : "GET", body, signal)
   ).json() as Promise<T>;
 }
 // A retry of the same in-memory recording must resume its upload reservation.
