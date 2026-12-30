@@ -8,11 +8,11 @@ import search from "@iconify-icons/solar/magnifer-linear";
 import clear from "@iconify-icons/solar/close-circle-bold";
 import apps from "@iconify-icons/solar/widget-linear";
 import lock from "@iconify-icons/solar/lock-keyhole-linear";
-import { AccountBar, NavigationDrawer } from "./Shell";
-import { Logo } from "./Logo";
+import { AccountBar, NavigationDrawer, SidebarBrand } from "./Shell";
+import { FoldButton, useSidebar } from "./Sidebar";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { T } from "./prefs";
-import { Empty, IconButton, Link, useWide } from "./ui";
+import { Empty, IconButton, Link } from "./ui";
 
 type Page = {
   id: string;
@@ -24,7 +24,14 @@ type Page = {
 export type SettingsGroup = { title: string; pages: Page[] };
 type FrameProps = { groups: SettingsGroup[]; page: string };
 
-function SettingsNavigation({ groups, page, wide }: FrameProps & { wide: boolean }) {
+function SettingsNavigation({
+  groups,
+  page,
+  desktop,
+  focusSearch,
+}: FrameProps & { desktop?: ReturnType<typeof useSidebar>; focusSearch?: boolean }) {
+  const folded = desktop?.folded;
+  const setOpen = desktop?.setOpen;
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const links = useRef<HTMLDivElement>(null);
@@ -39,13 +46,16 @@ function SettingsNavigation({ groups, page, wide }: FrameProps & { wide: boolean
     .filter((group) => group.pages.length);
   const integrations = T("Integrations & Apps", "連携とアプリ");
 
-  useLayoutEffect(() => setQuery(""), [page]);
+  useLayoutEffect(() => setQuery(""), [page, folded]);
+  useEffect(() => {
+    if (focusSearch) input.current?.focus();
+  }, [focusSearch]);
   useEffect(() => {
     // The drawer must be open before the browser can locate the current page.
     if (!filter) links.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
-  }, [page, filter]);
+  }, [page, filter, folded]);
   useEffect(() => {
-    if (!wide) return;
+    if (!setOpen) return;
     function onKey(event: KeyboardEvent) {
       if (
         event.key !== "/" ||
@@ -61,88 +71,105 @@ function SettingsNavigation({ groups, page, wide }: FrameProps & { wide: boolean
       )
         return;
       event.preventDefault();
-      input.current?.focus();
+      if (folded) setOpen?.(true);
+      else input.current?.focus();
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [wide]);
+  }, [folded, setOpen]);
 
+  const searchLabel = T("Search settings", "設定を検索");
   return (
     <nav className="sidebar settings-nav" aria-label={T("Settings", "設定")}>
-      {wide ? (
-        <Link to="/" className="brand" aria-label="OpenMimi">
-          <Logo />
-        </Link>
+      {desktop ? (
+        <SidebarBrand folded={desktop.folded} />
       ) : (
         <Link to="/" className="nav-item settings-back">
           <Icon icon={arrow} width={20} />
           {T("Back to recordings", "録音一覧に戻る")}
         </Link>
       )}
-      <div className="settings-search">
-        <Icon icon={search} width={18} />
-        <input
-          ref={input}
-          type="search"
-          aria-label={T("Search settings", "設定を検索")}
-          placeholder={T("Search settings", "設定を検索")}
-          aria-keyshortcuts={wide ? "/" : undefined}
-          value={query}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            links.current?.scrollTo({ top: 0 });
-          }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === "Escape" && query) {
-              e.preventDefault();
-              e.stopPropagation();
-              setQuery("");
-            }
-            if (e.key === "Enter" && filter) {
-              e.preventDefault();
-              links.current?.querySelector<HTMLElement>(".nav-item")?.click();
-            }
-          }}
-        />
-        {query ? (
-          <button
-            type="button"
-            aria-label={T("Clear search", "検索をクリア")}
-            onClick={() => {
-              setQuery("");
-              input.current?.focus();
+      {folded ? (
+        <button
+          type="button"
+          className="nav-item settings-search-toggle"
+          aria-label={searchLabel}
+          title={searchLabel}
+          aria-keyshortcuts="/"
+          aria-haspopup="dialog"
+          aria-expanded={desktop.open}
+          onClick={() => desktop.setOpen(true)}
+        >
+          <Icon icon={search} width={20} />
+        </button>
+      ) : (
+        <div className="settings-search">
+          <Icon icon={search} width={18} />
+          <input
+            ref={input}
+            type="search"
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+            aria-keyshortcuts={desktop ? "/" : undefined}
+            value={query}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              links.current?.scrollTo({ top: 0 });
             }}
-          >
-            <Icon icon={clear} width={18} />
-          </button>
-        ) : (
-          wide && <kbd aria-hidden="true">/</kbd>
-        )}
-      </div>
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape" && query) {
+                e.preventDefault();
+                e.stopPropagation();
+                setQuery("");
+              }
+              if (e.key === "Enter" && filter) {
+                e.preventDefault();
+                links.current?.querySelector<HTMLElement>(".nav-item")?.click();
+              }
+            }}
+          />
+          {query ? (
+            <button
+              type="button"
+              aria-label={T("Clear search", "検索をクリア")}
+              onClick={() => {
+                setQuery("");
+                input.current?.focus();
+              }}
+            >
+              <Icon icon={clear} width={18} />
+            </button>
+          ) : (
+            desktop && <kbd aria-hidden="true">/</kbd>
+          )}
+        </div>
+      )}
       <div className="nav-scroll" ref={links}>
         <div className="settings-links">
           {visible.map(({ title, pages }) => (
             <div key={title} role="group" aria-label={title}>
               <p>{title}</p>
               {pages.map((p) =>
-                p.body ? (
+                p.body || folded ? (
                   <Link
                     key={p.id}
                     to={`/settings${p.id && "/" + p.id}`}
                     className="nav-item"
+                    title={folded ? p.name : undefined}
                     onClick={() => setQuery("")}
                     aria-current={p.id === page ? "page" : undefined}
                   >
-                    <Icon icon={p.icon} width={19} />
+                    <Icon icon={p.icon} width={20} />
                     <span>{p.name}</span>
+                    {p.why && <Icon icon={lock} width={12} />}
                   </Link>
                 ) : (
                   <details key={p.id} className="restricted-link">
                     <summary className="nav-item" title={p.why}>
-                      <Icon icon={p.icon} width={19} />
+                      <Icon icon={p.icon} width={20} />
                       <span>{p.name}</span>
                       <Icon icon={lock} width={15} />
                     </summary>
@@ -153,10 +180,14 @@ function SettingsNavigation({ groups, page, wide }: FrameProps & { wide: boolean
             </div>
           ))}
           {matches(integrations) ? (
-            <Link to="/integrations" className="nav-item settings-integrations">
-              <Icon icon={apps} width={19} />
+            <Link
+              to="/integrations"
+              className="nav-item settings-integrations"
+              title={folded ? integrations : undefined}
+            >
+              <Icon icon={apps} width={20} />
               <span>{integrations}</span>
-              <Icon icon={open} width={16} />
+              {!folded && <Icon icon={open} width={16} />}
             </Link>
           ) : (
             !visible.length && (
@@ -167,13 +198,14 @@ function SettingsNavigation({ groups, page, wide }: FrameProps & { wide: boolean
           )}
         </div>
       </div>
+      {desktop && <FoldButton folded={desktop.folded} onFold={desktop.onFold} />}
     </nav>
   );
 }
 
 export function SettingsFrame({ groups, page }: FrameProps) {
-  const [drawer, setDrawer] = useState(false);
-  const wide = useWide();
+  const sidebar = useSidebar();
+  const { wide, folded, open: drawer, setOpen: setDrawer } = sidebar;
   const group = groups.find((g) => g.pages.some((p) => p.id === page));
   const current = group?.pages.find((p) => p.id === page);
   const Body = current?.body;
@@ -183,9 +215,6 @@ export function SettingsFrame({ groups, page }: FrameProps) {
   useEffect(() => {
     document.title = title + " · OpenMimi";
   }, [title]);
-  useLayoutEffect(() => {
-    setDrawer(false);
-  }, [page, wide]);
   useLayoutEffect(() => {
     const el = main.current!;
     el.scrollTop = 0;
@@ -205,12 +234,14 @@ export function SettingsFrame({ groups, page }: FrameProps) {
     });
     return () => motion.revert();
   }, [page]);
-  const navigation = <SettingsNavigation groups={groups} page={page} wide={wide} />;
   return (
-    <div className="settings">
-      {wide
-        ? navigation
-        : drawer && <NavigationDrawer close={() => setDrawer(false)}>{navigation}</NavigationDrawer>}
+    <div className={folded ? "settings folded" : "settings"}>
+      {wide && <SettingsNavigation groups={groups} page={page} desktop={sidebar} />}
+      {drawer && (
+        <NavigationDrawer close={() => setDrawer(false)}>
+          <SettingsNavigation groups={groups} page={page} focusSearch={wide} />
+        </NavigationDrawer>
+      )}
       <header>
         {wide ? (
           <Link

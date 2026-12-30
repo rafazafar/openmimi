@@ -1231,7 +1231,7 @@ function TreeItem({
   return (
     <div
       className={`tree-item ${on ? "on" : ""} ${drop.over ? "over" : ""}`}
-      style={{ paddingLeft: 12 + depth * 20 }}
+      style={{ paddingLeft: `calc(9px + ${depth * 6}%)` }}
       {...(inside ? drop.props : {})}
       {...(folder
         ? {
@@ -1245,7 +1245,7 @@ function TreeItem({
         : {})}
     >
       <Link to={to} draggable={false} aria-current={on ? "page" : undefined}>
-        <Icon n={icon} />
+        <Icon n={icon} size={20} />
         <span>{children}</span>
       </Link>
       {tools}
@@ -1260,7 +1260,7 @@ function Tree({ where }: { where: Where | "all" | "projects" }) {
   const view = (k: View) =>
     v[k].personal && !session.accounts ? (
       <Off key={k} className="tree-item" label={v[k].name} why={needsAccounts()}>
-        <Icon n={v[k].icon} />
+        <Icon n={v[k].icon} size={20} />
         {v[k].name}
       </Off>
     ) : (

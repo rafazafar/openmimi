@@ -502,6 +502,7 @@ async function drawer(page, mobile) {
   const closed = () => nav.waitFor({ state: "detached" });
   await hamburger.click();
   await active();
+  const drawerWidth = (await nav.locator(".drawer-sheet").boundingBox()).width;
   assert(await nav.evaluate((node) => node.contains(document.activeElement)));
   await nav.locator(".recent-record[aria-current=page]").waitFor();
   await page.keyboard.press("Escape");
@@ -523,6 +524,7 @@ async function drawer(page, mobile) {
   if (mobile) {
     await hamburger.tap();
     await active();
+    assert.equal((await nav.locator(".drawer-sheet").boundingBox()).width, drawerWidth);
     await nav.getByRole("button", { name: "Show Projects" }).click();
     await nav.getByRole("link", { name: "Design" }).waitFor();
     const touch = await page.context().newCDPSession(page);
@@ -541,10 +543,11 @@ async function drawer(page, mobile) {
     await page.touchscreen.tap(380, 400);
     await closed();
     await hamburger.tap();
-    await nav.getByRole("link", { name: "Settings", exact: true }).click();
+    await nav.getByRole("link", { name: "Studio Alex Settings", exact: true }).click();
     await closed();
     await page.locator(".settings .hamburger").click();
     await nav.locator(".settings-links").waitFor();
+    assert.equal((await nav.locator(".drawer-sheet").boundingBox()).width, drawerWidth);
     await nav.getByRole("button", { name: "Close menu" }).click();
     await closed();
   } else {
@@ -562,6 +565,65 @@ async function drawer(page, mobile) {
     await page.mouse.click(780, 400);
     await closed();
   }
+}
+
+async function sidebarLayout(page) {
+  const sidebar = page.locator(".shell > .sidebar, .settings > .sidebar");
+  const menu = page.locator("dialog.nav-drawer");
+  const geometry = async () => {
+    await sidebar.waitFor();
+    return page.evaluate(() => {
+      const rect = (s) => document.querySelector(s).getBoundingClientRect();
+      const width = rect(".shell > .sidebar, .settings > .sidebar").width;
+      const { x } = rect(".shell > main, .settings > main");
+      const { height } = rect(".topbar, .settings > header");
+      const logo = rect(".brand .logo");
+      return { width, x, height, logo: [logo.x, logo.y] };
+    });
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin);
+  const expanded = await geometry();
+  assert(expanded.width > 200 && expanded.x === expanded.width);
+  for (const path of [
+    "/records",
+    "/folders/project",
+    "/records/starred",
+    "/ask",
+    "/events",
+    "/recorders",
+    "/integrations",
+    "/settings",
+    "/settings/preferences",
+  ]) {
+    await page.goto(origin + path);
+    assert.deepEqual(await geometry(), expanded, path);
+    const secondary = page.locator(".tree, .ask-page > aside");
+    if (await secondary.count()) assert.equal((await secondary.boundingBox()).width, expanded.width);
+  }
+  await sidebar.getByRole("button", { name: "Collapse" }).click();
+  const folded = await geometry();
+  assert.equal(folded.width, 56);
+  await page.locator(".settings-home").click();
+  await page.locator(".home").waitFor();
+  assert.deepEqual(await geometry(), folded);
+  await sidebar.getByRole("button", { name: "Expand" }).click();
+  await page.setViewportSize({ width: 1024, height: 740 });
+  await page.locator(".shell.folded").waitFor();
+  await sidebar.getByRole("link", { name: "Settings" }).click();
+  await page.locator(".settings.folded").waitFor();
+  assert.deepEqual(await geometry(), folded);
+  await page.keyboard.press("/");
+  const find = menu.getByRole("searchbox");
+  await find.waitFor();
+  assert(await find.evaluate((el) => el === document.activeElement));
+  await find.fill("transcription language");
+  await find.press("Enter");
+  await page.waitForURL(origin + "/settings/preferences");
+  await menu.waitFor({ state: "detached" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator(".settings:not(.folded)").waitFor();
+  assert.deepEqual(await geometry(), expanded);
 }
 
 await withBrowser(async (browser) => {
@@ -582,6 +644,7 @@ await withBrowser(async (browser) => {
       await checkMobileTranslation(ctx);
       await checkMobileTranscript(ctx);
     } else {
+      await sidebarLayout(page);
       await page.goto(origin + "/m/0");
       await page.locator(".by").waitFor();
     }

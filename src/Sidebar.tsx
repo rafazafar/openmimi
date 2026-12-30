@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { Icon } from "@iconify/react/offline";
 import home from "@iconify-icons/solar/home-angle-linear";
 import project from "@iconify-icons/solar/case-round-linear";
@@ -16,9 +16,9 @@ import expand from "@iconify-icons/solar/panel-left-open-linear";
 import { folderPath } from "../shared/library";
 import { length, T, when } from "./prefs";
 import { useApp, useMeetings } from "./store";
-import { FileIcon, Link, PlaceIcon, usePath } from "./ui";
+import { FileIcon, Link, PlaceIcon, useMedia, usePath, useWide } from "./ui";
 
-export function useFold(key: string) {
+function useFold(key: string) {
   const [closed, setClosed] = useState(() => {
     try {
       return localStorage.getItem(key) === "1";
@@ -37,6 +37,40 @@ export function useFold(key: string) {
       }
     },
   ] as const;
+}
+
+/** A narrow window temporarily uses the icon rail. Keep the user's desktop choice. */
+export function useSidebar() {
+  const path = usePath();
+  const wide = useWide();
+  const compact = useMedia("(max-width: 1164px)");
+  const [closed, toggle] = useFold("openmimi-sidebar");
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => setOpen(false), [path, wide, compact]);
+  return {
+    wide,
+    folded: wide && (closed || compact),
+    open,
+    setOpen,
+    onFold: compact ? () => setOpen(true) : toggle,
+  };
+}
+
+export function FoldButton({ folded, onFold }: { folded: boolean; onFold: () => void }) {
+  const label = folded ? T("Expand", "開く") : T("Collapse", "折りたたむ");
+  return (
+    <button
+      type="button"
+      className="nav-item fold"
+      onClick={onFold}
+      aria-expanded={!folded}
+      title={label}
+      aria-label={label}
+    >
+      <Icon icon={folded ? expand : fold} width={20} />
+      <span>{label}</span>
+    </button>
+  );
 }
 
 type ItemProps = { to: string; icon: typeof home; children: string; on?: boolean };
@@ -168,7 +202,7 @@ function WorkspaceSettings() {
   } = useApp();
   const settings = T("Settings", "設定");
   return (
-    <Link className="nav-account" to="/settings" aria-label={settings} title={settings}>
+    <Link className="nav-account" to="/settings" title={settings}>
       {workspace?.logo ? (
         <img src={"/api/workspace/logo?v=" + workspace.logo} alt="" />
       ) : (
@@ -181,6 +215,7 @@ function WorkspaceSettings() {
         <small>{accounts && me ? me.name : T("Shared workspace", "共有ワークスペース")}</small>
       </span>
       <Icon icon={gear} width={21} />
+      <span className="sr">{settings}</span>
     </Link>
   );
 }
@@ -209,7 +244,6 @@ export function Sidebar({
           icon: <PlaceIcon project />,
           current: open === f.id,
         }));
-  const foldLabel = folded ? T("Expand", "開く") : T("Collapse", "折りたたむ");
   return (
     <nav className="sidebar main-nav" aria-label={T("Main", "メイン")}>
       {onFind && (
@@ -266,19 +300,7 @@ export function Sidebar({
         </div>
       </div>
       {onFind && <WorkspaceSettings />}
-      {onFold && (
-        <button
-          type="button"
-          className="nav-item fold"
-          onClick={onFold}
-          aria-expanded={!folded}
-          title={foldLabel}
-          aria-label={foldLabel}
-        >
-          <Icon icon={folded ? expand : fold} width={20} />
-          <span>{foldLabel}</span>
-        </button>
-      )}
+      {onFold && <FoldButton folded={folded} onFold={onFold} />}
     </nav>
   );
 }

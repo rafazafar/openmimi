@@ -224,11 +224,17 @@ await withBrowser(async (browser) => {
       await page.setViewportSize({ width, height: 800 });
       const compact = width <= 820;
       await page.locator(".home-columns").waitFor({ state: compact ? "detached" : "visible" });
+      const rail = width > 820 && width <= 1164;
+      await page.locator(rail ? ".shell.folded" : ".shell:not(.folded)").waitFor();
       const logo = page.locator(".topbar .brand img");
       await logo.evaluate((image) => image.decode());
       const mark = await logo.boundingBox();
       const find = await page.locator(".topbar .find").boundingBox();
-      assert(mark.x >= 0 && mark.width > mark.height && mark.x + mark.width <= find.x);
+      assert(mark.x >= 0 && mark.x + mark.width <= find.x);
+      if (rail) {
+        assert.equal(mark.width, mark.height);
+        assert(mark.x + mark.width <= 56);
+      } else assert(mark.width > mark.height);
       assert.equal(await shortcut.count(), 1);
       assert.ok(
         await page

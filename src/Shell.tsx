@@ -5,7 +5,7 @@ import warning from "@iconify-icons/solar/danger-circle-bold";
 import { gsap } from "gsap";
 import { clock } from "../shared/transcript";
 import { Drawer } from "./Drawer";
-import { Sidebar, useFold } from "./Sidebar";
+import { Sidebar, useSidebar } from "./Sidebar";
 import { useInstall } from "./install";
 import { Avatar } from "./people";
 import { Logo } from "./Logo";
@@ -14,7 +14,7 @@ import { QuickFind } from "./QuickFind";
 import { setPref, spokenName, T, usePrefs } from "./prefs";
 import type { Recorder } from "./recorder";
 import { useApp } from "./store";
-import { Dialog, go, Icon, IconButton, Link, Menu, useMedia, useWide, usePath } from "./ui";
+import { Dialog, go, Icon, IconButton, Link, Menu, usePath } from "./ui";
 
 export function NavigationDrawer({ close, children }: { close(): void; children?: ReactNode }) {
   const { show, session, dialog } = useApp();
@@ -43,16 +43,12 @@ export function NavigationDrawer({ close, children }: { close(): void; children?
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const [folded, fold] = useFold("openmimi-sidebar"),
-    [open, setOpen] = useState(false),
-    wide = useWide(),
-    rail = useMedia("(min-width: 821px) and (max-width: 1164px)"),
-    path = usePath();
-  useEffect(() => setOpen(false), [path, wide, rail]);
+  const { wide, folded, open, setOpen, onFold } = useSidebar();
+  const path = usePath();
   return (
-    <div className={`shell ${path === "/" ? "home-shell" : ""} ${wide && (folded || rail) ? "folded" : ""}`}>
-      <TopBar open={open} onMenu={() => setOpen(true)} />
-      {wide && <Sidebar folded={folded || rail} onFold={rail ? () => setOpen(true) : fold} />}
+    <div className={folded ? "shell folded" : "shell"}>
+      <TopBar folded={folded} open={open} onMenu={() => setOpen(true)} />
+      {wide && <Sidebar folded={folded} onFold={onFold} />}
       {open && <NavigationDrawer close={() => setOpen(false)} />}
       <main>
         {!/^\/folders\/[^/]+\/(?:knowledge|about)$/.test(path) && <MicrophoneSetup />}
@@ -62,8 +58,17 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Swap the image as a unit so the old wordmark cannot spill out of the narrow rail. */
+export function SidebarBrand({ folded }: { folded: boolean }) {
+  return (
+    <Link to="/" className="brand" aria-label="OpenMimi">
+      <Logo key={folded ? "mark" : "wordmark"} compact={folded} />
+    </Link>
+  );
+}
+
 const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
-function TopBar({ open, onMenu }: { open: boolean; onMenu: () => void }) {
+function TopBar({ folded, open, onMenu }: { folded: boolean; open: boolean; onMenu: () => void }) {
   const { show } = useApp();
   return (
     <header className="topbar">
@@ -75,9 +80,7 @@ function TopBar({ open, onMenu }: { open: boolean; onMenu: () => void }) {
         aria-haspopup="dialog"
         onClick={onMenu}
       />
-      <Link to="/" className="brand" aria-label="OpenMimi">
-        <Logo />
-      </Link>
+      <SidebarBrand folded={folded} />
       <button
         type="button"
         className="find"
@@ -180,7 +183,7 @@ export function AccountBar() {
         >
           <i className="sr">{T("Workspace and account", "ワークスペースとアカウント")} </i>
           <WorkspaceLogo size={28} />
-          <span>
+          <span className="workspace-name">
             {session.workspace?.name ?? "OpenMimi"}
             <small>{me ? me.name : T("Shared workspace", "共有ワークスペース")}</small>
           </span>
