@@ -2,6 +2,10 @@
 
 OpenMimi's TypeScript implementations use the following protocol descriptions and interoperability references. Test vectors are synthetic. No vendor SDK, firmware, recording, native USB driver, Opus codec or FFmpeg executable is distributed with these adapters.
 
+## DOWAY protocol
+
+The [FW920 architecture notes](https://github.com/DaedalusApps/daedalus-notetaker/blob/main/ARCHITECTURE.md) describe the packet format. OpenMimi uses an independent implementation. We checked the packet format and transfer behavior on an X Note with firmware `228344`.
+
 ## MIT references
 
 | Project | Reference | Copyright |

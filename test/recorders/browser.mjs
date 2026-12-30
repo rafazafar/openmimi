@@ -254,7 +254,7 @@ await withBrowser(async (browser) => {
   assert.equal(await page.getByText("Connected", { exact: true }).count(), 0);
   assert.equal(await choices.count(), 6);
   await page.locator(".more-recorders").click();
-  assert.equal(await choices.count(), 9);
+  assert.equal(await choices.count(), 10);
   const visited = new Set();
   for (const choice of await choices.all()) {
     await select((await choice.getAttribute("id")).slice(7));
@@ -269,7 +269,8 @@ await withBrowser(async (browser) => {
       visited.add(id);
     }
   }
-  assert.equal(visited.size, visited.has("comu-rest") ? 14 : 13);
+  assert(visited.has("doway-gatt"));
+  assert.equal(visited.size, visited.has("comu-rest") ? 15 : 14);
   await page.locator("#choice-plaud").click();
   await button(pane, "Import audio file").click();
   await dialog.getByText("Upload & transcribe", { exact: true }).first().waitFor();

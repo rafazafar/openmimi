@@ -223,7 +223,11 @@ export function validate(input: unknown, origins: (string | undefined)[], old?: 
   } else if (o.endpoint) throw invalid();
   const dock = has("hidock-jensen"),
     libre = has("pocket-libre");
-  if ((dock || libre) !== o.unofficial || dock !== o.experimental)
+  const selectedPaths = catalog.filter((d) => paths.includes(d.id));
+  if (
+    selectedPaths.some((d) => d.unofficial) !== o.unofficial ||
+    selectedPaths.some((d) => d.experimental) !== o.experimental
+  )
     throw new RecorderError(400, "opt_in_required", "Explicit opt-in is required for this device.");
   if (
     dock

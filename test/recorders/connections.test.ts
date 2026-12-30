@@ -1419,3 +1419,54 @@ test("Comu account secrets stay in encrypted storage", async () => {
     "kb_example",
   );
 });
+
+test("DOWAY connections require consent and accept only local, content-identified MP3 imports", async () => {
+  const input = { label: "Card", provider: "doway", paths: ["doway-gatt"] };
+  const options = { unofficial: true, experimental: true };
+  for (const flags of [{}, { unofficial: true }, { experimental: true }]) {
+    expect(await result(call(root, "POST", { ...input, options: flags }), 400)).toMatchObject({
+      code: "opt_in_required",
+    });
+  }
+  for (const data of [
+    { credentials: { DOWAY_KEY: "unused" } },
+    { options: { ...options, firmware: "228344" } },
+    { paths: ["omi-gatt"] },
+  ]) {
+    await result(call(root, "POST", { ...input, options, ...data }), 400);
+  }
+  const { connection } = await create({ ...input, options });
+  expect(connection).toMatchObject({
+    provider: "doway",
+    paths: input.paths,
+    options,
+    hasCredentials: false,
+    bridgeEligible: false,
+    cloud: false,
+  });
+  const path = "/recorders/" + connection.id + "/import";
+  const audio = { filename: "clip.mp3", contentType: "audio/mpeg", size: 106732 };
+  const valid = {
+    provider: "doway",
+    externalId: "a".repeat(64),
+    kind: "files",
+    createdAt: 1700000000000,
+    audio,
+  };
+  for (const extra of [
+    { externalId: "20250101111111" },
+    { kind: "sessions" },
+    { provider: "storage" },
+    { audio: { ...audio, contentType: "audio/wav" } },
+    { audio: { ...audio, size: 256 * 1024 * 1024 + 1 } },
+    { segments: [{ text: "other", start: 1, end: 2 }] },
+  ]) {
+    await result(call(path, "POST", { recording: { ...valid, ...extra }, expectedFolderId: null }), 400);
+  }
+  await result(call(path, "POST", { recording: valid, expectedFolderId: null, attach: true }), 400);
+  await result(call(path, "POST", { recording: valid, expectedFolderId: "stale" }), 409);
+  expect(await result(call(path, "POST", { recording: valid, expectedFolderId: null }), 201)).toMatchObject({
+    status: "pending",
+  });
+  expect((await call(root + "/" + connection.id, "DELETE", undefined, match(1))).status).toBe(204);
+});

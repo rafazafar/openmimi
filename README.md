@@ -74,7 +74,7 @@ Without these keys, OpenMimi uses Cloudflare Workers AI: Deepgram Nova-3 for tra
 
 To manage providers in the app, see [AI models](#settings). To supply server defaults, open **Workers & Pages** in the Cloudflare dashboard, select your Worker, then **Settings > Variables and Secrets**. Add `ELEVENLABS_API_KEY` or `OPENAI_API_KEY` as a secret. To use only ElevenLabs for transcription, remove language model overrides, omit OpenAI and Knowledge secrets, and remove `ai` from `wrangler.jsonc`.
 
-Changes you push to your copy deploy automatically. For a new installation, confirm migrations and set the optional recorder key after provisioning. **Before updating an existing installation**, follow the [recorder rollout and recovery steps](docs/voice-recorder-adapters.md#operator-rollout-and-recovery). Back up D1, provision the key for hosted secrets, check `npx wrangler d1 migrations list DB --remote` and run `npx wrangler d1 migrations apply DB --remote` through 0021 before merging to an auto-deployed branch.
+Changes you push to your copy deploy automatically. For a new installation, confirm migrations and set the optional recorder key after provisioning. **Before updating an existing installation**, follow the [recorder rollout and recovery steps](docs/voice-recorder-adapters.md#operator-rollout-and-recovery). Back up D1 and provision the key for hosted secrets. Check `npx wrangler d1 migrations list DB --remote`. Run `npx wrangler d1 migrations apply DB --remote` through 0032 before you merge to a branch that deploys automatically.
 
 ### From your computer
 
@@ -253,7 +253,7 @@ Use an isolated local Worker for `runner/smoke.mjs`. Set `OPENMIMI_URL` to the l
 
 Open **Recorders**, choose a device, then connect one or more accounts or enable local imports. Choose an owned, editable folder or Unassigned. Test the connection, sync transcripts and minutes, or receive signed Pocket and authenticated Omi deliveries. Audio alone starts normal transcription and may incur charges. Imported meetings inherit project access. Disconnect keeps them. A new connection can import duplicates.
 
-Local devices, scoped bridge tokens and legacy server sources work without `ENCRYPTION_KEY`. For hosted credentials or webhook secrets, generate a separate key per environment with `openssl rand -base64 32`. Save the full `k1:<output>` ring securely and enter it interactively with `npx wrangler secret put ENCRYPTION_KEY`. Preserve existing keys during rotation. See the [recorder support matrix and setup guide](docs/voice-recorder-adapters.md) for Plaud, Omi, Pocket, reSpeaker Clip, Nothing Ear (note), OneMira C1 and experimental HiDock support.
+Local devices, scoped bridge tokens and legacy server sources work without `ENCRYPTION_KEY`. For hosted credentials or webhook secrets, generate a separate key per environment with `openssl rand -base64 32`. Save the full `k1:<output>` ring securely and enter it interactively with `npx wrangler secret put ENCRYPTION_KEY`. Preserve existing keys during rotation. See the [recorder support matrix and setup guide](docs/voice-recorder-adapters.md) for Plaud, Omi, Pocket, reSpeaker Clip, Nothing Ear (note), OneMira C1, HiDock and [DOWAY Bluetooth import](docs/voice-recorder-adapters.md#doway-bluetooth). DOWAY support is experimental. We tested the X Note with firmware `228344`.
 
 ## Chrome extension
 

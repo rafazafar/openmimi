@@ -9,8 +9,9 @@ import clip from "./products/clip.webp";
 import essential from "./products/essential.webp";
 import onemira from "./products/onemira.webp";
 import hidock from "./products/hidock.webp";
+import doway from "./products/doway.webp";
 
-const devices = { storage, comu, plaud, omi, pocket, clip, essential, onemira, hidock };
+const devices = { storage, comu, plaud, omi, pocket, clip, essential, onemira, hidock, doway };
 export function Device({ provider }: { provider: Provider }) {
   return <img className="recorder-device" src={devices[provider]} alt="" />;
 }

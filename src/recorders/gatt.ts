@@ -11,19 +11,34 @@ export async function bluetooth(
 ): Promise<GattTransport & { close(): void }> {
   signal.throwIfAborted();
   const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [service] }] });
+  return connectGatt(device, service, signal);
+}
+
+/** Reconnect only to the device the user selected. Never reopen the picker on retry. */
+export async function connectGatt(
+  device: BluetoothDevice,
+  service: string,
+  signal: AbortSignal,
+): Promise<GattTransport & { close(): void }> {
   signal.throwIfAborted();
   check(device.gatt, "Bluetooth unavailable.");
-  const server = await device.gatt.connect();
+  let server = device.gatt;
+  let closed = false;
   const stops = new Map<string, () => Promise<void>>();
   const close = () => {
+    if (closed) return;
+    closed = true;
     signal.removeEventListener("abort", close);
     for (const stop of stops.values()) void stop();
     server.disconnect();
   };
   signal.addEventListener("abort", close, { once: true });
-  if (signal.aborted) {
-    close();
+  try {
+    server = await server.connect();
     signal.throwIfAborted();
+  } catch (error) {
+    close();
+    throw error;
   }
   async function characteristic(id: string, name: string) {
     signal.throwIfAborted();
@@ -43,6 +58,7 @@ export async function bluetooth(
     async subscribe(id, name, cancel) {
       check(!stops.has(name));
       const c = await characteristic(id, name);
+      signal.throwIfAborted();
       let sink: ReadableStreamDefaultController<Uint8Array>;
       const reader = new ReadableStream<Uint8Array>(
         {
@@ -66,7 +82,7 @@ export async function bluetooth(
         c.removeEventListener("characteristicvaluechanged", notify);
         cancel?.removeEventListener("abort", fail);
         await reader.cancel().catch(() => undefined);
-        if (server.connected) await c.stopNotifications().catch(() => undefined);
+        if (!closed && server.connected) await c.stopNotifications().catch(() => undefined);
       };
       stops.set(name, stop);
       device.addEventListener("gattserverdisconnected", fail);

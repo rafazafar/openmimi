@@ -16,6 +16,13 @@ export function methods() {
         "Comu で「Me」→「Developers」→「API Keys」を開きます。キーを作成して、ここに貼り付けてください。",
       ),
     ],
+    "doway-gatt": [
+      T("Import over Bluetooth", "Bluetooth で取り込む"),
+      T(
+        "Disconnect the recorder from the DOWAY app. Save these settings, then choose your recorder in the browser.",
+        "DOWAY アプリとレコーダーの接続を解除します。設定を保存し、ブラウザでレコーダーを選択します。",
+      ),
+    ],
     "omi-gatt": [
       T("Record over Bluetooth", "Bluetooth で録音"),
       T(
@@ -111,7 +118,8 @@ export function methods() {
 }
 
 export function available(id: string) {
-  if (id === "omi-gatt" || id === "pocket-libre") return !!navigator.bluetooth?.requestDevice;
+  if (id === "omi-gatt" || id === "pocket-libre" || id === "doway-gatt")
+    return !!navigator.bluetooth?.requestDevice;
   if (id === "hidock-jensen") return !!navigator.usb?.requestDevice;
   return true;
 }
@@ -179,6 +187,15 @@ export function MethodPicker({
       "Import a Markdown note from your C1. You can include the matching WAV file.",
       "C1 から Markdown ノートを取り込みます。同名の WAV ファイルも追加できます。",
     ),
+    doway: bluetooth
+      ? T(
+          "Import recordings directly from a compatible recorder. Tested with X Note firmware 228344. Other DOWAY models may use a different protocol.",
+          "対応するレコーダーから録音を直接取り込みます。X Note のファームウェア 228344 で動作を確認しました。他の機種では通信方式が異なる場合があります。",
+        )
+      : T(
+          "Use Chrome on a Mac for Bluetooth import, or select an audio file from your recorder.",
+          "Bluetooth で取り込むには Mac の Chrome を使用します。録音ファイルを直接選択することもできます。",
+        ),
     hidock: available("hidock-jensen")
       ? T(
           "USB import is experimental. Close the HiDock app and connect your dock by USB.",
@@ -199,6 +216,7 @@ export function MethodPicker({
     clip: ["clip-usb", T("Set up USB import", "USB 取り込みを設定")],
     essential: ["essential-mcp", T("Set up Essential", "Essential を設定")],
     onemira: ["onemira-okf", T("Set up file import", "ファイル取り込みを設定")],
+    doway: ["doway-gatt", T("Set up Bluetooth import", "Bluetooth 取り込みを設定")],
     hidock: ["hidock-jensen", T("Set up USB import", "USB 取り込みを設定")],
   };
   const extra: Partial<Record<Provider, Method[]>> = {
@@ -221,7 +239,7 @@ export function MethodPicker({
         <button className="button primary" data-method={id} disabled={disabled} onClick={() => choose(id)}>
           <Icon
             n={
-              id === "omi-gatt"
+              id.endsWith("-gatt")
                 ? "wave"
                 : id.endsWith("usb") || id === "onemira-okf" || id === "hidock-jensen"
                   ? "fileUp"

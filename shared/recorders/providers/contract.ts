@@ -11,6 +11,7 @@ export type Manifest = {
   audioUpload?: boolean;
   bridgeExample?: (paths: readonly string[], local: boolean) => string;
   storageFiles?: boolean;
+  hashedAudio?: { types: string[]; maxBytes?: number };
   extraKinds?: string[];
   dates?: string[];
   preview?: boolean;

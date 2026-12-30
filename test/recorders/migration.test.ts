@@ -89,6 +89,39 @@ test("Recorder migrations preserve data on a live 0019 schema and repeatable thr
   await expect(
     db.prepare("UPDATE recorder_connections SET credentials_iv='partial'").run(),
   ).rejects.toThrow();
+  const doway = migrations.findIndex((m) => m.name.startsWith("0032"));
+  expect(doway).toBeGreaterThan(at + 3);
+  await applyD1Migrations(db, migrations.slice(0, doway));
+  await db
+    .prepare(
+      `UPDATE recorder_connections SET plaud_progress='{"stage":"files"}',revision=3,ingest_revision=2`,
+    )
+    .run();
+  const rows = () => db.prepare("SELECT * FROM recorder_connections ORDER BY id").all();
+  const indexes = () =>
+    db
+      .prepare(
+        "SELECT name,sql FROM sqlite_master WHERE type='index' AND tbl_name='recorder_connections' ORDER BY name",
+      )
+      .raw();
+  const { results: previous } = await rows(),
+    previousIndexes = await indexes();
+  const add = () =>
+    db
+      .prepare(
+        `INSERT INTO recorder_connections
+    (id,user_id,label,provider,paths,unofficial,experimental,created_at,updated_at)
+    VALUES (?,'b','Card','doway','["doway-gatt"]',1,1,0,0)`,
+      )
+      .bind("rc_" + "d".repeat(64))
+      .run();
+  await expect(add()).rejects.toThrow();
+  await applyD1Migrations(db, migrations.slice(0, doway + 1));
+  expect((await rows()).results).toEqual(previous);
+  expect(await indexes()).toEqual(previousIndexes);
+  await add();
+  expect(await db.prepare("PRAGMA foreign_key_check").raw()).toEqual([]);
+  await expect(create("c", "b")).rejects.toThrow();
   await db.prepare("DELETE FROM users WHERE id='b'").run();
   expect(await db.prepare("SELECT id FROM recorder_connections").first()).toBeNull();
   expect(await db.prepare("PRAGMA foreign_key_check").raw()).toEqual([]);

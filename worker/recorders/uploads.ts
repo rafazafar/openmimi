@@ -34,10 +34,11 @@ function manifest(s: Source, b: Fields) {
   check(!raw.audio || raw.createdAt != null, "An audio manifest needs a stable creation time.");
   const m = normalizeRecording({ ...raw, provider: s.provider });
   const policy = manifests[s.provider];
-  if (policy.storageFiles)
+  if (policy.hashedAudio)
     check(
       m.audio &&
-        ["audio/wav", "audio/mpeg"].includes(m.audio.contentType) &&
+        policy.hashedAudio.types.includes(m.audio.contentType) &&
+        (policy.hashedAudio.maxBytes === undefined || m.audio.size <= policy.hashedAudio.maxBytes) &&
         /^[0-9a-f]{64}$/.test(m.externalId) &&
         !m.translation &&
         !b.attach,

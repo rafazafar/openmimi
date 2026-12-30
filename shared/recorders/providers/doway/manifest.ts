@@ -1,0 +1,23 @@
+import type { Manifest } from "../contract";
+
+export const DOWAY_LIMIT = 256 * 1024 ** 2;
+
+export const manifest: Manifest = {
+  name: "DOWAY",
+  models: ["X Note", "FW920"],
+  tier: 3,
+  localKind: "files",
+  defaultKind: "files",
+  audioUpload: true,
+  hashedAudio: { types: ["audio/mpeg"], maxBytes: DOWAY_LIMIT },
+  paths: [
+    {
+      id: "doway-gatt",
+      name: "DOWAY Bluetooth",
+      picker: "device",
+      runtime: "local",
+      flags: ["audio", "live", "directHardware"],
+      experimental: true,
+    },
+  ],
+};

@@ -17,15 +17,15 @@ import { parseOkf } from "../../shared/recorders/protocols/okf";
 import { okfFile } from "./fixtures/hardware";
 import { conversation, local, pocketHook } from "./fixtures/cloud";
 
-test("sixteen paths describe nine families and require explicit opt-in for community protocols", () => {
-  expect(new Set(catalog.map((v) => v.id)).size).toBe(16);
-  expect(new Set(catalog.map((v) => v.provider)).size).toBe(9);
+test("seventeen paths describe ten families and require explicit opt-in for community protocols", () => {
+  expect(new Set(catalog.map((v) => v.id)).size).toBe(17);
+  expect(new Set(catalog.map((v) => v.provider)).size).toBe(10);
   for (const d of catalog) {
     expect(d.official).toBe(!d.unofficial);
     expect(Object.keys(d.capabilities)).toHaveLength(6);
     if (d.unofficial) expect(d.state).toBe("disabled");
     if (d.id.endsWith("-mcp")) expect(d.capabilities.audio).toBe(false);
-    expect(d.experimental).toBe(d.provider === "hidock");
+    expect(d.experimental).toBe(d.provider === "hidock" || d.provider === "doway");
   }
   expect(plaudEmbedded.descriptor.state).toBe("stub");
   expect(Object.values(plaudEmbedded.descriptor.capabilities).some(Boolean)).toBe(false);

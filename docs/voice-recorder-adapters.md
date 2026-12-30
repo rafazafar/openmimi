@@ -17,6 +17,27 @@ In browsers with directory handles, you can remember one folder in this browser.
 
 The list uses local import history. On another browser, a file can appear new. The server checks the content ID again for the same connection. Renaming a file does not change this ID. The **Import audio file** shortcut uses separate history. Removing and recreating a connection can cause duplicate imports.
 
+## DOWAY Bluetooth
+
+OpenMimi can import saved MP3 files directly from an activated X Note with firmware `228344`. We tested Chrome on macOS. Other recorders that use the DOWAY app can have a different protocol. A matching recorder can import saved files even if the brand name is different. The app marks untested models and firmware.
+
+1. Wake the recorder. Disconnect it from the DOWAY app. Keep it near the computer.
+2. In a secure browser window, open **Recorders → More recorders → DOWAY → Set up Bluetooth import**.
+3. Check the destination. Allow experimental Bluetooth access and select **Save settings**.
+4. Select **Choose recorder**. Select your device in the browser. If the device is missing, cancel the picker. Select **Show all Bluetooth devices** and try again.
+5. Select one recording. The time comes from the recorder clock. The browser interprets it as local time. Stop any active recording on the device and select **Refresh recordings**. An empty file is not ready to import.
+6. Select **Import recording**. Keep this page open. The browser checks the MP3 before it sends the file to OpenMimi. The usual transcription settings and charges apply.
+
+To import another file on the same page, select **Reconnect last recorder**. OpenMimi checks the device again. It does not save the Bluetooth identifier.
+
+The limit is 256 MiB per file. The browser can reconnect up to three times during a download. **Cancel** discards the partial download. If the upload fails, verify the destination and retry on the same page. Repeated imports of the same audio on one connection use the same meeting.
+
+**Live copy on X Note.** Start recording on the device. Select **Choose recorder** or **Refresh recordings**, then **Capture live audio**. Select **End copy and review**. Check the duration. Select **Import recording** or **Discard copy**. Both actions leave the recorder running. Use the device to stop it. A live copy contains only the selected interval. Importing the complete file later can create a separate meeting.
+
+If Bluetooth is unavailable, select **Import audio file**. If your recorder appears as a drive, use [USB recorder or SD card](#usb-recorder-or-sd-card). These import methods have separate histories.
+
+For a device report, use **Compatibility details**. The text includes the firmware and Bluetooth characteristics. It excludes the serial number, Bluetooth address and file list. Include the model name separately.
+
 ## Comu
 
 Select **Comu** to import audio exported from the app. To test account setup, build with `VITE_COMU_PREVIEW=1`. Keep this option off for production until a Japanese account and device have passed verification. Follow the [Comu instructions](https://openapi.comu.com/api-key-apply.html) to create a key. Enter the key in the setup form. Never include it in build settings. The Worker uses the existing encrypted credential store.
@@ -39,6 +60,7 @@ Use one connection for each vendor account. To add a second method, open **Setti
 * **Nothing Ear (note)** — Get the HTTPS endpoint and token from Essential MCP setup. Enter your account's actual read tool names and any custom field mappings.
 * **OneMira C1** — Choose OKF files, use the local MCP bridge or enter the HTTPS URL and token from your hosted server settings.
 * **Seeed reSpeaker Clip** — Connect by USB and choose a recording on the mounted drive.
+* **DOWAY** — Use [DOWAY Bluetooth](#doway-bluetooth) for saved recordings. X Note also supports a live copy.
 * **HiDock** — Check the model and firmware, close companion apps and explicitly opt into both unofficial and experimental access. See [hardware boundaries](#hardware-boundaries).
 
 Use only trusted public HTTPS service URLs. Keep credentials out of addresses, names and mapping fields. Custom ports, IPs, local names, your app origin, queries and fragments are rejected for hosted MCP. Changing the endpoint or any Essential mapping requires entering a new token and resets the saved sync position. Renewing a credential alone keeps the sync position. Enter the raw credential without a Bearer prefix. Leave the password field blank to keep a saved credential. To clear it, remove the hosted method or enable a supported local alternative. Select **Remove recorder** to remove the last method. See the [vendor references](research/voice-recorder-adapters.md).
@@ -86,6 +108,7 @@ Each path has its own ID in [the catalog](../shared/recorders/catalog.ts). Offic
 | Nothing Ear (note) `essential-mcp` | Configured Essential MCP transcript, minutes and tasks | Official | Implemented client, requires a compatible schema |
 | OneMira C1 `onemira-okf` | Local Markdown with optional WAV | Official | Implemented |
 | OneMira C1 `onemira-mcp` | Local or hosted MCP, transcript and minutes | Official | Implemented |
+| DOWAY `doway-gatt` | Saved MP3 files and an optional live copy on X Note | Unofficial, experimental | Web Bluetooth. Tested on X Note `228344`. |
 | HiDock `hidock-jensen` | Jensen USB list and download, MP3 inside HDA | Unofficial, experimental | Implemented WebUSB and protocol, dual opt-in |
 
 ## MCP profiles
@@ -176,13 +199,14 @@ For signed-in imports to user-managed connections, include an outer `expectedFol
 
 The [portable ports](../shared/recorders/ports.ts) separate protocol code from OS access. Use a trusted local host, an explicit device selection and a bounded, abortable notification queue. Close sessions, disconnect and eject storage safely. Hardware parsing stays local until you submit a recording. The Worker cannot access nearby devices.
 
-Open **Recorders** in a secure context with Web Bluetooth for Omi or Pocket and WebUSB for HiDock.
+Open **Recorders** in a secure context with Web Bluetooth for DOWAY, Omi or Pocket and WebUSB for HiDock.
 
 For Omi, select **Choose Omi and record**. Select your device in the browser. The recording timer starts when OpenMimi receives audio. Select **Stop and review**. Check the destination, then select **Import recording** to upload the WAV file. If the upload fails, keep the page open and retry. Select **Discard** to delete the recording. The browser uses WebCodecs for Opus and downsamples 48 kHz output to 16 kHz. For Pocket choose the date and a local text file containing only the session key. For Pocket and HiDock, select **Choose device**. Select a file from the list to import it. Cancel to disconnect. These in-memory helpers cap input audio at 256 MiB. AP access requires a host implementation of `WifiApTransport` with raw TCP support. The browser uses BLE only.
 
 * Omi uses the `19b10000` service, strips three header bytes per notification and reads the codec before capture. ID 0 is PCM16, 1 assumes signed PCM8, 20 and 21 require a per-stream Opus decoder producing 160 or 320 samples at 16 kHz.
 * Pocket requires `unofficial: true`, firmware 1.7.x or 1.8.x and an authorized local 16-character alphanumeric key for `APP&SK&`. Only the V9 Wi-Fi module is supported for AP transport. Join the device network explicitly and restore the prior network after closing. The parser requires aligned mono 16 kHz Layer III frames.
 * Clip exposes BLE service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`. Keep JSON AT responses separate from binary notifications. Recording controls require explicit BLE opt-in.
+* DOWAY requires both `experimental: true` and `unofficial: true`. The picker uses name prefixes and service `B0B0` for discovery. The browser checks the command, reply and file characteristics (`B0B1`, `B0B2` and `B0B4`). It validates the device replies and acknowledges the current firmware. The serial number stays in browser memory. The browser checks the file size, the completion reply and the MP3 frames. On reconnect it checks the device, firmware, file size and up to 4 KiB of overlap. The content ID is the SHA-256 hash of the MP3. Only the tested X Note profile can use the live stream (`B0B3`). The adapter cannot activate a device, change settings, start or stop a recording, or delete files.
 * HiDock requires **both** `experimental: true` and `unofficial: true` on the source and protocol profile. Supply a known model and firmware. The gate accepts H1E 6.2.5 or 6.3.0 and P1 1.2.26 or 1.4.x with recognized USB identifiers. Use a single owner and close companion apps first. The Jensen client only lists and downloads. Extraction accepts frame-aligned MP3 in `.hda` and rejects unknown wrappers or trailers. No automatic probes, erase commands or transcoder are included.
 
 ## Storage, privacy and recovery
@@ -200,7 +224,7 @@ Run `npm run typecheck`, `npm test`, `npm run build` and the equivalent commands
 **Before merging to an auto-deployed branch or updating a running Worker**, verify the Worker, account, D1 database and environment. Record a D1 Time Travel recovery point or protected backup. Rehearse on populated staging. Retain the two existing recorder secrets.
 
 1. For hosted credentials and webhooks, generate a separate 32-byte key per environment with `openssl rand -base64 32`. Keep the full `k1:<output>` ring in a password manager separate from D1. Check `npx wrangler secret list` first. Preserve any existing ring. Supply the complete value interactively using `npx wrangler secret put ENCRYPTION_KEY` and verify the binding name. Use a different development key in ignored `.dev.vars`. Never expose it to Vite. A local-only installation can omit it. Missing or malformed rings return 503 on secret use. Listing, local ingestion, token management, full credential removal, disconnect and deprecated env sources work without it.
-2. Run `npx wrangler d1 migrations apply DB --local`. Check `npx wrangler d1 migrations list DB --remote` on each reviewed target, then run `npx wrangler d1 migrations apply DB --remote` **before new code receives traffic**. Verify migrations through 0022, `recorder_connections`, its indexes, the `recorder_maintenance` cursor, old row counts and `PRAGMA foreign_key_check`. Stop on failure. The initial migration step of `npm run deploy` tolerates errors for bootstrap. Migration 0022 replaces the connection table and copies the existing rows. Back up the database before the upgrade.
+2. Run `npx wrangler d1 migrations apply DB --local`. Check `npx wrangler d1 migrations list DB --remote` on each reviewed target, then run `npx wrangler d1 migrations apply DB --remote` **before new code receives traffic**. Verify migrations through 0032, `recorder_connections`, its indexes, the `recorder_maintenance` cursor, old row counts and `PRAGMA foreign_key_check`. Stop on failure. The initial migration step of `npm run deploy` tolerates errors for bootstrap. Migration 0032 adds DOWAY to the provider list. It copies the rows and rebuilds the indexes on the connection table. Back up the database before the upgrade.
 3. Verify `DB`, `FILES`, `RECORDER_LIMIT`, `RECORDER_SYNC`, `PROCESS`, daily cleanup and public HTTPS `APP_URL`. On a fresh button deployment let provisioning create resources, then check migrations and set the secret before enabling hosted connections. Follow the separate [large recording policy](../README.md#who-can-sign-in) for ElevenLabs. Smoke-test a legacy source, a local file, hosted Test and sync, rejected and accepted deliveries, token upload and revocation and cross-user denial using consenting test accounts.
 
 ### Key rotation
@@ -257,6 +281,7 @@ Configure an additional source as needed. The examples use shared-password mode.
 [
   {"id":"live","userId":"everyone","paths":["omi-gatt"]},
   {"id":"pkt","userId":"everyone","paths":["pocket-libre"],"firmware":"1.8.9","unofficial":true},
+  {"id":"card","userId":"everyone","paths":["doway-gatt"],"unofficial":true,"experimental":true},
   {"id":"dock","userId":"everyone","paths":["hidock-jensen"],"model":"H1E","firmware":"6.3.0","unofficial":true,"experimental":true}
 ]
 ```

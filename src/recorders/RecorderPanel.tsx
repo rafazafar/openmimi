@@ -20,6 +20,7 @@ import type { Source } from "./families";
 import { feedback } from "./Proof";
 
 const DeviceImport = lazy(async () => ({ default: (await import("./DeviceImport")).DeviceImport }));
+const DowayImport = lazy(() => import("./DowayImport"));
 export function RecorderPanel({
   source,
   adapters,
@@ -53,6 +54,7 @@ export function RecorderPanel({
   }, [busy, capturing, pending, source.id, onWorking]);
   const available = manifests[source.provider].paths.filter((p) => source.paths.includes(p.id));
   const device = available.find((p) => p.picker === "device")?.id;
+  const Picker = device === "doway-gatt" ? DowayImport : DeviceImport;
   const okf = available.some((p) => p.picker === "okf"),
     clip = available.some((p) => p.picker === "clip");
   const flags = source.managedBy === "user" ? source.options : adapters.find((d) => d.id === device);
@@ -138,7 +140,11 @@ export function RecorderPanel({
       return item;
     } catch (e) {
       setCapturing(false);
-      if (device === "omi-gatt" || (e instanceof ApiError && e.code === "configuration_changed"))
+      if (
+        device === "omi-gatt" ||
+        device === "doway-gatt" ||
+        (e instanceof ApiError && e.code === "configuration_changed")
+      )
         setPending(record);
       if (!(e instanceof ApiError && e.code === "configuration_changed")) throw e;
       throw new Error(
@@ -449,7 +455,7 @@ export function RecorderPanel({
       )}
       {!pending && device && window.isSecureContext && (
         <Suspense fallback={null}>
-          <DeviceImport
+          <Picker
             disabled={busy}
             onPhase={(phase) => {
               setCapturing(phase !== "idle");

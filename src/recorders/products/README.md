@@ -12,4 +12,5 @@ GPT Image generated these renders from manufacturer references. Each image repre
 | onemira.webp | [OneMira C1](https://onemira.com/docs/unboxing) |
 | hidock.webp | [HiDock H1E](https://jp.hidock.com/cdn/shop/t/73/assets/hd-nav-h1e.png?v=141239920109456237651796874718) |
 | storage.webp | Sony IC recorder, ZOOM handheld recorder and SD card |
+| doway.webp | [FW920 card recorder](https://manuals.plus/asin/B0FH3WRJQR) |
 | comu.webp | [Comu Action Pro](https://jp.comu.com/) |

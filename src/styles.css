@@ -378,6 +378,21 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .recorder-form summary { cursor: pointer; color: var(--body); font-size: 13px; }
 .recorder-form:has(.pair) .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 12px; }
 .device-step { margin-top: 10px; }
+.device-step.doway { display: grid; gap: 12px; min-width: 0; font-size: 14px; }
+.doway .inline-check, .doway summary { color: var(--body); font-size: 13px; cursor: pointer; }
+.doway-info, .doway-files label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.doway-info small, .doway-files small { margin-left: auto; }
+.doway progress { width: 100%; accent-color: var(--blue); }
+.doway-files { min-width: 0; max-height: 260px; overflow: auto; border: 0; padding: 0; margin: 0; }
+.doway-files legend { font-weight: 600; padding-bottom: 6px; }
+.doway-files label { cursor: pointer; border-radius: 8px; min-height: 44px; padding: 6px 10px; font-variant-numeric: tabular-nums; }
+.doway-files label:hover { background: var(--hover); }
+.doway-files label:has(:checked) { background: var(--blue-pale); color: var(--blue); }
+.doway-files label:has(:disabled) { cursor: default; color: var(--muted); }
+.doway input { accent-color: var(--blue); }
+.doway-refresh { min-height: 32px; justify-self: center; }
+.doway-details { order: 1; min-width: 0; }
+.doway-details[open] summary { margin-bottom: 6px; }
 .device-step .hint { margin-bottom: 8px; }
 .device-step [role=status] { display: inline-flex; gap: 8px; align-items: center; }
 .omi-session { text-align: center; animation: recorder-enter .25s ease-out; overflow-wrap: anywhere; }

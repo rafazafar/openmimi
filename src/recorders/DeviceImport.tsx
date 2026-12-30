@@ -16,8 +16,8 @@ import { bluetooth } from "./gatt";
 import { browserOpus } from "./opus";
 import { chooseJensen } from "./usb";
 
-export type Phase = "idle" | "connecting" | "live" | "review" | "select" | "saving";
-type Props = {
+export type Phase = "idle" | "connecting" | "live" | "review" | "select" | "downloading" | "saving";
+export type DeviceProps = {
   onPhase?(phase: Phase): void;
   disabled?: boolean;
   unofficial: boolean;
@@ -84,7 +84,7 @@ export function DeviceImport({
   model = "",
   firmware = "",
   done,
-}: Props) {
+}: DeviceProps) {
   const { changed } = useApp();
   const [error, setError] = useState("");
   async function attempt(job: () => Promise<void>) {

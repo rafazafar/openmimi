@@ -6,6 +6,7 @@ export const manifest: Manifest = {
   tier: 1,
   localKind: "files",
   storageFiles: true,
+  hashedAudio: { types: ["audio/wav", "audio/mpeg"] },
   defaultKind: "files",
   paths: [{ id: "storage-files", name: "USB / SD", runtime: "local", flags: ["audio"] }],
 };
