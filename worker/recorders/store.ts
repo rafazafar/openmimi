@@ -1,6 +1,6 @@
 import type { DowayImportEntry } from "../../shared/recorders/connections";
 import type { IngestResult, Manifest } from "../../shared/recorders/types";
-import { oneMeeting, reach } from "../access";
+import { folderEditGuard, folderLevel, oneMeeting, reach } from "../access";
 import { ownerOf, type User } from "../auth";
 import { changed } from "./body";
 import type { Source } from "./config";
@@ -41,7 +41,12 @@ export function guard(s: Source) {
       args.push(s.webhook.previousAt, grace);
     }
   }
-  if (s.folderId) {
+  if (s.folderId && s.configuredFolderId !== undefined) {
+    // A signed-in person explicitly chose this project for a single file.
+    const editable = folderEditGuard(s.folderId, s.userId);
+    conditions.push(editable.sql);
+    args.push(...editable.args);
+  } else if (s.folderId) {
     conditions.push("EXISTS (SELECT 1 FROM folders WHERE id=? AND owner_id IS ?)");
     args.push(s.folderId, s.userId === "everyone" ? null : s.userId);
   }
@@ -59,7 +64,7 @@ export function meetingGuard(user: User, s: Source) {
   };
 }
 export async function current(env: Env, user: User, s: Source) {
-  await destination(env.DB, user, s.folderId, !!s.ingestRevision);
+  await destination(env.DB, user, s.folderId, !!s.ingestRevision && s.configuredFolderId === undefined);
   const g = guard(s);
   if (
     s.ingestRevision &&
@@ -97,5 +102,9 @@ export async function dowayImports(db: D1Database, user: User, after = "") {
     .bind(user.id, ownerOf(user), after)
     .all<DowayImportEntry>();
   const items = results.slice(0, 500);
+  if (items.some((item) => item.folderId)) {
+    const access = await reach(db, user);
+    for (const item of items) if (item.folderId && !folderLevel(access, item.folderId)) item.folderId = null;
+  }
   return { items, next: results.length > items.length ? items.at(-1)?.id : undefined };
 }

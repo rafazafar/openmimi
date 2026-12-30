@@ -25,7 +25,7 @@ OpenMimi can import saved MP3 files from X Note. We tested firmware `228344` wit
 2. Open **Recorders → DOWAY → Import over Bluetooth**. If necessary, expand **More recorders** first.
 3. Select the recorder in the browser. If the device is missing, cancel the picker and select **Try all Bluetooth devices**. The browser will also show unrelated devices.
 4. Select individual recordings or **Select all**. **Deselect all** clears the selection. The list excludes imported files, empty files and files over 256 MiB from the selection.
-5. Choose a project for each recording or leave it **Unassigned**. To use one project for multiple recordings, select them and use **Assign project**. You can change individual rows after this step.
+5. Choose a project that you can edit or leave the recording **Unassigned**. To use one project for multiple recordings, select them and use **Assign project**. You can change individual rows after this step.
 6. Select **Import recording** or the button with the number of selected recordings. Keep the page open. OpenMimi checks each MP3 before upload. The usual transcription settings and charges apply.
 
 Use **All**, **New** and **Imported** to filter the list. Select an imported row to open the meeting. **Refresh** checks the recorder and the current projects again. Stop an active recording on the device before you import a saved file.
@@ -46,7 +46,7 @@ Select **Choose notes**, select the notes, then review the import. The Worker re
 
 ## Connect a recorder
 
-Open **Recorders**. Select the brand of your recorder. Then select the task. If the setup form opens, give the account or device a name. DOWAY opens the browser picker directly. Choose **Unassigned** or a folder you own and can edit. A shared edit grant alone is insufficient. Imported meetings inherit workspace and project visibility. A deleted, transferred or inaccessible destination stops future imports until you edit it. Audio without imported text starts ordinary transcription and may incur charges.
+Open **Recorders**. Select the brand of your recorder. Then select the task. If the setup form opens, give the account or device a name. For a saved destination, choose **Unassigned** or a folder you own and can edit. DOWAY opens the browser picker directly. You can select a shared project with edit access for an individual DOWAY import. This choice does not change a saved destination. Imported meetings inherit workspace and project visibility. A deleted, transferred or inaccessible saved destination stops future imports until you edit it. Audio without imported text starts ordinary transcription and may incur charges.
 
 With **Cloudflare Access**, each verified email or service identity has a separate connection list. Even admins cannot manage someone else's connections. With **APP_PASSWORD**, everyone signs in as `everyone` and can use, edit, rotate or delete every shared connection. Setting either Access variable disables password authentication. Both Access settings are needed to verify sign-in. Changing modes hides connections from the other mode and stops their background access without reassigning them.
 

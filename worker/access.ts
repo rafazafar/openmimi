@@ -60,6 +60,20 @@ export const folderLevel = (r: Reach, id: string): Level => {
   const p = r.places.get(id);
   return p ? max(p.given, p.everyone) : 0;
 };
+/** The write-time equivalent of folderLevel(...) === 2. An edit grant or
+ * ownership on any ancestor suffices. Workspace edit access must cover the
+ * entire path. Check inside the write in case access changed during upload. */
+export function folderEditGuard(id: string, userId: string) {
+  return {
+    sql: `(WITH RECURSIVE path(id,parent_id,owner_id,everyone) AS (
+      SELECT id,parent_id,owner_id,everyone FROM folders WHERE id=?
+      UNION SELECT f.id,f.parent_id,f.owner_id,f.everyone FROM folders f JOIN path ON f.id=path.parent_id
+    )
+    SELECT max(p.owner_id IS ?)=1 OR max(coalesce(g.level,0))=2 OR min(p.everyone)=2
+    FROM path p LEFT JOIN grants g ON g.folder_id=p.id AND g.user_id=?)`,
+    args: [id, userId, userId],
+  };
+}
 /** Ids of a folder and all folders in it, however deep. */
 export function folderAndInside(r: Reach, id: string): string[] {
   const out = [id];

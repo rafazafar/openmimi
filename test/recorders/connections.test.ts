@@ -1480,9 +1480,9 @@ test("DOWAY binds each file to its selected project and returns only the owner's
     theirs = await idOf(other);
   await env.DB.prepare(
     `INSERT INTO folders (id,name,created_at,owner_id,everyone) VALUES
-    ('doway-a','Project A',0,?,0),('doway-b','Project B',0,?,0),('doway-other','Shared',0,?,2)`,
+    ('doway-a','Project A',0,?,0),('doway-b','Project B',0,?,2),('doway-other','Read only',0,?,1)`,
   )
-    .bind(mine, mine, theirs)
+    .bind(mine, theirs, theirs)
     .run();
   const { connection } = await result<Saved>(
     owner(root, "POST", {
@@ -1502,6 +1502,12 @@ test("DOWAY binds each file to its selected project and returns only the owner's
     externalId: "f".repeat(64),
     audio: { filename: "20261230185252.mp3", contentType: "audio/mpeg", size: 4 },
   };
+  // A one-time destination can use existing edit access. Persistent sources
+  // still require ownership, including for a DOWAY connection.
+  expect(
+    (await owner(root + "/" + connection.id, "PATCH", { revision: 1, options: { folderId: "doway-b" } }))
+      .status,
+  ).toBe(403);
   const history = "/recorders/doway/imports";
   const input = { recording, expectedFolderId: "doway-b" };
   const dest = "?project=doway-b";
@@ -1519,9 +1525,17 @@ test("DOWAY binds each file to its selected project and returns only the owner's
   const part = prefix + "/parts/1";
   expect((await owner(part, "PUT", data, proof)).status).toBe(404);
   expect((await owner(part + "?project=", "PUT", data, proof)).status).toBe(404);
+  await env.DB.prepare("UPDATE folders SET everyone=1 WHERE id='doway-b'").run();
+  expect((await owner(part + dest, "PUT", data, proof)).status).toBe(403);
+  await env.DB.prepare("UPDATE folders SET everyone=2 WHERE id='doway-b'").run();
   const receipt = await result(owner(part + dest, "PUT", data, proof));
   const finish = { recording, parts: [receipt] };
   expect((await owner(prefix + "/finish", "POST", finish, proof)).status).toBe(404);
+  await env.DB.prepare("UPDATE folders SET everyone=0 WHERE id='doway-b'").run();
+  expect((await owner(prefix + "/finish" + dest, "POST", finish, proof)).status).toBe(403);
+  await env.DB.prepare("INSERT INTO grants (user_id,folder_id,level,created_at) VALUES (?,'doway-b',2,0)")
+    .bind(mine)
+    .run();
   expect(start).not.toHaveBeenCalled();
   expect(await result(owner(prefix + "/finish" + dest, "POST", finish, proof), 202)).toMatchObject({
     id,
@@ -1531,6 +1545,8 @@ test("DOWAY binds each file to its selected project and returns only the owner's
   const entry = { id, filename: recording.audio.filename, size: 4, folderId: "doway-b" };
   expect(await result(owner(history))).toEqual({ items: [entry] });
   expect(await result(owner(history + "?after=" + id))).toEqual({ items: [] });
+  await env.DB.prepare("DELETE FROM grants WHERE user_id=? AND folder_id='doway-b'").bind(mine).run();
+  expect(await result(owner(history))).toEqual({ items: [{ ...entry, folderId: null }] });
   expect(await result(other(history))).toEqual({ items: [] });
   expect(await result(call(history))).toEqual({ items: [] });
   expect(await result(owner(post + "?project=", "POST", { ...input, expectedFolderId: null }))).toMatchObject(
@@ -1548,4 +1564,51 @@ test("DOWAY binds each file to its selected project and returns only the owner's
     201,
   );
   expect((await owner("/recorders/" + drive.id + "/import" + dest, "POST", input)).status).toBe(403);
+});
+
+test("DOWAY rechecks inherited project edit access inside the reservation transaction", async () => {
+  const email = "team-recorder@test";
+  const who = person(email),
+    admin = person("team-project@test");
+  const mine = await idOf(who),
+    theirs = await idOf(admin);
+  await env.DB.prepare(
+    `INSERT INTO folders(id,name,owner_id,created_at,everyone,parent_id)
+    VALUES ('library-group','Team',?,0,1,NULL),('library-sub','Meeting notes',?,0,2,'library-group')`,
+  )
+    .bind(theirs, theirs)
+    .run();
+  const { connection } = await result<Saved>(
+    who(root, "POST", {
+      provider: "doway",
+      label: "DOWAY",
+      paths: ["doway-gatt"],
+      options: { experimental: true, unofficial: true },
+    }),
+    201,
+  );
+  const url = "/recorders/" + connection.id + "/import?project=library-sub";
+  const data = {
+    expectedFolderId: "library-sub",
+    recording: {
+      provider: "doway",
+      kind: "files",
+      externalId: "b".repeat(64),
+      createdAt: 1700000000000,
+      audio: { filename: "20261230183407.mp3", contentType: "audio/mpeg", size: 4 },
+    },
+  };
+  expect((await who(url, "POST", data)).status).toBe(403);
+  const edit = () =>
+    env.DB.prepare("INSERT INTO grants(user_id,folder_id,level,created_at) VALUES (?,'library-group',2,0)")
+      .bind(mine)
+      .run();
+  await edit();
+  const revoke = beforeBatch(() =>
+    env.DB.prepare("DELETE FROM grants WHERE user_id=? AND folder_id='library-group'").bind(mine).run(),
+  );
+  expect((await person(email, { ...access, DB: revoke.DB })(url, "POST", data)).status).toBe(403);
+  expect(await env.DB.prepare("SELECT 1 FROM recorder_items WHERE user_id=?").bind(mine).first()).toBeNull();
+  await edit();
+  expect((await who(url, "POST", data)).status).toBe(201);
 });

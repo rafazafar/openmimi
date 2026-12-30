@@ -20,7 +20,7 @@ const proof = (c: Context<App>) => {
   return value;
 };
 // Keep one source and one duplicate check when the user assigns several projects.
-// The same destination must pass the owner, claim and manifest checks on every part.
+// The selected destination must pass the edit, claim and manifest checks on every part.
 function uploadSource(c: Context<App>): Source {
   const source = c.var.recorderSource!;
   const project = c.req.query("project");

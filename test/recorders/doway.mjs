@@ -177,7 +177,8 @@ await withBrowser(async (browser) => {
     { id: "release", name: "Product launch" },
     { id: "design", name: "Design review" },
     { id: "long", name: "Research and interviews with development partners" },
-  ].map((f) => ({ ...f, level: 2, ownerId: null, parentId: null }));
+    { id: "readonly", name: "View only" },
+  ].map((f) => ({ ...f, level: f.id === "readonly" ? 1 : 2, ownerId: "another-user", parentId: null }));
   const history = [
     { filename: "20261229151539.mp3", size: 4245 * 144 + 40, id: "prior", folderId: "design" },
     { filename: "20261228163222.mp3", size: 50809 * 144 + 40, id: "older", folderId: "release" },
@@ -396,6 +397,8 @@ await withBrowser(async (browser) => {
   assert(await button("Import recording").isDisabled());
   await master.check();
   await project("18:52:52").selectOption("release");
+  assert.equal(await page.locator('.doway option[value="readonly"]').count(), 0);
+  assert.equal(await page.locator('.doway option[value="release"]').count(), 3);
   await snapshot("pair");
   await back();
   historyFailed = true;

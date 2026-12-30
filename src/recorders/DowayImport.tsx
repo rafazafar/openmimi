@@ -28,7 +28,7 @@ type Phase = "idle" | "connecting" | "select" | "refreshing" | "live" | "review"
 type Props = { sources: Summary[]; disabled: boolean; lock(value: boolean): void; activate(): void };
 
 export default function DowayImport({ disabled, sources, lock, activate }: Props) {
-  const { changed, folders, session } = useApp();
+  const { changed, folders, loadFolders } = useApp();
   const [offerAll, setOfferAll] = useState(false),
     [error, setError] = useState("");
   const current = useRef<Session | null>(null);
@@ -41,7 +41,7 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
   const [review, setReview] = useState<NormalizedRecording>();
   const [liveBytes, setLiveBytes] = useState(0);
   const projects = inOrder(folders ?? [])
-    .filter(({ f }) => f.level === 2 && f.ownerId === (session.accounts ? session.me?.id : null))
+    .filter(({ f }) => f.level === 2)
     .map(
       ({ f }) =>
         [
@@ -144,7 +144,9 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
     const s = current.current;
     if (!s || phase !== "select") return;
     step("refreshing");
-    void run(s, () => listFiles(s));
+    void run(s, async () => {
+      await Promise.all([listFiles(s), loadFolders().catch(() => changed())]);
+    });
   }
 
   async function save(record: NormalizedRecording, target: string, progress: (fraction: number) => void) {
