@@ -54,7 +54,6 @@ export function visible(d: Draft) {
     pocket: !!path && !!manifest.audioHosts,
     libre: has("pocket-libre"),
     dock: has("hidock-jensen"),
-    doway: has("doway-gatt"),
   };
 }
 export function complete(d: Draft) {
@@ -70,7 +69,6 @@ export function complete(d: Draft) {
     (!o.tools?.list.trim() || !o.tools.detail.trim() || (!d.token && !sameTools(d.originalTools, o.tools)))
   )
     return false;
-  if (v.doway && !(o.unofficial && o.experimental)) return false;
   if (v.dock && !jensenFilters({ ...o, model: o.model ?? "", firmware: o.firmware ?? "" }).length)
     return false;
   if (v.libre && !(o.unofficial && pocketFirmware(o.firmware ?? ""))) return false;
@@ -90,8 +88,8 @@ export function payload(d: Draft): Create {
     endpoint: v.endpoint ? o.endpoint : null,
     model: v.libre ? "PKT01" : v.dock ? o.model : null,
     firmware: v.libre || v.dock ? o.firmware : null,
-    unofficial: (v.libre || v.dock || v.doway) && o.unofficial,
-    experimental: (v.dock || v.doway) && o.experimental,
+    unofficial: (v.libre || v.dock) && o.unofficial,
+    experimental: v.dock && o.experimental,
   };
   const data: Create = { provider: d.provider, label: d.label.trim(), paths: d.paths, options };
   if (d.authMode === "oauth") {

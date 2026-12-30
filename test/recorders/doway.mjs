@@ -6,7 +6,15 @@ import { recorderPage, withBrowser } from "../helpers/browser.mjs";
 // Only the browser's BLE boundary is simulated. Use the production picker, protocol,
 // integrity checks, upload client and UI, with no radio or network access.
 function bluetooth() {
-  const test = (window.card = { mode: "oem", choices: [], writes: [], offsets: [], closes: 0, opens: 0 });
+  const test = (window.card = {
+    mode: "oem",
+    choices: [],
+    writes: [],
+    reads: [],
+    offsets: [],
+    closes: 0,
+    opens: 0,
+  });
   const id = (n) => "0000b0b" + n + "-0000-1000-8000-00805f9b34fb";
   const ascii = (text) => new TextEncoder().encode(text);
   const asU32 = (n) => [n >>> 24, n >>> 16, n >>> 8, n & 255];
@@ -16,6 +24,14 @@ function bluetooth() {
     return bytes;
   }
   let audio = sample(80);
+  const library = [
+    ["20261230185252", 20603],
+    ["20261230183407", 741],
+    ["20261229151539", 4245],
+    ["20261229091628", 424],
+    ["20261228163222", 50809],
+    ["20261227105249", 10454],
+  ];
   function packet(op, body) {
     const buf = new Uint8Array([160, 10, 1, op, body.length, ...body]);
     let sum = 0;
@@ -93,6 +109,17 @@ function bluetooth() {
           return send(status);
         }
         case 10:
+          if (test.mode === "empty") return send([2]);
+          if (test.mode === "many") {
+            for (let n = 0; n < 56; n++)
+              send([1, ...ascii("202611081026" + String(n).padStart(2, "0")), ...asU32(audio.length), 0]);
+            return send([2]);
+          }
+          if (test.mode === "library" || test.mode === "pair") {
+            for (const [date, frames] of library.slice(0, test.mode === "pair" ? 2 : undefined))
+              send([1, ...ascii(date), ...asU32(frames * 144 + 40), 0]);
+            return send([2]);
+          }
           for (const [date, size] of [
             ["20260607120301", 0],
             ["20260607120501", 256 * 1024 ** 2 + 1],
@@ -101,6 +128,10 @@ function bluetooth() {
             send([1, ...ascii(date), ...asU32(size), 0]);
           return send([2]);
         case 11: {
+          const name = new TextDecoder().decode(bytes.slice(5, 19));
+          test.reads.push(name);
+          const frames = library.find(([date]) => date === name)?.[1];
+          if (frames) audio = sample(frames);
           const offset = new DataView(bytes.buffer, bytes.byteOffset).getUint32(19);
           send([0, ...asU32(audio.length)]);
           if (test.mode === "pause") return file.emit(audio.slice(0, 244));
@@ -140,22 +171,50 @@ await withBrowser(async (browser) => {
   const { page, errors } = await recorderPage(browser, 5000);
   const sources = [],
     payloads = [],
-    uploads = [];
+    uploads = [],
+    destinations = [];
+  const folders = [
+    { id: "release", name: "Product launch" },
+    { id: "design", name: "Design review" },
+    { id: "long", name: "Research and interviews with development partners" },
+  ].map((f) => ({ ...f, level: 2, ownerId: null, parentId: null }));
+  const history = [
+    { filename: "20261229151539.mp3", size: 4245 * 144 + 40, id: "prior", folderId: "design" },
+    { filename: "20261228163222.mp3", size: 50809 * 144 + 40, id: "older", folderId: "release" },
+  ];
+  let historyFailed = false,
+    failAt = 1,
+    matchProject,
+    delayUpload;
   const snapshot = async (name) => {
-    if (process.env.SHOTS)
+    if (process.env.SHOTS) {
+      await page.evaluate(() =>
+        Promise.all(Array.from(document.images, (img) => img.decode().catch(() => {}))),
+      );
       await page.screenshot({
         path: process.env.SHOTS + "/doway-" + name + ".png",
         animations: "disabled",
         fullPage: true,
       });
+    }
   };
   await page.route("**/*", async (route) => {
     const req = route.request(),
-      path = new URL(req.url()).pathname;
+      url = new URL(req.url()),
+      path = url.pathname;
     if (path === "/recorders") return route.fulfill({ path: "dist/index.html" });
     if (path.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + path });
     if (path === "/api/session") return route.fulfill({ json: session() });
+    if (path === "/api/folders") return route.fulfill({ json: folders });
     if (path === "/api/recorders") return route.fulfill({ json: { adapters: [], sources } });
+    if (path === "/api/recorders/doway/imports") {
+      assert.equal(req.method(), "GET");
+      assert.equal(req.postData(), null);
+      assert.equal(url.search, "");
+      return historyFailed
+        ? route.fulfill({ status: 503, json: {} })
+        : route.fulfill({ json: { items: history } });
+    }
     if (path === "/api/recorders/connections") {
       const data = req.postDataJSON();
       const connection = { ...data, revision: 1, managedBy: "user", id: "card", status: "untested" };
@@ -164,98 +223,127 @@ await withBrowser(async (browser) => {
     }
     if (path === "/api/recorders/card/import") {
       payloads.push(req.postDataJSON());
-      if (payloads.length === 1)
+      matchProject = url.searchParams.get("project");
+      assert.equal(matchProject, payloads.at(-1).expectedFolderId ?? "");
+      if (payloads.length === failAt)
         return route.fulfill({ status: 409, json: { code: "configuration_changed" } });
       return route.fulfill({
         status: 201,
-        json: { status: "pending", id: "meeting", claim: "local", partSize: 8 * 1024 ** 2 },
+        json: { status: "pending", id: "meeting" + payloads.length, claim: "local", partSize: 8 * 1024 ** 2 },
       });
     }
-    if (path.startsWith("/api/recorders/card/uploads/meeting/parts/")) {
-      uploads.push(req.postDataBuffer());
-      return route.fulfill({ json: { partNumber: Number(path.split("/").at(-1)), etag: "part" } });
+    if (path.startsWith("/api/recorders/card/uploads/")) {
+      assert.equal(matchProject, url.searchParams.get("project"));
+      if (path.includes("/parts/")) {
+        uploads.push(req.postDataBuffer());
+        if (delayUpload) await delayUpload;
+        return route.fulfill({ json: { partNumber: Number(path.split("/").at(-1)), etag: "part" } });
+      }
+      const id = path.split("/").at(-2);
+      const { filename, size } = req.postDataJSON().recording.audio;
+      destinations.push(matchProject);
+      if (/^20\d{12}\.mp3$/.test(filename))
+        history.push({ filename, size, id, folderId: matchProject || null });
+      return route.fulfill({ status: 202, json: { status: "created", id } });
     }
-    if (path === "/api/recorders/card/uploads/meeting/finish")
-      return route.fulfill({ status: 202, json: { status: "created", id: "meeting" } });
     return route.fulfill({ json: [] });
   });
-  const mode = async (value) =>
+  const mode = (value) =>
     page.evaluate((mode) => {
       window.card.mode = mode;
     }, value);
   const state = () => page.evaluate(() => window.card);
   const button = (name) => page.getByRole("button", { name, exact: true });
   const phase = (p) => page.locator('.doway[data-phase="' + p + '"]').waitFor();
-  const choose = async (name) => {
+  const choose = async (name, action = "Import over Bluetooth") => {
     await mode(name);
-    await button("Choose recorder").click();
+    await button(action).click();
   };
-  const valid = page.getByRole("radio", { name: /12:04:01/ });
+  const back = async () => {
+    await button("Back to recorders").click();
+    await phase("idle");
+  };
+  const file = (time) => page.getByRole("checkbox", { name: new RegExp(time) });
+  const project = (time) => page.getByRole("combobox", { name: new RegExp(time) });
+  const master = page.getByRole("checkbox", { name: /select all/i });
+  const bulk = page.getByRole("combobox", { name: "Assign project to selected recordings" });
   const setup = async () => {
     await page.goto("https://mimi.test/recorders");
-    await page.locator(".more-recorders").click();
+    if (!sources.length) await page.locator(".more-recorders").click();
     await page.locator("#choice-doway").click();
+    await phase("idle");
+  };
+  const fit = async () => {
+    assert(await page.locator(".doway").evaluate((el) => el.scrollWidth <= el.clientWidth));
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() => {
+      const buttons = [...document.querySelectorAll(".doway-tabs button")];
+      return (
+        buttons.length === 3 &&
+        buttons.every((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(x + width / 2, y + height * 0.75));
+        })
+      );
+    });
+    for (const selector of [".doway-state", ".doway-date span"])
+      assert(
+        await page
+          .locator(selector)
+          .evaluateAll((cells) =>
+            cells.every((el) => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1),
+          ),
+        selector + " should fit on one line",
+      );
   };
   await page.addInitScript(bluetooth);
   await setup();
-  await button("Set up Bluetooth import").click();
-  assert(await button("Save settings").isDisabled());
-  await page.getByLabel("Allow experimental Bluetooth access").check();
-  await button("Save settings").click();
-  await phase("idle");
-  assert.equal(sources.length, 1);
-  assert.deepEqual(sources[0].paths, ["doway-gatt"]);
-  assert(sources[0].options.experimental && sources[0].options.unofficial);
-  assert.equal((await state()).choices.length, 0);
+  assert.equal(await page.locator(".doway input,.recorder-setup").count(), 0);
+  await snapshot("start");
   await choose("cancel");
   await phase("idle");
   const [pick] = (await state()).choices;
   assert(pick.filters.some((f) => f.namePrefix === "X Note"));
   assert(pick.filters.some((f) => f.services?.[0] === pick.optionalServices[0]));
   await choose("unsupported");
-  await page.getByText(/did not match the DOWAY protocol/).waitFor();
+  await page.getByText(/can’t import over Bluetooth/).waitFor();
   assert.deepEqual((await state()).writes, []);
-  await page.getByLabel("Show all Bluetooth devices").check();
-  await choose("oem");
+  await choose("oem", "Try all Bluetooth devices");
   await phase("select");
   assert((await state()).choices.at(-1).acceptAllDevices);
-  await page.getByText(/Unverified device/).waitFor();
-  await page.getByText("Compatibility details").click();
-  assert.doesNotMatch(await page.locator(".doway").innerText(), /private-id|Brand B/);
-  assert(await page.getByRole("radio", { name: /Not ready/ }).isDisabled());
-  assert(await page.getByRole("radio", { name: /Over 256/ }).isDisabled());
-  assert(await button("Import recording").isDisabled());
-  await valid.check();
-  await snapshot("list");
+  assert.doesNotMatch(
+    await page.locator(".doway").innerText(),
+    /private-id|Brand B|228344|protocol|experimental/i,
+  );
+  assert(await file("12:03:01").isDisabled());
+  assert(await file("12:05:01").isDisabled());
+  assert(await file("12:04:01").isChecked());
   const previous = (await state()).choices.length;
   await button("Refresh recordings").click();
   await phase("select");
   assert.equal((await state()).choices.length, previous);
-  assert(await button("Import recording").isDisabled());
+  assert.equal(sources.length, 0);
   await mode("pause");
-  await valid.check();
   await button("Import recording").click();
   await phase("downloading");
   await page.waitForFunction(() => window.card.writes.includes(11));
   await button("Cancel").click();
-  await phase("idle");
+  await phase("select");
   assert.equal(payloads.length, 0);
   await mode("corrupt");
-  await button("Reconnect last recorder").click();
-  await phase("select");
-  assert.equal((await state()).choices.length, previous);
-  await valid.check();
   await button("Import recording").click();
-  await page.getByText(/did not pass the integrity check/).waitFor();
-  assert.equal(payloads.length, 0);
-  await choose("oem");
-  await valid.check();
-  await button("Import recording").click();
-  const retry = page.getByRole("button", { name: /Retry import/ });
-  await retry.waitFor();
+  await page.getByText(/recording is incomplete/).waitFor();
+  assert.equal(sources.length, 0);
+  await mode("oem");
+  await button("Retry import").click();
+  await phase("retry");
   const opens = (await state()).opens;
-  await retry.click();
-  await page.getByText("Open meeting").waitFor();
+  assert.equal(sources.length, 1);
+  assert.deepEqual(sources[0].paths, ["doway-gatt"]);
+  assert(sources[0].options.experimental && sources[0].options.unofficial);
+  await button("Retry import").click();
+  await page.locator('a[href="/m/meeting2"]').waitFor();
   assert.equal((await state()).opens, opens);
   assert.equal(payloads[1].attempt, payloads[0].attempt);
   assert.equal(payloads[0].expectedFolderId, null);
@@ -264,11 +352,17 @@ await withBrowser(async (browser) => {
   assert.equal(payloads[1].recording.audio.size, 144 * 80 + 40);
   assert.equal(payloads[1].recording.externalId, createHash("sha256").update(uploads[0]).digest("hex"));
   assert.doesNotMatch(JSON.stringify(payloads), /private-id|Brand B/);
-  await choose("otherLive");
+  await back();
+  await choose("oem", "Reconnect last recorder");
+  await page.locator('a[href="/m/meeting2"]').waitFor();
+  assert.equal((await state()).choices.length, previous);
+  assert.equal(await master.count(), 0);
+  await back();
+  await choose("otherLive", "Choose another recorder");
   await page.getByText(/Recording in progress/).waitFor();
   assert.equal(await button("Capture live audio").count(), 0);
-  await button("Cancel").click();
-  await choose("live");
+  await back();
+  await choose("live", "Choose another recorder");
   await button("Capture live audio").click();
   await button("End copy and review").click();
   await phase("review");
@@ -277,11 +371,11 @@ await withBrowser(async (browser) => {
   await page.getByText("Open meeting").waitFor();
   assert.equal(uploads[1].length, 144 * 79);
   // Interrupt an hour of audio after 8 MiB. Resume on the same device and upload in two parts.
-  await choose("hour");
-  await valid.check();
+  await choose("hour", "Choose another recorder");
+  await file("12:04:01").waitFor();
   const choices = (await state()).choices.length;
   await button("Import recording").click();
-  await page.getByText("Open meeting").waitFor({ timeout: 15000 });
+  await page.locator('a[href="/m/meeting4"]').waitFor({ timeout: 15000 });
   const recording = payloads.at(-1).recording;
   assert.equal(recording.duration, 3600);
   assert.equal(recording.audio.size, 14400040);
@@ -296,18 +390,118 @@ await withBrowser(async (browser) => {
   assert.deepEqual(card.offsets, [0, 244 * 256 * 136 - 4096]);
   assert(card.writes.every((b) => [1, 2, 3, 5, 10, 11].includes(b)));
   assert.equal(card.closes, card.opens);
+  await back();
+  await choose("pair", "Choose another recorder");
+  await phase("select");
+  assert(await button("Import recording").isDisabled());
+  await master.check();
+  await project("18:52:52").selectOption("release");
+  await snapshot("pair");
+  await back();
+  historyFailed = true;
+  await choose("library", "Choose another recorder");
+  await page.getByText(/Couldn’t check past imports/).waitFor();
+  assert.equal(await master.count(), 0);
+  assert.equal(await button("Import recording").count(), 0);
+  historyFailed = false;
+  await button("Refresh recordings").click();
+  await master.waitFor();
+  assert.equal(await page.locator(".doway-row").count(), 6);
+  assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 2);
+  assert.equal(await page.locator('a[href="/m/prior"]').count(), 1);
+  await master.check();
+  assert.equal(await page.locator(".doway-row input:checked").count(), 4);
+  await bulk.selectOption("design");
+  await master.uncheck();
+  assert.equal(await page.locator(".doway-row input:checked").count(), 0);
+  await page.locator(".doway-row").first().locator(".doway-name").click();
+  assert(await file("18:52:52").isChecked());
+  assert(await master.evaluate((el) => el.indeterminate));
+  await file("18:34:07").check();
+  await project("18:52:52").selectOption("release");
+  await project("09:16:28").selectOption("");
+  await project("10:52:49").selectOption("long");
+  await page.locator(".doway-tabs button").last().click();
+  assert.equal(await page.locator(".doway-row").count(), 2);
+  assert.equal(await master.count(), 0);
+  await page.locator(".doway-tabs button").nth(1).click();
+  assert.equal(await page.locator(".doway-row").count(), 4);
+  await page.locator(".doway-tabs button").first().click();
+  await button("Refresh recordings").click();
+  await phase("select");
+  assert.equal(await project("18:52:52").inputValue(), "release");
+  assert.equal(await project("18:34:07").inputValue(), "design");
+  assert.equal(await page.locator(".doway-row input:checked").count(), 2);
+  await fit();
+  await snapshot("list");
+  await page.setViewportSize({ width: 375, height: 810 });
+  await fit();
+  await snapshot("phone");
+  await page.setViewportSize({ width: 1280, height: 760 });
+  failAt = payloads.length + 2;
+  await button("Import 2 recordings").click();
+  await phase("retry");
+  const after = (await state()).reads;
+  assert.deepEqual(after.slice(-2), ["20261230185252", "20261230183407"]);
+  assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 3);
+  await button("Retry import").click();
+  await page.locator('a[href="/m/meeting7"]').waitFor();
+  assert.deepEqual((await state()).reads, after);
+  assert.equal(payloads[5].attempt, payloads[6].attempt);
+  assert.deepEqual(destinations.slice(-2), ["release", "design"]);
+  assert.equal(sources.length, 1);
+  await snapshot("done");
+  let resolve;
+  delayUpload = new Promise((r) => {
+    resolve = r;
+  });
+  await master.check();
+  await button("Import 2 recordings").click();
+  await phase("saving");
+  await button("Stop after this file").click();
+  resolve();
+  await phase("select");
+  assert.equal((await state()).reads.length, after.length + 1);
+  assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 5);
+  assert(await file("10:52:49").isChecked());
+  await back();
+  await choose("many", "Choose another recorder");
+  await phase("select");
+  assert.equal(await page.locator(".doway-row").count(), 50);
+  await master.focus();
+  await page.keyboard.press("Space");
+  await button("Import 56 recordings").waitFor();
+  await bulk.selectOption("release");
+  await button("Show more").click();
+  assert.equal(await page.locator(".doway-row").count(), 56);
+  assert(await file("10:26:00").isChecked());
+  assert.equal(await project("10:26:00").inputValue(), "release");
+  await page.locator(".recorders").evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
+  await snapshot("many");
+  for (const control of [master, button("Import 56 recordings")])
+    assert(
+      await control.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      }),
+    );
+  await master.uncheck();
+  assert.equal(await page.locator(".doway-row input:checked").count(), 0);
+  await back();
+  await choose("empty", "Choose another recorder");
+  await page.getByText("No recordings found.").waitFor();
   await page.setViewportSize({ width: 375, height: 780 });
   await page.evaluate(() =>
     localStorage.setItem("openmimi-prefs", JSON.stringify({ lang: "ja", theme: "dark" })),
   );
-  await page.reload();
-  await page.locator("#choice-doway").click();
-  await button("レコーダーを選択").click();
+  await setup();
+  await choose("library", "Bluetooth で取り込む");
   await phase("select");
-  await page.getByText(/動作未確認/).waitFor();
+  await fit();
   await snapshot("mobile");
-  assert(await page.locator(".doway").evaluate((el) => el.scrollWidth <= el.clientWidth));
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 320, height: 650 });
+  await fit();
+  await snapshot("narrow");
   sources.length = 0;
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "bluetooth", { value: undefined, configurable: true });
@@ -316,7 +510,11 @@ await withBrowser(async (browser) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await setup();
   await page.locator("#recorder-pane").getByRole("button", { name: "Import audio file" }).waitFor();
-  assert.equal(await button("Set up Bluetooth import").count(), 0);
+  await page.getByText(/Chrome on a Mac/).waitFor();
+  assert.equal(await button("Import over Bluetooth").count(), 0);
+  await snapshot("unsupported");
   assert.deepEqual(errors, []);
-  console.log("DOWAY setup, saved and live MP3, hour-long multipart import, retry and fallback passed.");
+  console.log(
+    "DOWAY Bluetooth picker, project assignment, history, queue, retry, live and hour-long transfers passed.",
+  );
 });

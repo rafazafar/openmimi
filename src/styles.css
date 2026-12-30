@@ -378,21 +378,141 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .recorder-form summary { cursor: pointer; color: var(--body); font-size: 13px; }
 .recorder-form:has(.pair) .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 12px; }
 .device-step { margin-top: 10px; }
-.device-step.doway { display: grid; gap: 12px; min-width: 0; font-size: 14px; }
-.doway .inline-check, .doway summary { color: var(--body); font-size: 13px; cursor: pointer; }
-.doway-info, .doway-files label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.doway-info small, .doway-files small { margin-left: auto; }
-.doway progress { width: 100%; accent-color: var(--blue); }
-.doway-files { min-width: 0; max-height: 260px; overflow: auto; border: 0; padding: 0; margin: 0; }
-.doway-files legend { font-weight: 600; padding-bottom: 6px; }
-.doway-files label { cursor: pointer; border-radius: 8px; min-height: 44px; padding: 6px 10px; font-variant-numeric: tabular-nums; }
-.doway-files label:hover { background: var(--hover); }
-.doway-files label:has(:checked) { background: var(--blue-pale); color: var(--blue); }
-.doway-files label:has(:disabled) { cursor: default; color: var(--muted); }
-.doway input { accent-color: var(--blue); }
-.doway-refresh { min-height: 32px; justify-self: center; }
-.doway-details { order: 1; min-width: 0; }
-.doway-details[open] summary { margin-bottom: 6px; }
+/* DOWAY — switch from the device picker to the recordings. */
+.doway-start .link, .method-picker.doway > .link { display: block; margin: 12px auto 0; min-height: 34px; }
+.doway-start .problem { color: var(--red); font-size: 13px; }
+.shell > main > .recorders:has(.doway-library) { padding-block: 0; scroll-padding-block: 44px 130px; }
+.recorder-wrap:has(.doway-library) { padding: clamp(14px, 2.5cqw, 28px) 0; }
+.recorder-wrap:has(.doway-library) :is(.recorder-heading, .recorder-list, .mobile-back, .recorder-note) { display: none; }
+.recorder-layout:has(.doway-library) { display: block; }
+.recorder-wrap .recorder-pane:has(.doway-library) { background: none; min-height: 0; padding: 0; overflow: visible; align-content: start; }
+.doway-library { --accent: light-dark(#125fcb,#81bbff); --saved: light-dark(#117347,#71d9ac); --selected: light-dark(#f1f7ff,#192c42); animation: recorder-enter .24s ease-out; font-variant-numeric: tabular-nums; }
+.doway-header, .doway-battery, .doway-refresh, .doway-tabs, .doway-tabs button, .doway-actions, .doway-selection, .doway-failure, .doway-name, .doway-columns label, .doway-date, .doway-state, .doway-saved { display: flex; align-items: center; }
+.doway-header { gap: 12px; min-height: 52px; margin-bottom: 18px; }
+.doway-header > .icon-button { margin-left: -6px; }
+.doway-header .recorder-device { width: 44px; }
+.doway-header h2 { font-size: 25px; line-height: 32px; letter-spacing: -.035em; }
+.doway-header h2:focus { outline: none; }
+.doway-battery { margin-left: auto; gap: 7px; color: var(--body); font-size: 13px; font-weight: 500; }
+.doway-refresh { gap: 7px; margin-left: 5px; padding: 6px 12px; border-radius: 9px; color: var(--body); font-size: 13px; font-weight: 520; background: var(--hover); }
+.doway-refresh:enabled:hover { background: var(--fill); color: var(--ink); }
+.doway-header button:disabled { opacity: .55; }
+.doway[data-phase=refreshing] .doway-refresh svg { animation: turn .85s linear infinite; }
+.doway-live { display: grid; gap: 14px; max-width: 440px; margin: 25px auto; }
+.doway-live h3 { font-size: 18px; font-weight: 600; }
+.doway-live p:not(.problem) { color: var(--body); }
+.doway-tabs { gap: 24px; margin: 0 0 12px; }
+.doway-tabs button { position: relative; min-height: 40px; gap: 8px; padding: 0 1px 8px; color: var(--body); font-weight: 500; transition: color .16s; }
+.doway-tabs button span { font-size: 12px; background: var(--hover); color: var(--body); border-radius: 6px; padding: 0 6px; line-height: 20px; transition: background .16s, color .16s; }
+.doway-tabs button:after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: currentColor; border-radius: 2px; transform: scaleX(0); transition: transform .18s ease; }
+.doway-tabs button[aria-pressed=true], .doway-tabs button:enabled:hover { color: var(--accent); }
+.doway-tabs button[aria-pressed=true] span { color: inherit; background: light-dark(#e7f1ff,#1e3856); }
+.doway-tabs button[aria-pressed=true]:after { transform: scaleX(1); }
+.doway-table { --columns: minmax(226px,1.35fr) minmax(78px,.45fr) minmax(116px,.75fr) minmax(158px,1fr) 16px; }
+.doway-table.no-projects { --columns: minmax(226px,1.5fr) minmax(78px,.75fr) minmax(116px,1fr) 16px; }
+.doway-table.no-projects .doway-destination { display: none; }
+.doway-grid { display: grid; grid-template-columns: var(--columns); align-items: center; column-gap: 12px; padding-inline: 14px; }
+.doway-columns { background: var(--shell); color: var(--body); font-weight: 500; font-size: 12px; border-radius: 9px; min-height: 38px; position: sticky; top: 0; z-index: 2; box-shadow: 0 -4px var(--card); }
+.doway-columns .doway-destination { padding-left: 9px; }
+.doway-name, .doway-columns label { gap: 14px; cursor: pointer; min-width: 0; align-self: stretch; }
+.doway-name:has(:disabled), .doway-columns label:has(:disabled) { cursor: default; }
+.doway-grid input[type=checkbox] { position: relative; appearance: none; width: 17px; height: 17px; border-radius: 5px; border: 1.4px solid light-dark(#b6bec9,#657283); background: var(--card); display: grid; place-content: center; transition: background .15s, border .15s; }
+.doway-grid label:hover input:enabled { border-color: var(--blue-fill); }
+.doway-grid input:is(:checked,:indeterminate) { border-color: var(--blue-fill); background: var(--blue-fill); }
+.doway-grid input:checked:after { content: ""; display: block; width: 8px; height: 4px; border: solid white; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+.doway-grid input:indeterminate:after { content: ""; width: 9px; height: 2px; background: white; border-radius: 2px; }
+.doway-grid input:disabled { opacity: .5; cursor: default; }
+.doway-row { min-height: 56px; position: relative; border-bottom: 1px solid var(--line); transition: background .16s ease; }
+.doway-row:hover { background: var(--hover); }
+.doway-row[data-checked=true] { background: var(--selected); border-color: light-dark(#e1edfc,#223951); }
+.doway-row[data-active=true] { box-shadow: inset 3px 0 var(--blue); }
+.doway-date { gap: 14px; }
+.doway-date b { font-weight: 580; letter-spacing: .005em; }
+.doway-date span, .doway-row .doway-size { color: var(--body); font-size: 13px; }
+.doway-state { gap: 7px; font-size: 13px; color: var(--accent); font-weight: 500; }
+.doway-state i:not(.spin) { width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+.doway-state.blocked { color: var(--muted); }
+.doway-state.doway-imported, .doway-name > .icon { color: var(--saved); }
+.doway-state.doway-imported { gap: 4px; }
+.doway-state.problem, .doway-project.missing { color: var(--red); }
+.doway-row > .icon { color: var(--muted); }
+.doway-name[href]::after, .doway-name:has(input:enabled)::before { content: ""; position: absolute; inset: 0; }
+.doway-row:has(a:hover) .doway-date b, .doway-row:has(a:hover) > .icon { color: var(--accent); }
+.doway-destination { min-width: 0; }
+.doway-project, .doway-saved { font-size: 13px; color: var(--body); }
+.doway-project { display: block; position: relative; max-width: 100%; min-width: 0; }
+.doway-project select { width: 100%; min-width: 0; appearance: none; outline-offset: 1px; font-weight: 470; height: 34px; background: transparent; border-radius: 8px; border: 1px solid var(--edge); padding: 0 27px 0 33px; text-overflow: ellipsis; cursor: pointer; transition: background .15s, border-color .15s; }
+.doway-project > .icon { position: absolute; top: 50%; left: 9px; translate: 0 -50%; pointer-events: none; color: var(--muted); }
+.doway-project > .icon:last-child { left: auto; right: 8px; color: var(--body); }
+.doway-project select:enabled:hover { border-color: var(--off); background: var(--raised); }
+.doway-project select:disabled { cursor: default; }
+.doway-project option { background: var(--raised); color: var(--ink); }
+.doway-saved { gap: 8px; padding-inline: 9px; }
+.doway-saved span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.doway-empty { text-align: center; padding: 36px 0; color: var(--body); }
+.doway-more { display: block; margin: 12px auto; min-height: 36px; }
+.doway-actions { gap: 12px; flex-wrap: wrap; position: sticky; z-index: 2; bottom: 0; background: var(--card); padding: 14px 0 10px; }
+.doway-library .doway-actions .button { font-size: 14px; min-height: 40px; font-weight: 550; padding-inline: 17px; transition: background .16s, color .16s; white-space: nowrap; }
+.doway-actions .doway-project { width: 174px; }
+.doway-actions .doway-project select { height: 40px; }
+.doway-selection { margin-right: auto; flex-wrap: wrap; gap: 0 10px; }
+.doway-selection b { font-weight: 550; }
+.doway-selection small { font-size: 13px; }
+.doway-notice { display: block; width: fit-content; text-wrap: pretty; margin: 2px 0 0 auto; }
+.doway-transfer { flex: 1; display: grid; gap: 5px; font-weight: 500; }
+.doway-transfer progress { width: 100%; height: 6px; appearance: none; accent-color: var(--blue); border: 0; }
+.doway-transfer progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; overflow: hidden; }
+.doway-transfer progress::-webkit-progress-value { border-radius: 6px; background: var(--blue-fill); transition: width .18s ease-out; }
+.doway-failure { width: 100%; gap: 10px; flex-wrap: wrap; justify-content: space-between; margin-top: 8px; }
+@container (max-width: 710px) {
+  .doway-header { gap: 8px; min-height: 44px; margin-bottom: 12px; }
+  .doway-header .recorder-device { width: 34px; }
+  .doway-header h2 { font-size: 21px; }
+  .doway-refresh { width: 36px; height: 36px; padding: 0; justify-content: center; }
+  .doway-refresh span { display: none; }
+  .doway-tabs { gap: clamp(10px,4cqw,20px); margin-bottom: 9px; }
+  .doway-tabs button { gap: 5px; font-size: 13px; }
+  .doway-tabs button span { padding-inline: 5px; }
+  .doway-grid { padding-inline: 9px; column-gap: 8px; font-size: 13px; }
+  .doway-columns { display: flex; }
+  .doway-columns > span:not(:first-child) { display: none; }
+  .doway-name, .doway-columns label { gap: 10px; }
+  .doway-row { grid-template-columns: minmax(114px, 42fr) minmax(68px, 40fr) 56px; grid-template-areas: "name state size" "name dest dest"; min-height: 74px; row-gap: 2px; padding-block: 7px; }
+  .no-projects .doway-row { grid-template-areas: "name state size"; min-height: 61px; }
+  .doway-name { grid-area: name; }
+  .doway-date { display: grid; gap: 2px; }
+  .doway-date b { font-size: 14px; }
+  .doway-state { grid-area: state; font-size: 12px; gap: 5px; }
+  .doway-date span, .doway-row .doway-size { font-size: 12px; line-height: 18px; }
+  .doway-row .doway-size { grid-area: size; text-align: right; }
+  .doway-row .doway-destination { grid-area: dest; }
+  .doway-row > .icon { display: none; }
+  .doway-library .doway-project select { font-size: 13px !important; }
+  .doway-project select { height: 33px; border-radius: 7px; }
+  .doway-saved { height: 33px; }
+  .doway-actions { gap: 8px; padding-top: 12px; }
+  .doway-actions .doway-project { width: min(170px, 54%); }
+  .doway-library .doway-actions .button { min-height: 42px; padding-inline: 13px; }
+  .doway-selection { flex-flow: column; align-items: start; gap: 0; font-size: 13px; }
+  .doway-notice { margin: 4px 0 0; }
+}
+@container (max-width: 540px) {
+  .doway-library .doway-actions:has(.doway-project) .button { width: 100%; }
+  .doway-library .doway-actions .button:not(.primary) { white-space: normal; max-width: 45%; }
+}
+@container (max-width: 320px) {
+  .doway-tabs { justify-content: space-between; gap: 5px; }
+  .doway-tabs button { font-size: 12px; gap: 4px; }
+  .doway-header .recorder-device { display: none; }
+  .doway-row { grid-template-columns: minmax(108px, 42fr) minmax(70px, 40fr) 49px; }
+  .doway-name, .doway-columns label { gap: 7px; }
+  .doway-grid { padding-inline: 6px; }
+  .doway-date span { font-size: 11px; }
+  .doway-state { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doway, .doway *, .doway *:after { animation: none !important; transition: none !important; }
+}
 .device-step .hint { margin-bottom: 8px; }
 .device-step [role=status] { display: inline-flex; gap: 8px; align-items: center; }
 .omi-session { text-align: center; animation: recorder-enter .25s ease-out; overflow-wrap: anywhere; }

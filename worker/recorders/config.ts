@@ -17,6 +17,8 @@ export type Source = {
   uid?: string;
   organization?: string;
   folderId?: string;
+  /** The unchanged source default during a per-recording DOWAY import. */
+  configuredFolderId?: string | null;
   model?: string;
   firmware?: string;
   local: boolean;

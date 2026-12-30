@@ -1,96 +1,72 @@
-import { useEffect, useRef, useState } from "react";
-import { DOWAY, DowayError, type DowayFile } from "../../shared/recorders/protocols/doway";
-import type { NormalizedRecording } from "../../shared/recorders/types";
-import { length, size, T, when } from "../prefs";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { folderPath } from "../../shared/library";
+import type { Summary } from "../../shared/recorders/connections";
+import { DowayError } from "../../shared/recorders/protocols/doway";
+import type { IngestResult, NormalizedRecording } from "../../shared/recorders/types";
+import { sendRecording } from "../api/recorders";
+import { inOrder } from "../New";
+import { length, T } from "../prefs";
 import { useApp } from "../store";
-import type { DeviceProps, Phase } from "./DeviceImport";
+import { Link, Select } from "../ui";
 import { chooseDoway } from "./dowayGatt";
-import { Copy } from "./Proof";
+import { BluetoothIcon, DowayList, RecorderHeader } from "./DowayList";
+import { browserHint, bytesLabel, explanation, uploadError } from "./dowayMessages";
+import { dowayAccess, dowayHistory, dowaySource, type Imported } from "./dowaySource";
+import { Device } from "./icons";
+import { AudioUpload } from "./MethodPicker";
 
-type Device = Awaited<ReturnType<typeof chooseDoway>>;
-type Listing = Awaited<ReturnType<Device["list"]>>;
-type Session = { control: AbortController; adapter?: Device; stop?: AbortController };
+type Adapter = Awaited<ReturnType<typeof chooseDoway>>;
+type Listing = Awaited<ReturnType<Adapter["list"]>> & { history?: Imported };
+type Session = {
+  control: AbortController;
+  adapter?: Adapter;
+  stop?: AbortController;
+  source?: Summary;
+  progress?: (received: number, total: number, retries: number) => void;
+};
+type Phase = "idle" | "connecting" | "select" | "refreshing" | "live" | "review" | "saving" | "retry";
+type Props = { sources: Summary[]; disabled: boolean; lock(value: boolean): void; activate(): void };
 
-function explanation(error: unknown) {
-  if (error instanceof DowayError) {
-    switch (error.code) {
-      case "unsupported":
-        return T(
-          "This recorder did not match the DOWAY protocol. Import an audio file instead.",
-          "このレコーダーは DOWAY の通信方式に対応していません。音声ファイルを直接取り込んでください。",
-        );
-      case "changed":
-        return T(
-          "The recorder or file changed. Choose the recorder again.",
-          "レコーダーまたはファイルが変わりました。レコーダーを選び直してください。",
-        );
-      case "invalid":
-        return T(
-          "The recording did not pass the integrity check. No audio was uploaded.",
-          "録音データの整合性を確認できませんでした。音声は送信していません。",
-        );
-      case "active":
-        return T(
-          "Stop recording on the device before importing a saved file.",
-          "録音を取り込む前にレコーダーで録音を停止してください。",
-        );
-      case "unavailable":
-        return T(
-          "This recording is not ready. Check the recorder and try again.",
-          "録音の準備ができていません。レコーダーを確認し、再試行してください。",
-        );
-    }
-  }
-  return T(
-    "Could not read the recorder. Wake the recorder. Disconnect the DOWAY app and try again.",
-    "レコーダーを読み取れません。電源を入れ、DOWAY との接続を解除し、再試行してください。",
-  );
-}
-
-function bytesLabel(bytes: number) {
-  return bytes < 1e6 ? Math.ceil(bytes / 1000) + " kB" : size(bytes);
-}
-
-function fileLabel(f: DowayFile) {
-  return when(f.createdAt) + ":" + f.externalId.slice(-2);
-}
-
-export default function DowayImport({
-  disabled,
-  experimental,
-  unofficial,
-  onPhase,
-  upload,
-  done,
-}: DeviceProps) {
-  const { changed, say } = useApp();
-  const [all, setAll] = useState(false),
+export default function DowayImport({ disabled, sources, lock, activate }: Props) {
+  const { changed, folders, session } = useApp();
+  const [offerAll, setOfferAll] = useState(false),
     [error, setError] = useState("");
   const current = useRef<Session | null>(null);
-  const [phase, update] = useState<Phase>("idle");
+  const [phase, step] = useState<Phase>("idle");
+  const [folder, setFolder] = useState("");
+  const [result, setResult] = useState<IngestResult>();
+  const [uploaded, setUploaded] = useState(0);
   const [listing, setListing] = useState<Listing>();
   const [previous, remember] = useState<BluetoothDevice>();
-  const [selected, select] = useState<DowayFile>();
   const [review, setReview] = useState<NormalizedRecording>();
-  const [progress, setProgress] = useState({ bytes: 0, total: 0, retries: 0 });
-  const info = listing?.info;
-  function step(next: Phase) {
-    update(next);
-    onPhase?.(next);
-  }
+  const [liveBytes, setLiveBytes] = useState(0);
+  const projects = inOrder(folders ?? [])
+    .filter(({ f }) => f.level === 2 && f.ownerId === (session.accounts ? session.me?.id : null))
+    .map(
+      ({ f }) =>
+        [
+          f.id,
+          folderPath(folders!, f.id)
+            .map((p) => p.name)
+            .join(" / "),
+        ] as const,
+    );
+  const unavailable = !!folder && !projects.some(([id]) => id === folder);
+  const busy = phase === "saving" || phase === "retry" || phase === "live" || phase === "review";
+  useLayoutEffect(() => {
+    if (!busy) return;
+    lock(true);
+    return () => lock(false);
+  }, [busy, lock]);
   function reset() {
     current.current?.control.abort();
     current.current = null;
-    select(undefined);
     setListing(undefined);
     setReview(undefined);
+    setError("");
     step("idle");
   }
   useEffect(() => {
-    const leave = () => {
-      current.current?.control.abort();
-      current.current = null;
-    };
     const hide = () => {
       remember(undefined);
       reset();
@@ -98,7 +74,8 @@ export default function DowayImport({
     addEventListener("pagehide", hide);
     return () => {
       removeEventListener("pagehide", hide);
-      leave();
+      current.current?.control.abort();
+      current.current = null;
     };
   }, []);
 
@@ -108,14 +85,23 @@ export default function DowayImport({
       await action();
     } catch (e) {
       if (current.current !== s) return;
+      if (phase === "select" && listing && !(e instanceof DowayError && e.code === "changed")) {
+        step("select");
+        setError(explanation(e));
+        return;
+      }
       reset();
+      setOfferAll(true);
       if (!s.adapter && e instanceof DOMException && e.name === "NotFoundError") return;
       if (e instanceof DowayError && (e.code === "unsupported" || e.code === "changed")) remember(undefined);
       setError(explanation(e));
     }
   }
-  function connect(known?: BluetoothDevice) {
-    if (current.current) return;
+  function connect(known?: BluetoothDevice, all = false) {
+    if (current.current || disabled) return;
+    activate();
+    setResult(undefined);
+    setFolder(sources[0]?.folderId ?? "");
     const s: Session = { control: new AbortController() };
     current.current = s;
     step("connecting");
@@ -124,13 +110,12 @@ export default function DowayImport({
       let last = 0;
       s.adapter = await chooseDoway(
         {
-          unofficial,
-          experimental,
+          ...dowayAccess,
           progress(bytes, total, retries) {
             if (signal.aborted) return;
             const now = performance.now();
             if (bytes === 0 || bytes === total || now - last >= 250) {
-              setProgress({ bytes, total, retries });
+              s.progress?.(bytes, total, retries);
               last = now;
             }
           },
@@ -144,64 +129,69 @@ export default function DowayImport({
   }
   async function listFiles(s: Session) {
     if (!s.adapter) return;
-    const list = await s.adapter.list();
-    s.control.signal.throwIfAborted();
-    // Hold only the browser handle for this page. Do not persist the device ID.
+    const { signal } = s.control;
+    const [list, history] = await Promise.all([
+      s.adapter.list(),
+      dowayHistory(signal).catch(() => undefined),
+    ]);
+    signal.throwIfAborted();
     remember(s.adapter.device);
-    select(undefined);
-    setListing(list);
+    setOfferAll(false);
+    setListing({ ...list, history });
     step("select");
   }
   function refresh() {
     const s = current.current;
     if (!s || phase !== "select") return;
-    // Keep the original destination while refreshing the device status.
-    update("connecting");
+    step("refreshing");
     void run(s, () => listFiles(s));
   }
 
-  async function save(s: Session, record: NormalizedRecording) {
-    if (current.current !== s) return;
-    step("saving");
+  async function save(record: NormalizedRecording, target: string, progress: (fraction: number) => void) {
+    const s = current.current!;
+    const { signal } = s.control;
+    const source = await dowaySource(s.source ? [s.source, ...sources] : sources, target, signal);
+    signal.throwIfAborted();
+    s.source = source;
     try {
-      const result = await upload(record);
-      if (current.current === s) {
-        done?.(result);
-        changed();
-      }
-    } catch {
-      if (current.current === s)
-        say(
-          T(
-            "Import failed. Keep this page open to retry.",
-            "取り込みに失敗しました。このページを開いたまま再試行してください。",
-          ),
-        );
-    } finally {
-      if (current.current === s) reset();
+      return await sendRecording(source, record, progress, source.managedBy === "user" ? target : undefined);
+    } catch (e) {
+      s.source = undefined;
+      throw e;
     }
   }
-  function download() {
+  async function saveLive() {
     const s = current.current;
-    if (!s?.adapter || !selected || phase !== "select") return;
-    const device = s.adapter;
-    setProgress({ bytes: 0, total: selected.size, retries: 0 });
-    step("downloading");
-    void run(s, async () => save(s, await device.read(selected)));
+    if (!s || !review) return;
+    setError("");
+    setUploaded(0);
+    step("saving");
+    try {
+      const item = await save(review, folder, setUploaded);
+      if (current.current !== s) return;
+      setResult(item);
+      reset();
+    } catch (e) {
+      if (current.current !== s) return;
+      setError(uploadError(e));
+      step("retry");
+    } finally {
+      changed();
+    }
   }
   function capture() {
     const s = current.current;
     if (!s?.adapter || phase !== "select") return;
     const device = s.adapter;
     const stop = (s.stop = new AbortController());
-    setProgress({ bytes: 0, total: 0, retries: 0 });
+    setLiveBytes(0);
     step("live");
     void run(s, async () => {
       let last = 0;
       const record = await device.captureSegment(stop.signal, (bytes) => {
         const now = performance.now();
         if (current.current === s && now - last >= 250) {
-          setProgress({ bytes, total: 0, retries: 0 });
+          setLiveBytes(bytes);
           last = now;
         }
       });
@@ -210,210 +200,223 @@ export default function DowayImport({
       step("review");
     });
   }
-  if (!navigator.bluetooth?.requestDevice || !experimental || !unofficial)
+  const supported = window.isSecureContext && typeof navigator.bluetooth?.requestDevice === "function";
+  if (phase === "idle")
     return (
-      <p className="hint">
-        {T(
-          "Use a browser with Web Bluetooth and allow experimental access in Settings.",
-          "Web Bluetooth 対応のブラウザを使用し、設定で試験運用中の接続を許可してください。",
-        )}
-      </p>
-    );
-  const percent = progress.total ? Math.floor((progress.bytes / progress.total) * 100) : 0;
-  return (
-    <div className="device-step doway" data-phase={phase}>
-      {phase === "idle" && (
-        <>
-          {previous && (
+      <div className="method-picker doway doway-start" data-phase="idle">
+        <div className="recorder-hero">
+          <Device provider="doway" />
+        </div>
+        <h2>DOWAY</h2>
+        {!supported ? (
+          <>
+            <p>{browserHint()}</p>
+            <AudioUpload primary />
+          </>
+        ) : (
+          <>
+            {result?.id ? (
+              <>
+                <p role="status">
+                  {result.status === "existing"
+                    ? T("Already imported", "取り込み済み")
+                    : T("Recording imported", "録音を取り込みました")}
+                </p>
+                <Link className="button primary" to={"/m/" + result.id}>
+                  {T("Open meeting", "記録を開く")}
+                </Link>
+              </>
+            ) : (
+              <p>{T("Choose the recordings you want to save.", "取り込む録音を選択できます。")}</p>
+            )}
             <button
               type="button"
-              className="button primary"
+              className={result ? "button" : "button primary"}
               disabled={disabled}
               onClick={() => connect(previous)}
             >
-              {T("Reconnect last recorder", "前回のレコーダーに再接続")}
+              <BluetoothIcon />
+              {previous
+                ? T("Reconnect last recorder", "前回のレコーダーに再接続")
+                : T("Import over Bluetooth", "Bluetooth で取り込む")}
             </button>
-          )}
-          <button
-            type="button"
-            className={previous ? "button" : "button primary"}
-            disabled={disabled}
-            onClick={() => connect()}
-          >
-            {T("Choose recorder", "レコーダーを選択")}
-          </button>
-          <label className="inline-check">
-            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-            {T("Show all Bluetooth devices", "すべての Bluetooth 端末を表示")}
-          </label>
-        </>
-      )}
-      {phase === "connecting" && (
-        <span role="status">
-          <i className="spin" />
-          {T("Checking the recorder…", "レコーダーを確認中…")}
-        </span>
-      )}
-      {phase === "select" && listing && info && (
-        <>
-          <div className="doway-info">
-            <strong>
-              {info.tested ? T("Tested device", "動作確認済み") : T("Unverified device", "動作未確認")} ·{" "}
-              {info.firmware}
-            </strong>
-            {info.battery !== undefined && (
-              <small>
-                {T("Battery", "電池残量")} {info.battery}%
-              </small>
+            {previous && (
+              <button type="button" className="link" disabled={disabled} onClick={() => connect()}>
+                {T("Choose another recorder", "別のレコーダーを選択")}
+              </button>
             )}
-          </div>
-          {info.active ? (
+            {error && (
+              <p className="problem" role="alert">
+                {error}
+              </p>
+            )}
+            {offerAll && (
+              <button
+                type="button"
+                className="link"
+                disabled={disabled}
+                onClick={() => connect(undefined, true)}
+              >
+                {T("Try all Bluetooth devices", "すべての Bluetooth 端末から選択")}
+              </button>
+            )}
+            {error && <AudioUpload />}
+          </>
+        )}
+      </div>
+    );
+
+  if (!listing || !current.current?.adapter)
+    return (
+      <div className="method-picker doway" data-phase="connecting">
+        <p role="status">
+          <i className="spin" /> {T("Connecting…", "接続中…")}
+        </p>
+        <button className="link" onClick={reset}>
+          {T("Cancel", "キャンセル")}
+        </button>
+      </div>
+    );
+
+  const { info, items, history } = listing;
+  const recorder = info.tested ? "X Note" : "DOWAY";
+  const heading = { recorder, info, refresh, close: reset, refreshing: phase === "refreshing" };
+  if (!info.active)
+    return (
+      <DowayList
+        {...heading}
+        items={items}
+        history={history}
+        error={error}
+        projects={projects}
+        defaultProject={folder}
+        disabled={disabled}
+        lock={lock}
+        read={(file, cancel, progress) => {
+          const s = current.current!;
+          s.progress = progress;
+          return s.adapter!.read(file, {}, cancel);
+        }}
+        save={save}
+        imported={(key, id, target, existing) => {
+          setListing((old) => {
+            if (!old) return old;
+            const history = new Map(old.history);
+            const prior = existing && [...history.values()].find((item) => item.id === id);
+            history.set(key, prior || { id, folderId: target || null });
+            return { ...old, history };
+          });
+        }}
+      />
+    );
+
+  return (
+    <div className="doway doway-library" data-phase={phase}>
+      <RecorderHeader {...heading} busy={busy} />
+      <section className="doway-live">
+        {(phase === "select" || phase === "refreshing") && (
+          <>
+            <h3>{T("Recording in progress", "録音中")}</h3>
             <p>
               {T(
-                "Recording in progress. Stop on the recorder before importing saved files.",
-                "録音中です。保存済みの録音を取り込む前に、レコーダーで録音を停止してください。",
+                "To import saved recordings, stop recording on the device and refresh the list.",
+                "保存済みの録音を取り込むには、レコーダーで録音を停止して一覧を更新してください。",
               )}
             </p>
-          ) : listing.items.length ? (
-            <fieldset className="doway-files">
-              <legend>{T("Select a recording", "録音を選択")}</legend>
-              {listing.items.map((f) => (
-                <label key={f.externalId}>
-                  <input
-                    type="radio"
-                    name="doway-file"
-                    disabled={!f.size || f.size > DOWAY.limit}
-                    checked={selected === f}
-                    onChange={() => select(f)}
-                  />
-                  {fileLabel(f)}
-                  <small>
-                    {!f.size
-                      ? T("Not ready", "準備中")
-                      : f.size > DOWAY.limit
-                        ? T("Over 256 MiB", "256 MiB 超")
-                        : bytesLabel(f.size)}
-                  </small>
-                </label>
-              ))}
-            </fieldset>
-          ) : (
-            <p>{T("No recordings found.", "録音がありません。")}</p>
-          )}
-          {info.active && info.tested && info.live && (
-            <>
-              <p className="hint">
-                {T(
-                  "Copy audio from this point. The recorder will continue to record when you end the copy.",
-                  "ここから音声をコピーします。コピーの終了後もレコーダーは録音を続けます。",
-                )}
-              </p>
-              <button type="button" className="button primary" onClick={capture}>
-                {T("Capture live audio", "音声のコピーを開始")}
-              </button>
-            </>
-          )}
-          {!info.active && listing.items.length > 0 && (
+            {info.tested && info.live && (
+              <>
+                <p>
+                  {T(
+                    "You can also copy audio from now on. The recorder will keep recording when you end the copy.",
+                    "ここから音声をコピーすることもできます。コピーの終了後もレコーダーは録音を続けます。",
+                  )}
+                </p>
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={phase !== "select"}
+                  onClick={capture}
+                >
+                  {T("Capture live audio", "音声のコピーを開始")}
+                </button>
+              </>
+            )}
+          </>
+        )}
+        {phase === "live" && (
+          <>
+            <span role="status">
+              {liveBytes
+                ? T("Capturing", "コピー中") + " · " + bytesLabel(liveBytes)
+                : T("Waiting for audio…", "音声を待っています…")}
+            </span>
+            <button
+              className="button primary"
+              type="button"
+              disabled={liveBytes < 1024}
+              onClick={() => current.current?.stop?.abort("save")}
+            >
+              {T("End copy and review", "コピーを終了して確認")}
+            </button>
+          </>
+        )}
+        {error && (
+          <p className="problem" role="alert">
+            {error}
+          </p>
+        )}
+        {review && (phase === "review" || phase === "retry") && (
+          <>
+            <span role="status">
+              {T("Live audio", "コピーした音声")} · {length(review.duration)}
+            </span>
+            {(projects.length > 0 || unavailable) && (
+              <label className="field">
+                <span>{T("Project", "プロジェクト")}</span>
+                <Select
+                  value={folder}
+                  onChange={setFolder}
+                  options={[
+                    ["", T("Unassigned", "未分類")],
+                    ...(unavailable ? [[folder, T("Choose a project", "プロジェクトを選択")] as const] : []),
+                    ...projects,
+                  ]}
+                />
+              </label>
+            )}
+            <small>
+              {T("Transcription may cost extra.", "文字起こしには料金が発生する場合があります。")}
+            </small>
             <button
               type="button"
               className="button primary"
-              disabled={!selected || disabled}
-              onClick={download}
+              disabled={disabled || unavailable}
+              onClick={saveLive}
             >
-              {T("Import recording", "録音を取り込む")}
+              {phase === "retry"
+                ? T("Retry import", "取り込みを再試行")
+                : T("Import recording", "録音を取り込む")}
             </button>
-          )}
-          <button type="button" className="link doway-refresh" onClick={refresh}>
-            {T("Refresh recordings", "録音一覧を更新")}
-          </button>
-          <details className="doway-details">
-            <summary>{T("Compatibility details", "互換性の詳細")}</summary>
-            <Copy
-              label={T("Protocol details", "通信方式の詳細")}
-              value={`DOWAY B0B0 · FW ${info.firmware} · B0B1/B0B2/B0B4${info.live ? " + B0B3" : ""} · ${info.tested ? "tested" : "experimental"}`}
-            />
-          </details>
-        </>
-      )}
-      {phase === "downloading" && (
-        <>
+          </>
+        )}
+        {phase === "saving" && (
           <span role="status">
-            {progress.retries
-              ? T(`Resuming · retry ${progress.retries}`, `再開中・再試行 ${progress.retries} 回目`)
-              : T("Downloading", "受信中")}{" "}
-            · {percent}%
+            <i className="spin" /> {T("Importing…", "取り込み中…")}{" "}
+            {uploaded > 0 && Math.round(uploaded * 100) + "%"}
           </span>
-          <progress
-            aria-label={T("Bluetooth transfer", "Bluetooth 転送")}
-            value={progress.bytes}
-            max={progress.total}
-          />
-          <small>
-            {bytesLabel(progress.bytes)} / {bytesLabel(progress.total)}
-          </small>
-        </>
-      )}
-      {phase === "live" && (
-        <>
-          <span role="status">
-            {progress.bytes
-              ? T("Capturing", "コピー中") + " · " + bytesLabel(progress.bytes)
-              : T("Waiting for audio…", "音声を待っています…")}
-          </span>
+        )}
+        {busy && phase !== "saving" && (
           <button
-            className="button primary"
             type="button"
-            disabled={progress.bytes < 1024}
-            onClick={() => current.current?.stop?.abort("save")}
+            className="button"
+            onClick={() => {
+              if (window.confirm(T("Discard the local copy?", "コピーを破棄しますか？"))) reset();
+            }}
           >
-            {T("End copy and review", "コピーを終了して確認")}
+            {T("Discard copy", "コピーを破棄")}
           </button>
-        </>
-      )}
-      {phase === "review" && review && (
-        <>
-          <span role="status">
-            {T("Live audio", "コピーした音声")} · {length(review.duration)}
-          </span>
-          <button
-            className="button primary"
-            type="button"
-            disabled={disabled}
-            onClick={() => void save(current.current!, review)}
-          >
-            {T("Import recording", "録音を取り込む")}
-          </button>
-        </>
-      )}
-      {phase === "saving" && (
-        <span role="status">
-          <i className="spin" />
-          {T("Importing…", "取り込み中…")}
-        </span>
-      )}
-      {phase !== "idle" && phase !== "saving" && (
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            if (
-              (phase === "review" || phase === "live") &&
-              !window.confirm(T("Discard the local copy?", "コピーを破棄しますか？"))
-            )
-              return;
-            reset();
-          }}
-        >
-          {phase === "live" || phase === "review"
-            ? T("Discard copy", "コピーを破棄")
-            : T("Cancel", "キャンセル")}
-        </button>
-      )}
-      {error && (
-        <p className="problem" role="alert">
-          {error}
-        </p>
-      )}
+        )}
+      </section>
     </div>
   );
 }

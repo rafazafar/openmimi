@@ -1,6 +1,6 @@
 import { manifests } from "../../shared/recorders/catalog";
 import { useCatalog } from "./useCatalog";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { Provider } from "../../shared/recorders/types";
 import { T } from "../prefs";
 import { useApp } from "../store";
@@ -14,6 +14,8 @@ import { StorageImport, storageName } from "./StorageImport";
 import { RecorderPanel } from "./RecorderPanel";
 
 const isStorage = (provider: Provider): provider is "storage" => !!manifests[provider].storageFiles;
+const isDoway = (provider: Provider): provider is "doway" => !!manifests[provider].bluetoothFiles;
+const DowayImport = lazy(() => import("./DowayImport"));
 const guide = "https://github.com/rafazafar/openmimi/blob/main/docs/voice-recorder-adapters.md";
 
 export function RecordersPage() {
@@ -182,7 +184,7 @@ export function RecordersPage() {
         </span>
         <span>
           <b>{manifests[f.provider].storageFiles ? storageName() : f.name}</b>
-          {!!f.sources.length && <em>{T("Saved", "登録済み")}</em>}
+          {!!f.sources.length && !isDoway(f.provider) && <em>{T("Saved", "登録済み")}</em>}
           <small>
             {manifests[f.provider].storageFiles
               ? T("ZOOM, Sony, QZT and more", "ZOOM、Sony、QZT など")
@@ -299,6 +301,19 @@ export function RecordersPage() {
                   setOpen(true);
                 }}
               />
+            ) : isDoway(provider) ? (
+              <Suspense fallback={<span className="spin" />}>
+                <DowayImport
+                  key={session.me?.id}
+                  sources={sources}
+                  disabled={!data || !!catalog?.stale}
+                  lock={setLocked}
+                  activate={() => {
+                    select("doway");
+                    setOpen(true);
+                  }}
+                />
+              </Suspense>
             ) : method ? (
               <ConnectionDialog
                 key={session.me?.id + method}

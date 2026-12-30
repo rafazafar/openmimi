@@ -1470,3 +1470,82 @@ test("DOWAY connections require consent and accept only local, content-identifie
   });
   expect((await call(root + "/" + connection.id, "DELETE", undefined, match(1))).status).toBe(204);
 });
+
+test("DOWAY binds each file to its selected project and returns only the owner's saved recordings", async () => {
+  const start = vi.fn();
+  const appEnv = { ...access, PROCESS: { create: start } as unknown as Env["PROCESS"] };
+  const owner = person("recordings@test", appEnv),
+    other = person("colleague@test", appEnv);
+  const mine = await idOf(owner),
+    theirs = await idOf(other);
+  await env.DB.prepare(
+    `INSERT INTO folders (id,name,created_at,owner_id,everyone) VALUES
+    ('doway-a','Project A',0,?,0),('doway-b','Project B',0,?,0),('doway-other','Shared',0,?,2)`,
+  )
+    .bind(mine, mine, theirs)
+    .run();
+  const { connection } = await result<Saved>(
+    owner(root, "POST", {
+      provider: "doway",
+      label: "DOWAY",
+      paths: ["doway-gatt"],
+      options: { experimental: true, unofficial: true, folderId: "doway-a" },
+    }),
+    201,
+  );
+  const path = "/recorders/" + connection.id;
+  const recording = {
+    provider: "doway",
+    kind: "files",
+    title: "Original",
+    createdAt: 1700000000000,
+    externalId: "f".repeat(64),
+    audio: { filename: "20261230185252.mp3", contentType: "audio/mpeg", size: 4 },
+  };
+  const history = "/recorders/doway/imports";
+  const input = { recording, expectedFolderId: "doway-b" };
+  const dest = "?project=doway-b";
+  const post = path + "/import";
+  expect((await owner(post + dest, "POST", { ...input, expectedFolderId: "doway-a" })).status).toBe(409);
+  expect(
+    (await owner(post + "?project=doway-other", "POST", { ...input, expectedFolderId: "doway-other" }))
+      .status,
+  ).toBe(403);
+  const { id, claim } = await result<{ id: string; claim: string }>(owner(post + dest, "POST", input), 201);
+  expect(await result(owner(history))).toEqual({ items: [] });
+  const proof = { "X-Recorder-Claim": claim };
+  const data = new Uint8Array([73, 68, 51, 4]);
+  const prefix = path + "/uploads/" + id;
+  const part = prefix + "/parts/1";
+  expect((await owner(part, "PUT", data, proof)).status).toBe(404);
+  expect((await owner(part + "?project=", "PUT", data, proof)).status).toBe(404);
+  const receipt = await result(owner(part + dest, "PUT", data, proof));
+  const finish = { recording, parts: [receipt] };
+  expect((await owner(prefix + "/finish", "POST", finish, proof)).status).toBe(404);
+  expect(start).not.toHaveBeenCalled();
+  expect(await result(owner(prefix + "/finish" + dest, "POST", finish, proof), 202)).toMatchObject({
+    id,
+    status: "created",
+  });
+  expect(start).toHaveBeenCalledTimes(1);
+  const entry = { id, filename: recording.audio.filename, size: 4, folderId: "doway-b" };
+  expect(await result(owner(history))).toEqual({ items: [entry] });
+  expect(await result(owner(history + "?after=" + id))).toEqual({ items: [] });
+  expect(await result(other(history))).toEqual({ items: [] });
+  expect(await result(call(history))).toEqual({ items: [] });
+  expect(await result(owner(post + "?project=", "POST", { ...input, expectedFolderId: null }))).toMatchObject(
+    { id, status: "existing" },
+  );
+  expect(
+    (await result<Catalog>(owner("/recorders"))).sources.find((s) => s.id === connection.id),
+  ).toMatchObject({ revision: 1, folderId: "doway-a" });
+  await env.DB.prepare("UPDATE meetings SET title='Renamed',folder_id=NULL WHERE id=?").bind(id).run();
+  expect(await result(owner(history))).toEqual({ items: [{ ...entry, folderId: null }] });
+  await env.DB.prepare("UPDATE meetings SET deleted_at=1 WHERE id=?").bind(id).run();
+  expect(await result(owner(history))).toEqual({ items: [] });
+  const { connection: drive } = await result<Saved>(
+    owner(root, "POST", { provider: "storage", label: "Drive", paths: ["storage-files"] }),
+    201,
+  );
+  expect((await owner("/recorders/" + drive.id + "/import" + dest, "POST", input)).status).toBe(403);
+});

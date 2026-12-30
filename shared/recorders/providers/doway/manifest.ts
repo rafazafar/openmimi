@@ -9,6 +9,7 @@ export const manifest: Manifest = {
   localKind: "files",
   defaultKind: "files",
   audioUpload: true,
+  bluetoothFiles: true,
   hashedAudio: { types: ["audio/mpeg"], maxBytes: DOWAY_LIMIT },
   paths: [
     {

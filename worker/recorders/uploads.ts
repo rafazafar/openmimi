@@ -19,6 +19,20 @@ const proof = (c: Context<App>) => {
   if (!value) throw bad("Missing recorder claim.", 401);
   return value;
 };
+// Keep one source and one duplicate check when the user assigns several projects.
+// The same destination must pass the owner, claim and manifest checks on every part.
+function uploadSource(c: Context<App>): Source {
+  const source = c.var.recorderSource!;
+  const project = c.req.query("project");
+  if (project === undefined) return source;
+  if (!manifests[source.provider].bluetoothFiles || !source.ingestRevision || source.bridgeHash)
+    throw bad("This recorder has a fixed destination.", 403);
+  return {
+    ...source,
+    configuredFolderId: source.folderId ?? null,
+    folderId: project === "" ? undefined : field(project, 80),
+  };
+}
 function manifest(s: Source, b: Fields) {
   const paths = localPaths(s.paths, s.local);
   if (!paths.length) throw bad("Local imports disabled.", 403);
@@ -52,7 +66,7 @@ function manifest(s: Source, b: Fields) {
 }
 
 uploads.post("/:source/import", authenticate, async (c) => {
-  const s = c.var.recorderSource!,
+  const s = uploadSource(c),
     b = await body(c.req.raw);
   // A bridge token is revoked on a folder change. Legacy env callers may
   // omit the destination, but signed-in connections must bind it explicitly.
@@ -78,7 +92,7 @@ uploads.put("/:source/uploads/:id/parts/:n", authenticate, async (c) => {
   const { id, n } = c.req.param(),
     part = Number(n),
     length = Number(c.req.header("content-length"));
-  const s = c.var.recorderSource!;
+  const s = uploadSource(c);
   if (!localPaths(s.paths, s.local).some((p) => p.capabilities.audio))
     throw bad("Local audio disabled.", 403);
   const { upload, size } = await openClaim(c.env, c.var.user, s, id, proof(c));
@@ -93,7 +107,7 @@ uploads.put("/:source/uploads/:id/parts/:n", authenticate, async (c) => {
   return c.json(await upload.uploadPart(part, c.req.raw.body));
 });
 uploads.post("/:source/uploads/:id/finish", authenticate, async (c) => {
-  const s = c.var.recorderSource!,
+  const s = uploadSource(c),
     b = await body(c.req.raw),
     m = manifest(s, b);
   const result = await finish(

@@ -611,19 +611,6 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
               )}
             </p>
           )}
-          {v.doway && (
-            <label className="inline-check">
-              <Checkbox
-                label={T("Allow experimental Bluetooth access", "試験運用中の Bluetooth 接続を許可")}
-                on={o.unofficial && o.experimental}
-                onChange={(on) => option({ unofficial: on, experimental: on })}
-              />
-              {T(
-                "I agree to use the unofficial, experimental Bluetooth interface.",
-                "非公式の Bluetooth 接続機能（試験運用中）の使用に同意します。",
-              )}
-            </label>
-          )}
           {(v.libre || v.dock) && (
             <>
               <div className="pair">

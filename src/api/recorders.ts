@@ -24,14 +24,16 @@ export async function sendRecording(
   source: RecorderSource,
   recording: NormalizedRecording,
   progress: (fraction: number) => void,
+  project?: string,
 ) {
+  const destination = project === undefined ? "" : "?project=" + encodeURIComponent(project);
   const attempt = recordingAttempts.get(recording) ?? crypto.randomUUID();
   recordingAttempts.set(recording, attempt);
   const result = await uploadRecording(
     (path, method, body, claim) =>
       persist(() =>
         call(
-          checkedPath(method, path),
+          checkedPath(method, path + destination),
           method,
           body,
           undefined,
@@ -40,7 +42,7 @@ export async function sendRecording(
       ),
     source.id,
     recording,
-    { attempt, progress, expectedFolderId: source.folderId ?? null },
+    { attempt, progress, expectedFolderId: (project ?? source.folderId) || null },
   );
   if (result.status === "pending" || result.status === "failed" || result.status === "skipped") {
     throw new Error("Import incomplete. Please try again.");

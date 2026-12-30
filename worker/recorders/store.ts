@@ -1,3 +1,4 @@
+import type { DowayImportEntry } from "../../shared/recorders/connections";
 import type { IngestResult, Manifest } from "../../shared/recorders/types";
 import { oneMeeting, reach } from "../access";
 import { ownerOf, type User } from "../auth";
@@ -25,7 +26,8 @@ export async function accessible(db: D1Database, user: User, id: string) {
 export function guard(s: Source) {
   if (!s.ingestRevision) return { sql: "1", args: [] };
   const conditions = ["id=?", "user_id=?", "provider=?", "ingest_revision=?", "folder_id IS ?"];
-  const args: (string | number | null)[] = [s.id, s.userId, s.provider, s.ingestRevision, s.folderId ?? null];
+  const configured = s.configuredFolderId === undefined ? (s.folderId ?? null) : s.configuredFolderId;
+  const args: (string | number | null)[] = [s.id, s.userId, s.provider, s.ingestRevision, configured];
   if (s.bridgeHash) {
     conditions.push("bridge_token_hash=?");
     args.push(s.bridgeHash);
@@ -78,4 +80,22 @@ export async function readJob(db: D1Database, user: User, id: string) {
   for (const item of result?.items ?? [])
     if (item.id && !(await accessible(db, user, item.id))) delete item.id;
   return { state: row.state, result };
+}
+
+// Match the recorder's list in the browser. A refresh never sends the names of
+// unselected recordings. Use the original MP3 name even if a meeting was renamed.
+export async function dowayImports(db: D1Database, user: User, after = "") {
+  const { results } = await db
+    .prepare(
+      `SELECT m.id, m.folder_id AS folderId, m.filename, m.size
+     FROM recorder_items r JOIN meetings m ON m.id=r.meeting_id
+     WHERE r.user_id=? AND r.provider='doway' AND r.kind='files' AND r.state='committed'
+       AND m.owner_id IS ? AND m.deleted_at IS NULL AND m.status<>'uploading'
+       AND m.filename GLOB '20????????????.mp3' AND m.id>?
+     ORDER BY m.id LIMIT 501`,
+    )
+    .bind(user.id, ownerOf(user), after)
+    .all<DowayImportEntry>();
+  const items = results.slice(0, 500);
+  return { items, next: results.length > items.length ? items.at(-1)?.id : undefined };
 }

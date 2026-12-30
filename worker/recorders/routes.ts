@@ -9,7 +9,7 @@ import { cloud } from "./providers";
 import { resolveSource } from "./connections";
 import { arm } from "./live";
 import { management } from "./management";
-import { readJob, current } from "./store";
+import { readJob, current, dowayImports } from "./store";
 import { enqueue } from "./sync";
 
 export const recorders = new Hono<App>().basePath("/recorders");
@@ -17,6 +17,10 @@ recorders.onError(recorderError);
 recorders.route("/", management);
 const mine = (c: Context<App>, need: "metadata" | "cloud" = "metadata") =>
   resolveSource(c.env, c.req.param("source")!, c.var.user.id, need, new URL(c.req.url).origin);
+recorders.get("/doway/imports", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  return c.json(await dowayImports(c.env.DB, c.var.user, c.req.query("after")));
+});
 recorders.post("/:source/list", async (c) => {
   const s = await mine(c, "cloud"),
     b = await body(c.req.raw),

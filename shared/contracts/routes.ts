@@ -61,6 +61,7 @@ export const routes = {
     "/projects/:id",
     "/projects/:id/knowledge",
     "/recorders",
+    "/recorders/doway/imports",
     "/recorders/jobs/:id",
     "/resources",
     "/rules",

@@ -11,6 +11,8 @@ export type Manifest = {
   audioUpload?: boolean;
   bridgeExample?: (paths: readonly string[], local: boolean) => string;
   storageFiles?: boolean;
+  /** Browser Bluetooth library with a separate project for each recording. */
+  bluetoothFiles?: boolean;
   hashedAudio?: { types: string[]; maxBytes?: number };
   extraKinds?: string[];
   dates?: string[];

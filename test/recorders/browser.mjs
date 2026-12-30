@@ -259,6 +259,12 @@ await withBrowser(async (browser) => {
   for (const choice of await choices.all()) {
     await select((await choice.getAttribute("id")).slice(7));
     if ((await choice.getAttribute("id")) === "choice-storage") continue;
+    if ((await choice.getAttribute("id")) === "choice-doway") {
+      await button(pane, "Import over Bluetooth").waitFor();
+      assert.equal(await form.count(), 0);
+      visited.add("doway-gatt");
+      continue;
+    }
     if ((await choice.getAttribute("id")) === "choice-comu" && !(await methods.count())) continue;
     await methods.first().waitFor();
     for (const method of await methods.all()) {
