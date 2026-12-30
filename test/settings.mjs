@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { withBrowser } from "./helpers/browser.mjs";
+import { homeFixtures } from "./fixtures/home.mjs";
+
+const origin = "https://workspace.test";
+const statuses = [];
+async function settings(browser, mobile = false) {
+  const page = await browser.newPage({
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1360, height: 800 },
+    locale: "en-US",
+    reducedMotion: "reduce",
+    isMobile: mobile,
+    hasTouch: mobile,
+    permissions: ["microphone"],
+  });
+  page.setDefaultTimeout(4000);
+  page.on("pageerror", (error) => statuses.push(error.message));
+  const data = homeFixtures();
+  const s = data["/api/session"];
+  Object.assign(s, {
+    admin: !mobile,
+    firstAdmin: !mobile,
+    access: true,
+    mail: !mobile,
+    speech: "elevenlabs",
+    liveSpeech: true,
+    summaries: true,
+  });
+  s.me.email = "alex@example.test";
+  const changes = [];
+  await page.route("**/*", (route) => {
+    const request = route.request(),
+      path = new URL(request.url()).pathname;
+    if (path.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + path });
+    if (path === "/api/me" || path === "/api/workspace") {
+      const change = request.postDataJSON();
+      changes.push({ path, change });
+      if (changes.length === 1) return route.fulfill({ status: 409, json: { error: "Try again." } });
+      if (path === "/api/workspace") Object.assign(s.workspace, change);
+      else if (change.name) s.me.name = change.name;
+      else Object.assign(s.me.settings, change);
+      return route.fulfill({ status: 204 });
+    }
+    if (path.startsWith("/api/")) return route.fulfill({ json: data[path] ?? [] });
+    return route.fulfill({ path: "dist/index.html" });
+  });
+  await page.goto(origin + "/settings");
+  await page.getByRole("heading", { name: "Profile" }).waitFor();
+  return { page, changes };
+}
+
+await withBrowser(async (browser) => {
+  const { page, changes } = await settings(browser);
+  const edit = page.getByRole("button", { name: "Edit name" });
+  await edit.click();
+  const name = page.getByRole("textbox", { name: "User name" });
+  await name.fill("  Alex Morgan  ");
+  await name.press("Enter");
+  await page.getByText("Try again.", { exact: true }).waitFor();
+  assert.equal(await name.inputValue(), "  Alex Morgan  ");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.locator(".settings-name strong", { hasText: "Alex Morgan" }).waitFor();
+  await edit.click();
+  await name.fill("Cancel this edit");
+  await name.press("Escape");
+  assert.equal(await page.locator(".settings-name strong").textContent(), "Alex Morgan");
+
+  await page.getByRole("radio", { name: "Dark" }).check();
+  await page.reload();
+  assert(await page.getByRole("radio", { name: "Dark" }).isChecked());
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  await page.getByRole("radio", { name: "Dark" }).press("ArrowRight");
+  assert(await page.getByRole("radio", { name: "System" }).isChecked());
+
+  await page.keyboard.press("/");
+  const find = page.getByRole("searchbox", { name: "Search settings" });
+  assert(await find.evaluate((el) => document.activeElement === el));
+  await find.fill("no such setting");
+  await page.getByText("No matching settings").waitFor();
+  await find.press("Escape");
+  assert.equal(await find.inputValue(), "");
+  await find.fill("storage");
+  await find.press("Enter");
+  await page.waitForURL(origin + "/settings/workspace");
+  await edit.click();
+  const workspace = page.getByRole("textbox", { name: "Workspace name" });
+  await workspace.fill("Design team");
+  await workspace.press("Enter");
+  await page.locator(".settings-name strong", { hasText: "Design team" }).waitFor();
+  await page.getByRole("link", { name: "Notifications" }).click();
+  await Promise.all([
+    page.waitForResponse((r) => r.url() === origin + "/api/session"),
+    page.getByRole("combobox", { name: "Email language" }).selectOption("ja"),
+  ]);
+  assert.deepEqual(changes, [
+    { path: "/api/me", change: { name: "Alex Morgan" } },
+    { path: "/api/me", change: { name: "Alex Morgan" } },
+    { path: "/api/workspace", change: { name: "Design team" } },
+    { path: "/api/me", change: { mailLanguage: "ja" } },
+  ]);
+  await page.close();
+
+  const { page: phone, changes: memberChanges } = await settings(browser, true);
+  const drawer = phone.getByRole("dialog");
+  await phone.goto(origin + "/settings/vocabulary");
+  await phone.getByRole("button", { name: "Menu", exact: true }).tap();
+  const current = drawer.locator('[aria-current="page"]');
+  await current.waitFor();
+  assert(await current.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight));
+  await drawer.getByRole("searchbox").fill("notifications");
+  await drawer.locator("summary", { hasText: "Notifications" }).tap();
+  await drawer.getByText("Email is not set up on this server.").waitFor();
+  await drawer.getByRole("searchbox").fill("transcription language");
+  await drawer.getByRole("link", { name: "Transcription & minutes" }).tap();
+  await phone.waitForURL(origin + "/settings/preferences");
+  await drawer.waitFor({ state: "hidden" });
+  const spoken = phone.getByRole("combobox", { name: "Transcription language" });
+  await spoken.selectOption("auto");
+  await phone.reload();
+  assert.equal(await spoken.inputValue(), "auto");
+  for (const select of await phone.getByRole("combobox").all()) {
+    const rect = await select.boundingBox();
+    assert(rect.width >= 320 && rect.height >= 44);
+  }
+  await phone.goto(origin + "/settings/workspace");
+  await phone.getByRole("heading", { name: "Workspace details" }).waitFor();
+  assert.equal(await phone.getByRole("button", { name: "Edit name" }).count(), 0);
+  await phone.goto(origin + "/settings");
+  await phone.getByRole("combobox", { name: "Display language" }).selectOption("ja");
+  await phone.getByRole("radio", { name: "ダーク" }).tap();
+  for (const current of ["", "preferences", "templates", "vocabulary"]) {
+    await phone.goto(origin + "/settings" + (current ? "/" + current : ""));
+    await phone.locator(".settings-content h1").waitFor();
+    assert.equal(await phone.locator("html").getAttribute("lang"), "ja");
+    for (const width of [320, 390, 821, 1024]) {
+      await phone.setViewportSize({ width, height: 800 });
+      assert(
+        await phone.locator(".settings > main").evaluate((el) => el.scrollWidth <= el.clientWidth),
+        current + " at " + width + "px",
+      );
+    }
+  }
+  assert.deepEqual(memberChanges, []);
+  assert.deepEqual(statuses, []);
+  await phone.close();
+});

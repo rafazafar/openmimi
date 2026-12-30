@@ -137,8 +137,8 @@ export function PublicShare({
             <small>
               {!allowed
                 ? T(
-                    "Public links are off. An admin can enable them in Workspace settings > Security.",
-                    "公開リンクは無効です。管理者は「ワークスペース設定」の「セキュリティ」で有効にできます。",
+                    "Public links are off. An admin can enable them in Settings → Security.",
+                    "公開リンクは無効です。管理者は「設定」→「セキュリティ」で有効にできます。",
                   )
                 : over
                   ? T(

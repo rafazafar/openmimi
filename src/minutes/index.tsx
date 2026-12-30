@@ -477,8 +477,8 @@ function LanguageDialog({ saved, onRun }: { saved: string[]; onRun: (l: string |
       </label>
       <p className="hint">
         {T(
-          "This is for this record only. Set your default in Settings, under Preferences.",
-          "この記録だけに適用されます。既定の言語は「設定」の「環境設定」で変更できます。",
+          "This choice applies only to this recording. To set a default, open Settings → Transcription & minutes.",
+          "この録音だけに適用します。既定の言語は「設定」→「文字起こしと議事録」で変更できます。",
         )}
       </p>
     </Dialog>

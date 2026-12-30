@@ -43,7 +43,7 @@ Record a meeting, get the transcript and minutes, find anything later, and share
 
 **Work from your calendar.** With [Cloudflare Access](#who-can-sign-in), each person can [connect Google Calendar or Outlook](#calendars), see what is coming up, join a call and record it from its event, and open the record from there later.
 
-**Catch up on a project.** Open **Knowledge** to see actions, deadlines, decisions, open questions, risks, people and terms. Select a status count to filter work. Open **Project info** to edit the same people and terms, including aliases and pronunciations. Follow an entry to its transcript. Compare sources when they disagree. New projects update automatically by default. Admins can change the default in **Settings → Preferences**. Editors can change it for each project. See [Project knowledge](docs/project-knowledge.md).
+**Catch up on a project.** Open **Knowledge** to see actions, deadlines, decisions, open questions, risks, people and terms. Select a status count to filter work. Open **Project info** to edit the same people and terms, including aliases and pronunciations. Follow an entry to its transcript. Compare sources when they disagree. New projects update automatically by default. Admins can change the default in **Settings → Meeting defaults**. Editors can change it for each project. See [Project knowledge](docs/project-knowledge.md).
 
 **Mark what matters.** Add bookmarks, highlights, comments and attachments.
 
@@ -109,7 +109,7 @@ npx wrangler secret put OPENAI_API_KEY        # optional
 | **Permissions** | Everyone can read, edit and delete everything | Projects have members. Folders and recordings can be shared with more people |
 | **Set up with** | `APP_PASSWORD`, set to something long | The steps below |
 
-Both sign-in methods support public links. Under **Workspace settings > Security**, enable **Public links**. Open a recording, select **Share**, then turn on **Public sharing**. Send the link and keep the workspace password private.
+Both sign-in methods support public links. Under **Settings → Security**, enable **Public links**. Open a recording, select **Share**, then turn on **Public sharing**. Send the link and keep the workspace password private.
 
 With a shared password, all password holders act as `everyone` and can use, edit, rotate and disconnect shared recorder connections. With Access each verified identity manages only its own connections, including admins. Setting either Access variable disables password login. Verification requires both. Switching modes never transfers connections.
 
@@ -126,24 +126,24 @@ npx wrangler secret put ACCESS_TEAM_DOMAIN
 
 These settings are optional:
 
-- **`ADMIN_EMAIL`**: the address of the first admin. Admins change the workspace settings, see everyone's usage and make others admins under **Workspace settings > Members**. Without it, everyone who signs in can change the workspace settings.
+- **`ADMIN_EMAIL`**: the address of the first admin. Admins change the workspace settings, see everyone's usage and make others admins under **Settings → Members**. Without it, everyone who signs in can change the workspace settings.
 - **Recordings over 99 MB**: Cloudflare does not let a Workflow send more than 100 MB at once, so ElevenLabs fetches larger recordings from your address instead. In **Zero Trust**, add an Access application for the path `/p` of your address, with a **Bypass** policy for everyone. Each recording gets a random address there that works only while it is being transcribed. Without this, larger recordings cannot be transcribed.
-- **Public links**: an admin turns them on under **Workspace settings > Security**. The owner of a record can then make a link that opens it without signing in. They choose whether it shows the transcript, the minutes and the recording, when it expires, and whether it asks for a password. They need the same **Bypass** policy for `/p`.
+- **Public links**: an admin turns them on under **Settings → Security**. The owner of a record can then make a link that opens it without signing in. They choose whether it shows the transcript, the minutes and the recording, when it expires, and whether it asks for a password. They need the same **Bypass** policy for `/p`.
 
 If you enable [recorder webhooks](docs/voice-recorder-adapters.md#webhooks), bypass Access only for the exact callback paths. The Worker verifies each delivery separately. Keep the rest of the API behind sign-in.
 
 OpenMimi then ignores `APP_PASSWORD` and checks the signature of every Access sign-in, so it stays locked even if the Access rule is removed.
 
-New recordings are open to everyone in the workspace unless you change that under **Workspace settings > Security**. Recordings made before you switched stay open to everyone.
+New recordings are open to everyone in the workspace unless you change that under **Settings → Security**. Recordings made before you switched stay open to everyone.
 
-With `ADMIN_EMAIL` set, admins also get two more pages under **Workspace settings**:
+When you set `ADMIN_EMAIL`, admins can use these options in **Settings**.
 
-- **Resource Management** shows how many recordings and how much storage each person has. When someone leaves, an admin can transfer everything they own to a colleague. Admins see totals, not private recordings, and cannot transfer recordings to themselves.
+- **Resources** shows how many recordings and how much storage each person has. When someone leaves, an admin can transfer everything they own to a colleague. Admins see totals, not private recordings, and cannot transfer recordings to themselves.
 - **Security** has an activity log of who opened, exported, shared or deleted what. It goes back 365 days. Names of recordings the admin cannot open stay hidden.
 
 ### Emails
 
-OpenMimi can email people when a recording is finished, when something is shared with them, and about comments. It needs Cloudflare Access and a [Resend](https://resend.com) account with a verified domain. Set `RESEND_API_KEY`, `EMAIL_FROM` (such as `OpenMimi <notify@example.com>`) and `APP_URL` (the address people open). Everyone chooses their own emails under **Settings > Notification**.
+OpenMimi can email people when a recording is finished, when something is shared with them, and about comments. It needs Cloudflare Access and a [Resend](https://resend.com) account with a verified domain. Set `RESEND_API_KEY`, `EMAIL_FROM` (such as `OpenMimi <notify@example.com>`) and `APP_URL` (the address people open). Everyone chooses their own emails under **Settings → Notifications**.
 
 ### Calendars
 
@@ -202,7 +202,7 @@ Cloudflare Access installations reject shared keys. Use Markdown export on these
 A runner joins calls and saves audio. It needs outgoing connections only. Run it on a machine that you trust. **The operator can hear the calls and see the Discord bot token.** Use a separate runner and data volume for each OpenMimi site. Tell all participants about recording and transcription. Get their permission before you start.
 
 1. Apply the database migrations when you update OpenMimi. Keep the usual Cloudflare Access bypass for `/p/*`. The Worker authenticates runner requests and checks Discord signatures on this path.
-2. As an admin, open **Workspace settings → Runners**. Enter a name. Select **Add runner**.
+2. As an admin, open **Settings → Runners**. Enter a name. Select **Add runner**.
 3. Select **Docker Run** or **Docker Compose**. Copy the command or YAML now. Both contain the same private key. OpenMimi stores only its hash. Keep the key out of logs, source control and shared shell history.
 4. Run the command on a Docker host. For Compose, paste the YAML into Dokploy or save it as `compose.yaml` and run `docker compose up -d`. Use only one method per instance.
 5. Verify that the page shows **Online** and the correct number of slots. To disconnect every instance that uses a key, select **Revoke key**.
@@ -229,7 +229,7 @@ Voice reception is experimental. Before use, test the bot in a private server. W
 
 ### Google Meet
 
-The runner starts in guest mode. For a dedicated Google account, open **Workspace settings → Runners** on a desktop. Select **Sign in to Google** next to the instance and then **Open runner browser**. Click the email field and sign in. Complete verification within ten minutes. When Google Meet opens, select **Verify sign-in**. The runner closes the interactive Chromium window and checks the saved profile. Check for **Signed in**. Google can still reject a session. Use the Chrome extension if sign-in fails.
+The runner starts in guest mode. For a dedicated Google account, open **Settings → Runners** on a desktop. Select **Sign in to Google** next to the instance and then **Open runner browser**. Click the email field and sign in. Complete verification within ten minutes. When Google Meet opens, select **Verify sign-in**. The runner closes the interactive Chromium window and checks the saved profile. Check for **Signed in**. Google can still reject a session. Use the Chrome extension if sign-in fails.
 
 The screen and keyboard input pass through your OpenMimi server to the runner. Trust both operators before you start. Use HTTPS. In a workspace with individual accounts, set `ADMIN_EMAIL`. In shared-password mode, everyone with that password has admin access. Use a dedicated account with no unrelated data. Protect the runner volume and its backups like account credentials.
 

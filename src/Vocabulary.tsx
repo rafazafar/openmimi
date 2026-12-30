@@ -190,7 +190,9 @@ export function Vocabulary() {
                   </small>
                 </th>
                 <th className="date">{T("Added", "追加日時")}</th>
-                <th className="act" />
+                <th className="act">
+                  <span className="sr">{T("Actions", "操作")}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -199,7 +201,10 @@ export function Vocabulary() {
                   <td className="tick">
                     <Checkbox on={picked.has(w.id)} label={w.word} onChange={(on) => pick([w.id], on)} />
                   </td>
-                  <td>{w.word}</td>
+                  <td>
+                    {w.word}
+                    <small className="word-added">{when(w.createdAt)}</small>
+                  </td>
                   <td className="date">{when(w.createdAt)}</td>
                   <td className="act">
                     <IconButton
