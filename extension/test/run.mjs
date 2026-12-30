@@ -477,8 +477,10 @@ try {
     await panel.getByText(say("safe in this browser", "このブラウザに保存されています")).waitFor();
     server.broken = false;
     server.speech = "elevenlabs";
-    await q.getByRole("button", { name: say("Discard", "破棄") }).click();
-    await q.getByRole("button", { name: say("Discard", "破棄") }).click();
+    // The panel and the popup update separately. The live view also has a Discard button.
+    const discardSaved = q.locator(".leftovers").getByRole("button", { name: say("Discard", "破棄") });
+    await discardSaved.click();
+    await discardSaved.click();
     await until(async () => (await badge()) === "");
     await panel.close();
     await q.close();
