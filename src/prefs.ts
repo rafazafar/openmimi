@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { isRecordingPins, type RecordingAction } from "../shared/accounts";
 import { ENGLISH, type ExportFormat, type Words } from "../shared/transcript";
 import { isLanguage, type Language, type Status } from "../shared/meetings";
 
@@ -12,6 +13,8 @@ export type Prefs = {
   /** What an hour of work costs, for the usage page. 0: not set. */ rate: number;
   currency: Currency;
   recorderPromoDismissed: boolean;
+  /** Used only when everyone signs in with the same password. */
+  recordingPins?: RecordingAction[];
 };
 export const CURRENCIES = ["USD", "JPY", "EUR", "GBP"] as const;
 export type Currency = (typeof CURRENCIES)[number];
@@ -35,6 +38,7 @@ let prefs: Prefs = {
   spoken: isLanguage(s.spoken) ? s.spoken : "ja+en",
   bilingual: s.bilingual !== false,
   recorderPromoDismissed: s.recorderPromoDismissed === true,
+  recordingPins: isRecordingPins(s.recordingPins) ? s.recordingPins : undefined,
   rate: typeof s.rate === "number" && s.rate > 0 ? s.rate : 0,
   currency: CURRENCIES.find((c) => c === s.currency) ?? "USD",
 };

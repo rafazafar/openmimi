@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { Folder, Sharing } from "../shared/library";
 import type { MeetingListItem } from "../shared/meetings";
-import type { Person } from "../shared/accounts";
+import type { Person, Session } from "../shared/accounts";
 import { idOf, person, serveKeys, type Someone } from "./people";
 
 beforeAll(serveKeys);
@@ -43,6 +43,24 @@ test("everyone gets their own account, whatever way they spell their address", a
     picture: null,
   });
   expect(people.find((p) => p.email === "bob@example.com")!.name).toBe("Bob");
+});
+
+test("recording pins keep their order, are personal, and can be cleared or reset", async () => {
+  const read = async (who: Someone) =>
+    ((await (await who("/session")).json()) as Session).me!.settings.recordingPins;
+  const save = (recordingPins: unknown) => status(ann, "/me", "PATCH", { recordingPins });
+  const actions = ["screen", "mic", "bot", "upload", "url", "recorder", "tab"];
+  expect(await save(actions)).toBe(204);
+  expect(await read(ann)).toEqual(actions);
+  expect(await read(bob)).toBeUndefined();
+  for (const invalid of [["tab", "tab"], ["unknown"], [1], "mic", { mic: true }]) {
+    expect(await save(invalid)).toBe(400);
+  }
+  expect(await read(ann)).toEqual(actions);
+  expect(await save([])).toBe(204);
+  expect(await read(ann)).toEqual([]);
+  expect(await save(null)).toBe(204);
+  expect(await read(ann)).toBeUndefined();
 });
 
 test("old records without an owner stay open to all", async () => {

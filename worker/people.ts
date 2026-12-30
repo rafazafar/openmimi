@@ -3,6 +3,7 @@ import * as speakerPeople from "./repositories/speakerPeople";
 import { Hono } from "hono";
 import { isWritten } from "../shared/languages";
 import {
+  isRecordingPins,
   type Member,
   type Person,
   type Role,
@@ -16,6 +17,7 @@ import { adminOnly, type App, bad, changedOne, json, sendPicture, storePicture, 
 
 /** What each personal choice may be. */
 const SETTINGS: { [K in keyof Required<UserSettings>]: (v: unknown) => boolean } = {
+  recordingPins: isRecordingPins,
   minutesLanguage: isWritten,
   autoTranslate: (v) => typeof v === "boolean",
   bilingualMinutes: (v) => typeof v === "boolean",

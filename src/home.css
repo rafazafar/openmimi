@@ -141,30 +141,60 @@
 #home-overview .recorder-card a { border-radius: 12px; }
 
 /* Capture and import */
-.record-controls { display: flex; align-items: center; gap: 9px; }
-.start-record, .record-shortcut { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; font-weight: 550; }
-.record-shortcut { padding-inline: 14px; border: 1px solid var(--edge); background: var(--card); box-shadow: 0 2px 4px #23364a05; }
-.record-shortcut svg { width: 20px; height: 20px; }
+.home:not(.selecting) .home-actions { container: actions / inline-size; }
+.record-controls { display: flex; align-items: center; justify-content: end; gap: 9px; }
+.start-record, .record-shortcut { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; font-weight: 550; white-space: nowrap; }
+.record-shortcut { min-width: 44px; padding-inline: 11px; border: 1px solid var(--edge); background: var(--card); box-shadow: 0 2px 4px #23364a05; }
+.record-shortcut svg { width: 20px; height: 20px; flex: none; }
 .record-shortcut:disabled { opacity: .52; }
-.start-record { position: relative; order: 1; overflow: hidden; width: 151px; background: linear-gradient(106deg, #0e54da, #1c67ee 68%, #3b83fc); box-shadow: inset 0 1px 2px #ffffff65, 0 3px 9px #165ce82b; color: white; padding-left: 19px; font-size: 15px; font-weight: 620; gap: 6px; }
+.start-record { position: relative; overflow: hidden; width: 151px; background: linear-gradient(106deg, #0e54da, #1c67ee 68%, #3b83fc); box-shadow: inset 0 1px 2px #ffffff65, 0 3px 9px #165ce82b; color: white; padding-left: 19px; font-size: 15px; font-weight: 620; gap: 6px; }
 .start-record svg { flex: none; }
 .start-record:active { filter: brightness(.92); }
 .record-wave { display: inline-flex; align-items: center; gap: 2px; max-width: 54px; overflow: hidden; color: #fff; margin-left: auto; opacity: .8; mask-image: linear-gradient(to right, transparent, #000 20px, #000 78%, transparent); }
 .record-wave i { display: block; width: 2px; flex: none; border-radius: 3px; background: currentColor; }
-dialog.record-chooser { position: fixed; inset: var(--below) var(--right) auto auto; margin: 0; border: 1px solid var(--line); width: 300px; border-radius: 17px; box-shadow: 0 15px 54px -14px #16294530, 0 3px 11px var(--shadow); max-height: calc(100dvh - var(--below) - 16px); overscroll-behavior: contain; }
+@media (min-width: 821px) {
+  .home:not(.selecting) { grid-template-columns: max-content minmax(0, 1fr); }
+  .home:not(.selecting) .home-actions { margin-left: 12px; }
+  /* Collapse the oldest labels first. The closest action to Record keeps its name. */
+  @container actions (width < 1000px) {
+    .record-shortcut:nth-last-child(n+6 of .record-shortcut) span { display: none; }
+  }
+  @container actions (width < 910px) {
+    .record-controls:has(.record-shortcut:nth-child(6)) .record-shortcut:nth-last-child(n+4 of .record-shortcut) span { display: none; }
+  }
+  @container actions (width < 810px) {
+    .record-controls:has(.record-shortcut:nth-child(5)) .record-shortcut:nth-last-child(n+3 of .record-shortcut) span { display: none; }
+  }
+  @container actions (width < 700px) {
+    .record-controls:has(.record-shortcut:nth-child(4)) .record-shortcut:has(~ .record-shortcut) span { display: none; }
+  }
+  @container actions (width < 620px) {
+    .record-controls { gap: 5px; }
+    .start-record { width: 110px; padding-left: 10px; }
+  }
+}
+dialog.record-chooser { position: fixed; inset: var(--below) var(--right) auto auto; margin: 0; border: 1px solid var(--line); width: 340px; border-radius: 17px; box-shadow: 0 15px 54px -14px #16294530, 0 3px 11px var(--shadow); max-height: calc(100dvh - var(--below) - 16px); overscroll-behavior: contain; }
 .record-chooser::backdrop { background: transparent; }
 .record-chooser > div { padding: 6px 8px 9px; }
 .record-chooser header { margin: 0; }
 .record-chooser h2 { color: var(--muted); font-weight: 590; font-size: 13px; line-height: 20px; padding: 8px 12px 5px; }
 .record-chooser header button { display: none; color: var(--muted); }
 .record-chooser div > h2 { border-top: 1px solid var(--line); padding-top: 13px; margin-top: 6px; }
-.record-choice { width: 100%; display: flex; gap: 12px; min-height: 44px; align-items: center; border-radius: 10px; padding: 7px 12px; font-size: 14.5px; font-weight: 520; line-height: 20px; }
+.record-option { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: stretch; }
+.record-pin { color: var(--muted); display: grid; place-items: center; min-height: 44px; border-radius: 10px; }
+.record-pin svg { pointer-events: none; }
+.record-chooser .problem { padding: 6px 12px; font-size: 13px; }
+.record-pin[aria-pressed=true] { color: var(--blue); }
+.record-pin:focus-visible { outline-offset: -2px; }
+.record-pin:active { background: var(--blue-wash); }
+.record-choice { display: flex; gap: 12px; min-height: 44px; align-items: center; border-radius: 10px; padding: 7px 12px; font-size: 14.5px; font-weight: 520; line-height: 20px; }
 .record-choice > span:first-child { flex: none; display: grid; place-items: center; color: var(--body); }
 .record-choice small { display: block; font-weight: 440; }
 .record-choice:disabled { color: var(--muted); }
 .record-choice:focus-visible { outline-offset: -2px; color: var(--blue); background: var(--blue-pale); }
 .record-choice:focus-visible span:first-child { color: inherit; }
 @media (hover: hover) {
+  .record-pin:hover { background: var(--blue-pale); color: var(--blue); }
   .home-tabs button:hover, .home-columns label:hover, .record-sort:hover, .project-filter:hover { color: var(--blue); }
   .home-places li:hover, .record-row:not(.selected):hover, .record-choice:not(:disabled):hover, .record-shortcut:not(:disabled):hover { background: var(--hover); }
   .record-row.selected:hover { background: var(--blue-wash); }
@@ -172,6 +202,9 @@ dialog.record-chooser { position: fixed; inset: var(--below) var(--right) auto a
   .start-record:hover { filter: brightness(1.06); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .record-pin { transition: color .14s, background-color .14s; }
+  .record-pin svg { transition: transform .14s ease-out; }
+  .record-pin:active svg { transform: scale(.84); }
   .record-row, .record-choice, .record-shortcut, .start-record { transition: background-color .14s, filter .14s; }
   .start-record svg { transition: transform .18s ease; }
   .start-record[aria-expanded=true] svg { transform: rotate(180deg); }
@@ -220,11 +253,11 @@ dialog.record-chooser { position: fixed; inset: var(--below) var(--right) auto a
   .record-meta > :not(:last-child) { flex: none; }
   .record-meta > span::before { content: ""; display: inline-block; vertical-align: middle; width: 3px; height: 3px; background: #9aaac2; margin: 0 7px 2px; border-radius: 50%; }
   .home-actions { background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px #233b5606; padding: 11px var(--pad) calc(11px + env(safe-area-inset-bottom)); z-index: 4; }
-  .record-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  .start-record { order: 0; width: 100%; min-height: 52px; padding-left: clamp(16px, 6vw, 34px); border-radius: 15px; font-size: 16px; }
+  .record-controls { gap: 6px; }
+  .start-record { flex: 1.8 1 0; min-width: 96px; min-height: 52px; padding-left: clamp(16px, 6vw, 34px); border-radius: 15px; font-size: 16px; }
   .start-record svg { transform: rotate(180deg); }
   .record-wave { max-width: min(16vw, 72px); }
-  .record-shortcut { flex-direction: column; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 530; white-space: nowrap; min-height: 52px; border: 0; padding: 0; color: var(--body); box-shadow: none; }
+  .record-shortcut { container: shortcut / inline-size; flex: 1 1 0; flex-direction: column; gap: 4px; font-size: 12px; line-height: 16px; font-weight: 530; min-height: 52px; border: 0; padding: 0; color: var(--body); box-shadow: none; }
   .record-shortcut svg { width: 23px; height: 23px; }
   .home .picked { height: 52px; padding: 0; color: var(--body); gap: 0; background: none; margin-inline: -6px; }
   .home .selection-count { font-size: 14px; min-width: 0; white-space: nowrap; }
@@ -240,8 +273,31 @@ dialog.record-chooser { position: fixed; inset: var(--below) var(--right) auto a
   .record-chooser div > h2 { margin-top: 6px; padding-top: 14px; }
   .record-choice { min-height: 52px; gap: 13px; padding: 8px 11px; font-size: 16px; border-radius: 12px; }
   .record-choice > span:first-child { width: 33px; height: 33px; color: var(--blue); background: var(--blue-pale); border-radius: 10px; }
-  .record-chooser div > h2 ~ .record-choice span:first-child { color: var(--body); background: light-dark(#f0f3f7, #313b48); }
+  .record-chooser div > h2 ~ .record-option .record-choice span:first-child { color: var(--body); background: light-dark(#f0f3f7, #313b48); }
   .record-choice:not(:disabled):active, .record-shortcut:active { background: var(--hover); }
+  .start-record:first-child { padding-inline: 0; }
+  .start-record:first-child .record-wave { position: absolute; right: 0; }
+  @container shortcut (width < calc(6em + 1px)) {
+    .record-shortcut span { display: none; }
+  }
+  @container actions (width < 420px) {
+    .start-record:nth-child(4) { flex-grow: 1.2; padding-left: 0; }
+    .start-record:nth-child(4) .record-wave { display: none; }
+  }
+  @container actions (width < 495px) {
+    .record-controls:has(.record-shortcut:nth-child(4)) { gap: 2px; }
+    .record-controls:has(.record-shortcut:nth-child(4)) .record-wave { display: none; }
+    .record-controls:has(.record-shortcut:nth-child(4)) .start-record { padding-left: 0; min-width: 86px; font-size: 15px; }
+  }
+  @container actions (width < 410px) {
+    .record-controls:has(.record-shortcut:nth-child(6)) { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .record-controls:has(.record-shortcut:nth-child(6)) .start-record { min-width: 0; width: 100%; font-size: 14px; gap: 3px; }
+    .start-record:nth-child(7) { grid-column: span 2; }
+  }
+  @container actions (width < 320px) {
+    .record-controls:has(.record-shortcut:nth-child(5)) { gap: 0; }
+    .record-controls:has(.record-shortcut:nth-child(5)) .start-record { min-width: 74px; font-size: 14px; gap: 2px; }
+  }
 }
 @media (max-width: 368px) {
   .home-shell .topbar { padding-inline: 4px; gap: 0; }

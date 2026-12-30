@@ -22,8 +22,21 @@ export type Member = Person & {
   joined: number;
   records: number;
 };
+const RECORDING_ACTIONS = ["bot", "tab", "screen", "mic", "upload", "url", "recorder"] as const;
+export type RecordingAction = (typeof RECORDING_ACTIONS)[number];
+export function isRecordingPins(value: unknown): value is RecordingAction[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= RECORDING_ACTIONS.length &&
+    value.every((id) => RECORDING_ACTIONS.includes(id)) &&
+    new Set(value).size === value.length
+  );
+}
+
 /** Choices that follow a person to every browser. */
 export type UserSettings = {
+  /** Left to right beside Record. An empty array hides all shortcuts. */
+  recordingPins?: RecordingAction[];
   autoTranslate?: boolean;
   bilingualMinutes?: boolean;
   /** The language minutes are written in. Missing: the language of the meeting. */ minutesLanguage?: Written;

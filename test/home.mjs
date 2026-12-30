@@ -6,6 +6,106 @@ import assert from "node:assert/strict";
 
 const origin = "https://workspace.test";
 const fixtures = homeFixtures();
+
+async function checkPins(page, mobile) {
+  const session = structuredClone(fixtures["/api/session"]);
+  session.speech = "elevenlabs";
+  const first = Promise.withResolvers();
+  let fail = false;
+  await page.route("**/api/session", (route) => route.fulfill({ json: session }));
+  await page.route("**/api/me", async (route) => {
+    assert.equal(route.request().method(), "PATCH");
+    const { recordingPins } = route.request().postDataJSON();
+    assert(session.accounts);
+    await first.promise;
+    if (fail) return route.fulfill({ status: 409, json: { error: "Try again." } });
+    session.me.settings.recordingPins = recordingPins;
+    return route.fulfill({ status: 204 });
+  });
+  const record = page.locator(".start-record");
+  const chooser = page.locator(".record-chooser");
+  const labels = () => page.locator(".record-shortcut").allTextContents();
+  const pin = (name) => chooser.getByRole("button", { name, exact: true });
+  const press = (button) => (mobile ? button.tap() : button.click());
+  const saved = (pins) =>
+    page.waitForResponse(
+      (res) =>
+        res.url() === origin + "/api/me" &&
+        res.ok() &&
+        JSON.stringify(res.request().postDataJSON().recordingPins) === JSON.stringify(pins),
+    );
+  await page.goto(origin);
+  await press(record);
+  if (mobile) await press(pin("Pin Send a meeting bot"));
+  else {
+    await page.keyboard.press("ArrowRight");
+    assert(await pin("Pin Send a meeting bot").evaluate((el) => el === document.activeElement));
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowLeft");
+    assert(
+      await chooser
+        .locator(".record-choice")
+        .first()
+        .evaluate((el) => el === document.activeElement),
+    );
+  }
+  // Pinning must never start a capture, even while a previous save is pending.
+  await press(pin("Unpin Upload a file"));
+  await press(pin("Pin Transcribe from a URL"));
+  assert(await chooser.isVisible());
+  const expected = ["Recorders", ...(mobile ? [] : ["Tab audio"]), "Meeting bot", "URL"];
+  assert.deepEqual(await labels(), expected);
+  const last = saved(["recorder", "tab", "bot", "url"]);
+  first.resolve();
+  await last;
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await record.waitFor();
+  assert.deepEqual(await labels(), expected);
+  await page.locator(".home > .project-filter select").selectOption("project");
+  await press(page.getByRole("button", { name: "Transcribe from a URL", exact: true }));
+  const dialog = page.getByRole("dialog", { name: "Transcribe from URL" });
+  assert.equal(await dialog.getByRole("combobox", { name: "Save to" }).inputValue(), "project");
+  await page.keyboard.press("Escape");
+
+  fail = true;
+  await press(record);
+  await press(pin("Unpin Transcribe from a URL"));
+  await chooser.getByRole("alert").waitFor();
+  await pin("Unpin Transcribe from a URL").waitFor();
+  assert.deepEqual(await labels(), expected);
+  fail = false;
+  // Phones must preserve the desktop tab shortcut even when they cannot show it.
+  const cleared = saved(mobile ? ["tab"] : []);
+  for (const name of [
+    "Transcribe from a URL",
+    "Send a meeting bot",
+    "Import from a recorder",
+    ...(mobile ? [] : ["Record tab audio"]),
+  ]) {
+    await press(pin("Unpin " + name));
+  }
+  await cleared;
+  await page.reload();
+  await record.waitFor();
+  assert.deepEqual(await labels(), []);
+  // A shared password has no individual profile. Keep these changes in this browser.
+  session.accounts = false;
+  await page.reload();
+  await press(record);
+  await press(pin("Unpin Upload a file"));
+  await press(pin("Pin Record with microphone"));
+  await page.reload();
+  await record.waitFor();
+  assert.deepEqual(await labels(), ["Recorders", ...(mobile ? [] : ["Tab audio"]), "Mic"]);
+  session.accounts = true;
+  await page.reload();
+  await record.waitFor();
+  assert.deepEqual(await labels(), []);
+  await page.unroute("**/api/me");
+  await page.unroute("**/api/session");
+}
+
 await withBrowser(async (browser) => {
   for (const mobile of [false, true]) {
     const page = await browser.newPage({
@@ -50,6 +150,11 @@ await withBrowser(async (browser) => {
     await page.goto(origin);
     await shortcut.waitFor();
     await promo.waitFor({ state: "attached" });
+    const toolbar = page.locator(".record-controls");
+    assert.deepEqual(
+      await toolbar.locator(".record-shortcut").allTextContents(),
+      mobile ? ["Upload", "Recorders"] : ["Upload", "Recorders", "Tab audio"],
+    );
     assert.equal(requests, 1);
     assert.equal(await choices.count(), 0);
     await snap(mobile ? "mobile" : "desktop");
@@ -65,6 +170,8 @@ await withBrowser(async (browser) => {
     await choices.filter({ hasText: /^Send a meeting bot$/ }).waitFor();
     assert.deepEqual(await choices.allTextContents(), available);
     assert.equal(await page.locator(".record-choice:disabled").count(), 0);
+    assert.equal(await page.locator(".record-pin").count(), available.length);
+    assert.equal(await page.locator('.record-pin[aria-pressed="true"]').count(), mobile ? 2 : 3);
     await snap(mobile ? "sheet" : "chooser");
     await page.keyboard.press("End");
     assert(await choices.last().evaluate((el) => el === document.activeElement));
@@ -83,9 +190,15 @@ await withBrowser(async (browser) => {
     assert.equal(await rows.first().locator("b").first().innerText(), "Team sync");
     await page.locator(".record-sort").click();
     await project.selectOption("project");
-    await page.locator("button.record-shortcut").click();
+    await toolbar.getByRole("button", { name: "Upload a file" }).click();
     assert.equal(await page.getByRole("combobox", { name: "Save to" }).inputValue(), "project");
     await page.keyboard.press("Escape");
+    if (!mobile) {
+      await toolbar.getByRole("button", { name: "Record tab audio" }).click();
+      await page.getByRole("dialog", { name: "Record tab audio" }).waitFor();
+      assert.equal(await page.getByRole("combobox", { name: "Save to" }).inputValue(), "project");
+      await page.keyboard.press("Escape");
+    }
     await tabs.getByText(mobile ? "Shared" : "Shared with me", { exact: true }).click();
     await rows.first().locator("input").check();
     const selection = page.getByRole("toolbar", { name: "Selected records" });
@@ -121,9 +234,10 @@ await withBrowser(async (browser) => {
         await page
           .locator(".record-controls > *")
           .evaluateAll(
-            (ways) =>
-              ways.length === 3 &&
+            (ways, expected) =>
+              ways.length === expected &&
               ways.every((w) => w.scrollWidth <= w.clientWidth && w.getBoundingClientRect().height >= 44),
+            mobile ? 3 : 4,
           ),
       );
       assert.equal(
@@ -187,6 +301,7 @@ await withBrowser(async (browser) => {
             "Record screen",
           ],
     );
+    await checkPins(page, mobile);
     await page.evaluate(() =>
       localStorage.setItem("openmimi-prefs", JSON.stringify({ lang: "ja", theme: "dark" })),
     );
