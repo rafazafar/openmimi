@@ -209,6 +209,11 @@ export function MeetingPage({ id }: { id: string }) {
     hasText = Boolean(m?.segments.length),
     kept = m !== null && m.stored && m.status !== "uploading",
     edits = m?.level === 2,
+    deleteHint = m?.bot
+      ? T("Stop the meeting bot first.", "先に会議ボットを停止してください。")
+      : m?.status === "uploading"
+        ? T("Wait for the upload to finish.", "アップロードの完了を待ってください。")
+        : undefined,
     settled = m !== null && edits && !working && m.status !== "uploading",
     canTranscribe = settled && (kept || !!m.link);
   useEffect(() => {
@@ -540,9 +545,19 @@ export function MeetingPage({ id }: { id: string }) {
                 onClick={() => actions.askMove([m])}
               />
             )}
-            {translation.button}
+            {wide && translation.button}
             <Menu
               label={T("More", "その他")}
+              footer={
+                edits && {
+                  label: T("Delete recording", "録音を削除"),
+                  icon: "trash",
+                  danger: true,
+                  hint: deleteHint,
+                  why: deleteHint,
+                  run: deleteHint ? undefined : () => actions.remove([m]),
+                }
+              }
               items={[
                 edits && { label: T("Rename", "名前を変更"), icon: "edit", run: () => actions.rename(m) },
                 edits && { label: T("Move", "移動"), icon: "folderMove", run: () => actions.askMove([m]) },
@@ -581,13 +596,6 @@ export function MeetingPage({ id }: { id: string }) {
                     run: mergeAll,
                   },
                 translation.menu,
-                null,
-                edits && {
-                  label: T("Delete", "削除"),
-                  icon: "trash",
-                  danger: true,
-                  run: () => actions.remove([m]),
-                },
               ]}
             >
               <IconButton icon="more" label={T("More", "その他")} />
@@ -713,7 +721,6 @@ export function MeetingPage({ id }: { id: string }) {
               />
               {!wide && tab === "transcript" && m && (
                 <div className="script-actions">
-                  {translation.display}
                   {canTranscribe ? (
                     <SpokenPicker language={m.language} choose={transcribeWith} />
                   ) : (
@@ -723,6 +730,7 @@ export function MeetingPage({ id }: { id: string }) {
                         : spokenName(m.language)}
                     </small>
                   )}
+                  {translation.mobile}
                 </div>
               )}
             </div>
@@ -978,14 +986,13 @@ function SpokenPicker({ language, choose }: { language: Language; choose: (value
         { label: T("Re-transcribe", "再度文字起こし"), icon: "redo", run: () => choose(language) },
       ]}
     >
-      <button
-        type="button"
-        className="spoken-picker"
-        title={label}
-        aria-label={label + ", " + spokenName(language)}
-      >
+      <button type="button" className="spoken-picker" title={label} aria-description={spokenName(language)}>
         <Solar icon={globe} width={17} />
-        {value}
+        <span className="sr">{label}, </span>
+        <span className="spoken-full">{value}</span>
+        <span className="spoken-short">
+          {language === "auto" ? T("Auto", "自動") : language.toUpperCase()}
+        </span>
         <Solar icon={arrow} width={14} />
       </button>
     </Menu>
@@ -1183,7 +1190,7 @@ function AgainDialog({
         </>
       }
     >
-      <label className="field">
+      <label className="field transcript-language">
         <span>{T("Spoken language", "話されている言語")}</span>
         <Select value={choice} options={languageChoices()} onChange={setChoice} />
       </label>

@@ -250,6 +250,90 @@ async function chooseLanguage(page, name) {
   return confirm;
 }
 
+async function checkMobileTranslation({ page, meeting, jobs }) {
+  const writes = [];
+  const state = (language) => ({ language, at: Date.now(), missing: 0, status: "ready" });
+  let release;
+  const slow = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/meetings/0/translations/*", async (route) => {
+    const request = route.request(),
+      language = new URL(request.url()).pathname.split("/").at(-1);
+    if (request.method() === "POST") {
+      writes.push(language);
+      meeting.translations.push({ ...state(language), status: "working", missing: 1 });
+      return route.fulfill({ status: 202 });
+    }
+    if (language === "fr") await slow;
+    const translation = meeting.translations.find((t) => t.language === language);
+    return route.fulfill({
+      json: {
+        ...translation,
+        lines:
+          translation.status === "working" ? {} : { 0: language === "ja" ? "会議のメモ" : "Compte rendu" },
+      },
+    });
+  });
+  const control = page.locator(".script-actions").getByRole("button", { name: /^Translate/ });
+  const dialog = page.getByRole("dialog", { name: "Translate transcript" });
+  const line = page.locator(".transcript li").first();
+  const japanese = line.getByText("会議のメモ", { exact: true });
+  const original = line.getByText("Meeting notes", { exact: true });
+  const view = async (name) => {
+    await control.tap();
+    await page.getByRole("menuitemradio", { name, exact: true }).tap();
+  };
+  await control.tap();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  assert.deepEqual(writes, []);
+  await control.tap();
+  await dialog.getByRole("combobox").selectOption("ja");
+  await dialog.getByRole("button", { name: "Translate", exact: true }).tap();
+  const status = page.locator(".translation-bar").getByRole("status");
+  await status.filter({ hasText: "Translating…" }).waitFor();
+  Object.assign(meeting.translations[0], { status: "ready", missing: 0 });
+  await japanese.waitFor();
+  await status.waitFor({ state: "hidden" });
+  assert(await original.isVisible());
+  assert.equal(await page.locator(".translation-bar").isVisible(), false);
+  await view("Translated text only");
+  assert.equal(await original.isVisible(), false);
+  await view("Original text only");
+  await original.waitFor();
+  assert.equal(await japanese.isVisible(), false);
+  await view("Original & translated");
+  await japanese.waitFor();
+  assert.deepEqual(writes, ["ja"]);
+  assert.deepEqual(jobs, []);
+
+  // A late response must not hide the translation that the reader chose last.
+  meeting.translations.push(state("fr"));
+  meeting.level = 1;
+  await page.reload();
+  await control.tap();
+  assert.equal(await page.getByRole("menuitem", { name: /Translate (again|to)/ }).count(), 0);
+  assert.equal(await page.getByRole("menu").locator("hr:last-child").count(), 0);
+  await Promise.all([
+    page.waitForRequest("**/translations/fr"),
+    page.getByRole("menuitemradio", { name: "Français" }).tap(),
+  ]);
+  await view("日本語");
+  await japanese.waitFor();
+  const done = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/translations/fr"));
+  release();
+  await done;
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  assert(await japanese.isVisible());
+  assert.deepEqual(writes, ["ja"]);
+  meeting.level = 2;
+  meeting.translations = [];
+  await page.reload();
+  await control.waitFor();
+}
+
 async function checkMobileTranscript({ page, meeting, jobs }) {
   const picker = page.locator(".spoken-picker"),
     player = page.locator(".player");
@@ -291,6 +375,7 @@ async function checkMobileTranscript({ page, meeting, jobs }) {
   }
   await page.getByRole("tab", { name: "Minutes" }).click();
   assert.equal(await picker.count(), 0);
+  assert.equal(await page.locator(".script-actions").count(), 0);
   await page.getByRole("tab", { name: "Transcript" }).click();
   meeting.translations = [{ language: "ja", at: Date.now(), missing: 0, status: "ready" }];
   meeting.language = "auto";
@@ -302,7 +387,11 @@ async function checkMobileTranscript({ page, meeting, jobs }) {
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
-    for (const selector of [".script-tabs", ".player .keys"]) {
+    const translate = page.locator(".script-actions .display-mode");
+    assert.equal(await translate.innerText(), "Translate");
+    assert(await translate.locator("span").evaluate((el) => el.scrollWidth <= el.clientWidth));
+    assert((await translate.boundingBox()).height >= 44);
+    for (const selector of [".script-tabs", ".script-actions", ".player .keys"]) {
       assert(
         await page.locator(selector).evaluate((el) => {
           const items = Array.from(el.children, (item) => item.getBoundingClientRect());
@@ -329,6 +418,73 @@ async function checkMobileTranscript({ page, meeting, jobs }) {
     assert.equal(await picker.count(), 0);
   }
   meeting.status = "ready";
+}
+
+async function recordingActions({ page, meeting }, mobile) {
+  const calls = [];
+  const more = page.locator(".meeting > header").getByRole("button", { name: "More", exact: true });
+  const menu = page.getByRole("menu", { name: "More" });
+  const remove = menu.getByRole("menuitem", { name: "Delete recording", exact: true });
+  const open = async () => {
+    await page.goto(origin + "/m/0");
+    await more.click();
+    await menu.waitFor();
+  };
+  await page.route("**/api/meetings/0", (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    calls.push("delete");
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/trash/0/restore", (route) => {
+    assert.equal(route.request().method(), "POST");
+    calls.push("restore");
+    return route.fulfill({ status: 204 });
+  });
+  meeting.level = 1;
+  await open();
+  const action = menu.getByRole("menuitem", { name: /Delete recording/ });
+  assert.equal(await action.count(), 0);
+  meeting.level = 2;
+  for (const [status, bot, why] of [
+    ["uploading", null, "Wait for the upload to finish."],
+    ["ready", "recording", "Stop the meeting bot first."],
+  ]) {
+    Object.assign(meeting, { status, bot });
+    await open();
+    assert.equal(await action.getAttribute("aria-disabled"), "true");
+    assert.equal(await action.getAttribute("title"), why);
+    assert(await action.getByText(why).isVisible());
+  }
+  meeting.bot = null;
+  meeting.folderId = mobile ? null : "project";
+  if (mobile) await page.setViewportSize({ width: 320, height: 510 });
+  await open();
+  assert.equal(await remove.count(), 1);
+  await menu.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+  const b = await remove.boundingBox();
+  const { width, height } = page.viewportSize();
+  assert(b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height && b.height >= 44);
+  const scrolling = menu.locator(".menu-scroll");
+  assert(await scrolling.evaluate((el) => el.scrollHeight > el.clientHeight));
+  await scrolling.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  assert.deepEqual(await remove.boundingBox(), b);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  assert.deepEqual(calls, []);
+  await more.click();
+  if (mobile) await remove.tap();
+  else {
+    await page.keyboard.press("ArrowUp");
+    assert(await remove.evaluate((el) => document.activeElement === el));
+    await page.keyboard.press("Enter");
+  }
+  await page.waitForURL(origin + (mobile ? "/records/unassigned" : "/folders/project"));
+  await page.getByText("Moved to trash.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByText("Restored.", { exact: true }).waitFor();
+  assert.deepEqual(calls, ["delete", "restore"]);
 }
 
 async function drawer(page, mobile) {
@@ -423,15 +579,17 @@ await withBrowser(async (browser) => {
     if (mobile) {
       await page.goto(origin + "/m/0");
       await page.locator(".transcript li").first().waitFor();
+      await checkMobileTranslation(ctx);
       await checkMobileTranscript(ctx);
     } else {
       await page.goto(origin + "/m/0");
       await page.locator(".by").waitFor();
     }
+    await recordingActions(ctx, mobile);
     assert.deepEqual(errors, []);
     await page.close();
   }
 });
 console.log(
-  "Quick Find, meeting selection, navigation, language controls and playback with messages passed.",
+  "Quick Find, meeting selection, navigation, transcription, translation, deletion, and playback passed.",
 );

@@ -416,11 +416,14 @@ export type MenuItem =
 /** An item without `run` is a feature that does not exist yet. The panel is drawn at the page root, or in the open dialog because nothing else shows above it, so no scroll area can clip it. */
 export function Menu({
   items,
+  footer,
   label,
   align = "end",
   children,
 }: {
   items: MenuItem[];
+  /** Keep one action in view while the rest of a long menu scrolls. */
+  footer?: Extract<MenuItem, { label: string }> | false;
   label: string;
   align?: "start" | "end";
   children: ReactElement<ButtonProps>;
@@ -444,7 +447,6 @@ export function Menu({
     Object.assign(panel.current.style, {
       left: `${left}px`,
       top: `${below + p.height > innerHeight - 8 ? Math.max(8, a.top - 4 - p.height) : below}px`,
-      visibility: "visible",
     });
     panel.current.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }, [open, align]);
@@ -466,6 +468,45 @@ export function Menu({
       removeEventListener("resize", moved);
     };
   }, [open]);
+  const renderItem = (x: MenuItem, i: number) =>
+    x === false ? null : x === null ? (
+      <hr key={i} />
+    ) : "head" in x ? (
+      <p key={i} className="menu-head">
+        {x.head}
+      </p>
+    ) : "node" in x ? (
+      <div key={i}>{x.node}</div>
+    ) : (
+      <button
+        key={i}
+        type="button"
+        role={x.on === undefined ? "menuitem" : "menuitemradio"}
+        aria-checked={x.on}
+        aria-disabled={!x.run || undefined}
+        title={x.run ? undefined : (x.why ?? later())}
+        className={`${x.danger ? "danger" : ""} ${x.run ? "" : "off"}`}
+        onClick={() => {
+          if (!x.run) return;
+          close(true);
+          x.run();
+        }}
+      >
+        {x.icon &&
+          (x.tint ? (
+            <span className={`flag c-${x.tint}`}>
+              <Icon n={x.icon} solid />
+            </span>
+          ) : (
+            <Icon n={x.icon} />
+          ))}
+        <span>
+          {x.label}
+          {x.hint && <small>{x.hint}</small>}
+        </span>
+        {x.on && <Icon n="check" />}
+      </button>
+    );
   return (
     <span className="menu-anchor" ref={anchor}>
       {cloneElement(children, {
@@ -484,7 +525,6 @@ export function Menu({
             role="menu"
             aria-label={label}
             ref={panel}
-            style={{ visibility: "hidden" }}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               const all = [...panel.current!.querySelectorAll<HTMLElement>("button")],
@@ -505,45 +545,14 @@ export function Menu({
               if (e.key === "Tab") setOpen(false);
             }}
           >
-            {items.map((x, i) =>
-              x === false ? null : x === null ? (
-                <hr key={i} />
-              ) : "head" in x ? (
-                <p key={i} className="menu-head">
-                  {x.head}
-                </p>
-              ) : "node" in x ? (
-                <div key={i}>{x.node}</div>
-              ) : (
-                <button
-                  key={i}
-                  type="button"
-                  role={x.on === undefined ? "menuitem" : "menuitemradio"}
-                  aria-checked={x.on}
-                  aria-disabled={!x.run || undefined}
-                  title={x.run ? undefined : (x.why ?? later())}
-                  className={`${x.danger ? "danger" : ""} ${x.run ? "" : "off"}`}
-                  onClick={() => {
-                    if (!x.run) return;
-                    close(true);
-                    x.run();
-                  }}
-                >
-                  {x.icon &&
-                    (x.tint ? (
-                      <span className={`flag c-${x.tint}`}>
-                        <Icon n={x.icon} solid />
-                      </span>
-                    ) : (
-                      <Icon n={x.icon} />
-                    ))}
-                  <span>
-                    {x.label}
-                    {x.hint && <small>{x.hint}</small>}
-                  </span>
-                  {x.on && <Icon n="check" />}
-                </button>
-              ),
+            {footer ? (
+              <>
+                <div className="menu-scroll">{items.map(renderItem)}</div>
+                <hr />
+                {renderItem(footer, items.length)}
+              </>
+            ) : (
+              items.map(renderItem)
             )}
           </div>,
           anchor.current?.closest("dialog") ?? document.body,
