@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" color="#1554ea" fill="currentColor">
-  <title>openmimi</title>
-  <style>@media (prefers-color-scheme: dark) { :root { color: #99b7ff } }</style>
-    <circle cx="9.55" cy="4.15" r="3.17"/>
-    <circle cx="22.45" cy="4.15" r="3.17"/>
-    <path fill="none" stroke="currentColor" stroke-width="6.1" stroke-linecap="round" d="M3.18 27V20.6C3.18 12.06 16 12.06 16 20.6V24.8M16 20.6C16 12.06 28.82 12.06 28.82 20.6V27"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" color="#1554ea" viewBox="0 0 32 32"><title>openmimi</title><style>@media (prefers-color-scheme:dark){:root{color:#99b7ff}}</style><circle cx="9.55" cy="4.15" r="3.17"/><circle cx="22.45" cy="4.15" r="3.17"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="6.1" d="M3.18 27V20.6C3.18 12.06 16 12.06 16 20.6V24.8M16 20.6C16 12.06 28.82 12.06 28.82 20.6V27"/></svg>
