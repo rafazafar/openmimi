@@ -294,6 +294,11 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
         defaultProject={folder}
         disabled={disabled}
         lock={lock}
+        reconnect={async (cancel) => {
+          const adapter = current.current!.adapter!;
+          await adapter.reselect(cancel);
+          remember(adapter.device);
+        }}
         read={(file, cancel, progress) => {
           const s = current.current!;
           s.progress = progress;

@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { DowayFile } from "../../shared/recorders/protocols/doway";
+import { lostDowayConnection, type DowayFile } from "../../shared/recorders/protocols/doway";
 import type { IngestResult, NormalizedRecording } from "../../shared/recorders/types";
 import { useApp } from "../store";
-import { explanation, uploadError } from "./dowayMessages";
+import { explanation, reconnectHint, uploadError } from "./dowayMessages";
 import { fileKey } from "./dowaySource";
 
 export type Transfer = {
   lock(value: boolean): void;
+  reconnect(cancel: AbortSignal): Promise<void>;
   read(
     file: DowayFile,
     cancel: AbortSignal,
@@ -28,9 +29,9 @@ type Progress = {
   fraction: number;
   retries: number;
 };
-type Failure = { key: string; message: string; record?: NormalizedRecording };
+type Failure = { key: string; message: string; record?: NormalizedRecording; reconnect: boolean };
 
-export function useDowayQueue({ read, save, lock, imported }: Transfer) {
+export function useDowayQueue({ read, save, lock, imported, reconnect }: Transfer) {
   const { changed } = useApp();
   const active = useRef<AbortController | null>(null);
   const [progress, report] = useState<Progress>();
@@ -63,14 +64,20 @@ export function useDowayQueue({ read, save, lock, imported }: Transfer) {
       for (const [index, file] of files.entries()) {
         const key = fileKey(file);
         const step = { key, number: index + 1, total: files.length };
-        let record = failure?.key === key ? failure.record : undefined;
+        const prior = failure?.key === key ? failure : undefined;
+        let record = prior?.record;
+        let choosing = !!prior?.reconnect;
         try {
           if (!record) {
             const receiving = (bytes: number, total: number, retries: number) => {
               if (!job.signal.aborted)
                 report({ ...step, stage: "downloading", fraction: bytes / total, retries });
             };
-            receiving(0, file.size, 0);
+            receiving(0, file.size, choosing ? 1 : 0);
+            if (choosing) {
+              await reconnect(job.signal);
+              choosing = false;
+            }
             record = await read(file, job.signal, receiving);
             if (job.signal.aborted) return;
           }
@@ -85,8 +92,15 @@ export function useDowayQueue({ read, save, lock, imported }: Transfer) {
           imported(key, result.id, target, result.status === "existing");
           if (job.signal.aborted) return;
         } catch (error) {
-          if (active.current === job && (record || !job.signal.aborted))
-            fail({ key, record, message: record ? uploadError(error) : explanation(error) });
+          if (active.current === job && (record || !job.signal.aborted)) {
+            const disconnected = !record && (choosing || lostDowayConnection(error));
+            const message = record
+              ? uploadError(error)
+              : disconnected
+                ? reconnectHint(error)
+                : explanation(error);
+            fail({ key, record, message, reconnect: disconnected });
+          }
           return;
         }
       }

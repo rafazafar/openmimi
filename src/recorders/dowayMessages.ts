@@ -60,6 +60,13 @@ export function bytesLabel(bytes: number) {
   return bytes < 1e6 ? Math.ceil(bytes / 1000) + " kB" : size(bytes);
 }
 
+export function reconnectHint(error: unknown) {
+  if (error instanceof DowayError && error.code === "changed")
+    return T("Choose the same recorder to continue.", "同じレコーダーを選択してください。");
+  if (error instanceof DOMException && error.name === "SecurityError") return explanation(error);
+  return T("Wake your recorder and select it again.", "レコーダーの電源を入れ、もう一度選択してください。");
+}
+
 export function uploadError(error: unknown) {
   return error instanceof ApiError &&
     ["configuration_changed", "stale_connection", "destination_forbidden"].includes(error.code ?? "")

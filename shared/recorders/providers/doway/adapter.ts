@@ -11,6 +11,7 @@ import {
   dowayAudio,
   entry,
   fileRequest,
+  lostDowayConnection,
   requireDoway,
   response,
   sizeAt,
@@ -294,14 +295,7 @@ export function dowayAdapter(open: Open, options: DowayOptions, signal: AbortSig
         return normalize(bytes, file.createdAt, file.externalId);
       } catch (error) {
         active.throwIfAborted();
-        if (
-          retry >= 3 ||
-          !(
-            (error instanceof DowayError && error.code === "interrupted") ||
-            (error instanceof DOMException && error.name === "NetworkError")
-          )
-        )
-          throw error;
+        if (retry >= 3 || !lostDowayConnection(error)) throw error;
       }
       await new Promise((r) => setTimeout(r, 500 * (retry + 1)));
     }

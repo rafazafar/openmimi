@@ -12,19 +12,21 @@ export async function chooseDoway(
 ) {
   requireDoway(options.unofficial && options.experimental, "unsupported");
   signal.throwIfAborted();
-  const device =
-    previous ??
-    (await navigator.bluetooth.requestDevice({
-      ...(all
+  const pick = (same?: BluetoothDevice) =>
+    navigator.bluetooth.requestDevice({
+      ...((same ? !same.name : all)
         ? { acceptAllDevices: true as const }
         : {
             filters: [
               { services: [DOWAY.service] },
-              ...["X Note", "FW920", "DOWAY", "Max 7"].map((namePrefix) => ({ namePrefix })),
+              ...(same?.name
+                ? [{ name: same.name }]
+                : ["X Note", "FW920", "DOWAY", "Max 7"].map((namePrefix) => ({ namePrefix }))),
             ],
           }),
       optionalServices: [DOWAY.service],
-    }));
+    });
+  let device = previous ?? (await pick());
   signal.throwIfAborted();
   const adapter = dowayAdapter(
     async (cancel) => {
@@ -50,5 +52,19 @@ export async function chooseDoway(
     options,
     signal,
   );
-  return { ...adapter, device };
+  return {
+    ...adapter,
+    get device() {
+      return device;
+    },
+    // Only a user click after the automatic retries can reopen the picker.
+    // Keep the adapter so it also checks the recorder's identity and file size.
+    async reselect(cancel: AbortSignal) {
+      const next = await pick(device);
+      signal.throwIfAborted();
+      cancel.throwIfAborted();
+      requireDoway(next.id === device.id, "changed");
+      device = next;
+    },
+  };
 }

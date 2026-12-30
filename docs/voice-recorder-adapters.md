@@ -34,6 +34,8 @@ OpenMimi compares the original MP3 filename and byte count with your DOWAY impor
 
 OpenMimi releases Bluetooth after it reads the list and after each download. The recorder can show **Disconnected** while you choose files or while OpenMimi saves them. The browser reconnects for the next download and can retry an interrupted transfer up to three times.
 
+If the browser cannot reconnect, wake the recorder. Select **Reconnect & import** and choose the same recorder again. OpenMimi keeps your selections and projects.
+
 OpenMimi imports one recording at a time. **Cancel** stops the download. **Stop after this file** lets the current upload finish. Completed imports stay in the library. If a save fails, select **Retry import** on the same page. OpenMimi uses the copy in memory or completes the save from a verified file that has already reached storage.
 
 **Live copy on X Note.** Start recording on the device. Select **Import over Bluetooth** or **Refresh**, then **Capture live audio**. Select **End copy and review**. Check the duration and project. Select **Import recording** or **Discard copy**. Both actions leave the recorder running. Use the device to stop it. A live copy contains only the selected interval. Importing the complete file later can create a separate meeting.

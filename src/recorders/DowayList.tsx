@@ -249,13 +249,16 @@ export function DowayList(props: Props) {
   ];
   const selectedMessage = T(`${count} selected`, `${count} 件選択中`);
   const retry = failure && checked.some((f) => fileKey(f) === failure.key);
+  const reconnect = retry && failure.reconnect;
   const pending = !!failure?.record;
   const percent = Math.floor((progress?.fraction ?? 0) * 100);
   const stage =
     progress?.stage === "saving"
       ? T("Saving", "保存中")
       : progress?.retries
-        ? T("Resuming", "再開中")
+        ? progress.fraction
+          ? T("Resuming", "再開中")
+          : T("Reconnecting", "再接続中")
         : T("Downloading", "受信中");
   const privateByDefault = session.workspace?.newRecords === "private" && session.accounts;
   const someAssigned = checked.some((f) => !!project(f));
@@ -518,12 +521,14 @@ export function DowayList(props: Props) {
                 onClick={run}
                 disabled={!count || busy || disabled || missing}
               >
-                <Icon n="download" size={17} />
-                {retry
-                  ? T("Retry import", "取り込みを再試行")
-                  : count > 1
-                    ? T(`Import ${count} recordings`, `${count} 件を取り込む`)
-                    : T("Import recording", "録音を取り込む")}
+                {reconnect ? <BluetoothIcon /> : <Icon n="download" size={17} />}
+                {reconnect
+                  ? T("Reconnect & import", "再接続して取り込む")
+                  : retry
+                    ? T("Retry import", "取り込みを再試行")
+                    : count > 1
+                      ? T(`Import ${count} recordings`, `${count} 件を取り込む`)
+                      : T("Import recording", "録音を取り込む")}
               </button>
             </>
           )}

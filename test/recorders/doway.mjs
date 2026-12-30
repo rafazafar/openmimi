@@ -14,6 +14,7 @@ function bluetooth() {
     offsets: [],
     closes: 0,
     opens: 0,
+    offlineAttempts: 0,
   });
   const id = (n) => "0000b0b" + n + "-0000-1000-8000-00805f9b34fb";
   const ascii = (text) => new TextEncoder().encode(text);
@@ -74,10 +75,17 @@ function bluetooth() {
       },
     };
     const device = new EventTarget();
+    device.id = test.mode === "different" ? "another-recorder" : "this-recorder";
     device.name = test.mode === "oem" || test.mode === "otherLive" ? "Brand B" : "X Note";
+    let stale = false;
     device.gatt = {
       connected: false,
       async connect() {
+        if (test.mode === "offline") stale = true;
+        if (stale) {
+          test.offlineAttempts++;
+          throw new DOMException("Device unavailable", "NetworkError");
+        }
         this.connected = true;
         test.opens++;
         return this;
@@ -443,10 +451,30 @@ await withBrowser(async (browser) => {
   await page.setViewportSize({ width: 375, height: 810 });
   await fit();
   await snapshot("phone");
+  const beforeLoss = await state();
+  await mode("offline");
+  await button("Import 2 recordings").click();
+  const reconnect = "Reconnect & import";
+  await button(reconnect).waitFor({ timeout: 12000 });
+  assert.equal((await state()).offlineAttempts, 4);
+  assert.equal((await state()).choices.length, beforeLoss.choices.length);
+  await fit();
+  await snapshot("disconnected");
+  await choose("cancel", reconnect);
+  await button(reconnect).waitFor();
+  await choose("different", reconnect);
+  await page.getByText("Choose the same recorder to continue.").waitFor();
+  assert.equal((await state()).opens, beforeLoss.opens);
+  assert.deepEqual((await state()).reads, beforeLoss.reads);
+  assert.equal(await page.locator(".doway-row input:checked").count(), 2);
+  assert.equal(await project("18:52:52").inputValue(), "release");
+  assert.equal(await project("18:34:07").inputValue(), "design");
   await page.setViewportSize({ width: 1280, height: 760 });
   failAt = payloads.length + 2;
-  await button("Import 2 recordings").click();
+  await choose("library", reconnect);
   await phase("retry");
+  assert.equal((await state()).choices.length, beforeLoss.choices.length + 3);
+  assert((await state()).choices.at(-1).filters.some((f) => f.name === "X Note"));
   await page
     .getByRole("alert")
     .getByText("Bluetooth transfer complete. Retry to save this recording.")
@@ -456,6 +484,7 @@ await withBrowser(async (browser) => {
   assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 3);
   await button("Retry import").click();
   await page.locator('a[href="/m/meeting7"]').waitFor();
+  assert.equal((await state()).choices.length, beforeLoss.choices.length + 3);
   assert.deepEqual((await state()).reads, after);
   assert.equal(payloads[5].attempt, payloads[6].attempt);
   assert.deepEqual(destinations.slice(-2), ["release", "design"]);

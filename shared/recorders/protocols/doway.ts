@@ -23,6 +23,13 @@ export function requireDoway(condition: unknown, code: DowayError["code"] = "inv
   if (!condition) throw new DowayError(code);
 }
 
+export function lostDowayConnection(error: unknown) {
+  return (
+    (error instanceof DowayError && error.code === "interrupted") ||
+    (error instanceof DOMException && error.name === "NetworkError")
+  );
+}
+
 // FW920 commands use CRC-16/ARC high byte first. X Note replies put the low byte first.
 function crc(data: Uint8Array) {
   let value = 0;
