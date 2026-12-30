@@ -2,11 +2,10 @@
 /* Chrome gives the pages of extensions a smaller type size. */
 body { font: inherit; }
 :root { background: var(--card); }
-.logo { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; color: var(--blue); }
 
 .popup body { width: 340px; }
 .popup header { display: flex; align-items: center; gap: 4px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--line); }
-.popup header .logo { flex: 1; }
+.popup header .logo { margin-right: auto; height: 23px; }
 .popup main, .popup form, .popup .live { display: grid; gap: 12px; }
 .popup main { padding: 16px; }
 .popup .select { min-width: 0; }

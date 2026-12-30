@@ -14,7 +14,8 @@ import { RecordingPage, UploadDialog } from "./New";
 import { message, T, usePrefs } from "./prefs";
 import { RecordersPage } from "./recorders";
 import { Settings } from "./Settings";
-import { Corner, Logo, Shell } from "./Shell";
+import { Corner, Shell } from "./Shell";
+import { Logo } from "./Logo";
 import { Provider, useApp } from "./store";
 import { Empty, go, Link, usePath } from "./ui";
 

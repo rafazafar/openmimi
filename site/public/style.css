@@ -90,16 +90,16 @@ header {
   font-weight: 550;
 }
 .brand {
-  gap: 6px;
-  font-size: 26px;
-  letter-spacing: -1.25px;
-  font-weight: 730;
+  min-height: 44px;
   margin-right: auto;
 }
-.brand svg {
-  width: 42px;
-  height: 42px;
-  margin-left: -7px;
+.brand img {
+  width: 166px;
+  color-scheme: light;
+}
+.hero .brand img,
+.hero .ghost img {
+  filter: brightness(0) invert(1);
 }
 nav {
   position: absolute;
@@ -253,9 +253,9 @@ em {
 .ghost:hover {
   background: #00417b75;
 }
-.ghost svg {
-  width: 27px;
-  height: 27px;
+.ghost img {
+  width: 22px;
+  height: 22px;
 }
 .player {
   width: min(475px, 91%);
@@ -594,11 +594,8 @@ html.lenis body {
     gap: 15px;
     font-size: 14px;
   }
-  .brand {
-    font-size: 21px;
-  }
-  .brand svg {
-    width: 35px;
+  .brand img {
+    width: clamp(112px, 35vw, 145px);
   }
   .hero {
     height: clamp(720px, 100svh, 930px);

@@ -8,30 +8,13 @@ import { Drawer } from "./Drawer";
 import { Sidebar, useFold } from "./Sidebar";
 import { useInstall } from "./install";
 import { Avatar } from "./people";
+import { Logo } from "./Logo";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { QuickFind } from "./QuickFind";
 import { setPref, spokenName, T, usePrefs } from "./prefs";
 import type { Recorder } from "./recorder";
 import { useApp } from "./store";
 import { Dialog, go, Icon, IconButton, Link, Menu, useMedia, useWide, usePath } from "./ui";
-
-export const Logo = () => (
-  <span className="logo">
-    <svg
-      viewBox="0 0 24 24"
-      width="22"
-      height="22"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.400"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M3.500 10v4M7.800 6.500v11M12 9.500v5M16.200 4v16M20.500 9v6" />
-    </svg>
-    openmimi
-  </span>
-);
 
 export function NavigationDrawer({ close, children }: { close(): void; children?: ReactNode }) {
   const { show, session, dialog } = useApp();

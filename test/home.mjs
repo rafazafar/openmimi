@@ -111,6 +111,11 @@ await withBrowser(async (browser) => {
       await page.setViewportSize({ width, height: 800 });
       const compact = width <= 820;
       await page.locator(".home-columns").waitFor({ state: compact ? "detached" : "visible" });
+      const logo = page.locator(".topbar .brand img");
+      await logo.evaluate((image) => image.decode());
+      const mark = await logo.boundingBox();
+      const find = await page.locator(".topbar .find").boundingBox();
+      assert(mark.x >= 0 && mark.width > mark.height && mark.x + mark.width <= find.x);
       assert.equal(await shortcut.count(), 1);
       assert.ok(
         await page

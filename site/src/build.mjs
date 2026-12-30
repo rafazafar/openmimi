@@ -11,10 +11,9 @@ const locales = [
   ["ja", "日本語", "/ja"],
   ["zh-Hans", "简体中文", "/zh"],
 ];
-const mark = readFileSync("public/icon.svg", "utf8")
-  .replace(/<rect[^>]+>/, "")
-  .replace("#fff", "currentColor")
-  .replace("<svg", '<svg aria-hidden="true"');
+copyFileSync("../src/openmimi.svg", "public/openmimi.svg");
+copyFileSync("../public/icon.svg", "public/icon.svg");
+const mark = '<img src="/icon.svg" width="22" height="22" alt="">';
 const icon = (name, style = "linear") =>
   '<svg aria-hidden="true" viewBox="0 0 24 24">' + icons.icons[name + "-" + style].body + "</svg>";
 const arrow = icon("arrow-right-up");
@@ -55,7 +54,7 @@ for (const [i, [lang, label, path]] of locales.entries()) {
     [...locales.map(([l], j) => [l, routes[j]]), ["x-default", routes[0]]]
       .map(([l, url]) => `<link rel="alternate" hreflang="${l}" href="${base + url}">`)
       .join("\n");
-  const logo = `<a class="brand" href="${path}">${mark}OpenMimi</a>`;
+  const logo = `<a class="brand" href="${path}"><img src="/openmimi.svg" width="166" height="32" alt="openmimi"></a>`;
   const language = (routes) =>
     `<details class="language"><summary>${icon("global")}${label}${icon("alt-arrow-down")}</summary><div>${locales.map(([l, name], j) => `<a lang="${l}" hreflang="${l}" href="${routes[j]}" ${i === j ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</div></details>`;
   const homeRoutes = locales.map((l) => l[2]);
@@ -74,7 +73,7 @@ for (const [i, [lang, label, path]] of locales.entries()) {
 <meta name="description" content="${desc}">
 <link rel="canonical" href="${base + page}">
 ${altLinks(routes)}
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
 <link rel="preload" href="/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/site.js"></script>`;

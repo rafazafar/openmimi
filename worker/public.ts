@@ -157,7 +157,7 @@ publicPages.get("/:token", async (c) => {
     .on("link[rel=manifest], link[rel=apple-touch-icon]", drop)
     .on("link[rel=icon]", {
       element: (e) => {
-        e.setAttribute("href", "/p/assets/icon.svg");
+        e.setAttribute("href", "/p/assets/icon.svg?v=2");
       },
     })
     .on("head", {

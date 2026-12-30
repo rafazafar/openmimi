@@ -25,9 +25,6 @@
 .home-shell > main { padding: 0; background: var(--card); }
 .home-shell > main > .home { border: 0; border-radius: 0; box-shadow: none; }
 .home-shell .topbar { background: var(--card); gap: 4px; }
-.home-shell .topbar .brand { display: flex; }
-.home-shell .logo { gap: 6px; font-weight: 775; letter-spacing: -.042em; }
-.home-shell .logo svg { width: 26px; height: 26px; }
 .home-shell .topbar .find { border-radius: 11px; }
 .home-shell .account .home-summary { display: inline-grid; }
 .home-shell .account .workspace { background: var(--hover); border-radius: 13px; }
@@ -245,7 +242,6 @@ dialog.record-chooser { position: fixed; inset: var(--below) var(--right) auto a
 @media (max-width: 368px) {
   .home-shell .topbar { padding-inline: 4px; gap: 0; }
   .home-shell .brand { margin: 0; }
-  .home-shell .logo { gap: 3px; font-size: 18px; }
   .home { --pad: 13px; }
   .home > h1 { font-size: 25px; }
   .home > .project-filter { max-width: 47vw; font-size: 12.5px; gap: 4px; }

@@ -8,7 +8,7 @@ import { MindMap } from "./MindMap";
 import { Reader } from "./minutes";
 import { Player } from "./Player";
 import { length, said, T, usePrefs, when, words } from "./prefs";
-import { Logo } from "./Shell";
+import { Logo } from "./Logo";
 import { Empty, Face, IconButton, Tabs, useWide } from "./ui";
 
 type Shared = Extract<SharedRecord, { locked: false }>;
@@ -207,7 +207,7 @@ function Opened({ r, token }: { r: Shared; token: string }) {
   return (
     <div className={`shared ${notes && (script || picture) ? "" : "single"} ${plays ? "plays" : ""}`}>
       <header>
-        <Logo />
+        <Logo compact={!wide} />
         <div>
           <small>
             {T(`${r.by} shared a record with you on OpenMimi.`, `${r.by} が OpenMimi で記録を共有しました。`)}
