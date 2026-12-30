@@ -210,7 +210,8 @@ function fileStatus(
 
 export function DowayList(props: Props) {
   const { history, items, projects, defaultProject, refreshing, disabled, error } = props;
-  const { session } = useApp();
+  const { session, restoreMeetings } = useApp();
+  const [restoring, setRestoring] = useState<string>();
   const [filter, show] = useState<Filter>("all");
   const [limit, setLimit] = useState(50);
   const [assignments, assign] = useState<Record<string, string>>({});
@@ -219,7 +220,15 @@ export function DowayList(props: Props) {
     const ready = history ? items.filter((f) => valid(f) && !history.has(fileKey(f))) : [];
     return new Set(ready.length === 1 ? ready.map(fileKey) : []);
   });
-  const { start, progress, failure, locked, clear, cancel, stopping } = useDowayQueue({
+  const {
+    start,
+    progress,
+    failure,
+    locked: queueLocked,
+    clear,
+    cancel,
+    stopping,
+  } = useDowayQueue({
     ...props,
     imported(key, id, target, existing) {
       props.imported(key, id, target, existing);
@@ -230,7 +239,17 @@ export function DowayList(props: Props) {
       });
     },
   });
-  const busy = !!progress || refreshing;
+  const busy = !!progress || refreshing || !!restoring;
+  const locked = queueLocked || !!restoring;
+  async function restore(key: string, id: string, folderId: string | null) {
+    if (busy) return;
+    setRestoring(id);
+    try {
+      if (await restoreMeetings([id])) props.imported(key, id, folderId ?? "", false);
+    } finally {
+      setRestoring(undefined);
+    }
+  }
   const imported = items.filter((f) => history?.has(fileKey(f)));
   const fresh = history ? items.filter((f) => valid(f) && !history.has(fileKey(f))) : [];
   const checked = fresh.filter((f) => selected.has(fileKey(f)));
@@ -391,7 +410,12 @@ export function DowayList(props: Props) {
                   data-imported={!!done}
                   data-active={current}
                 >
-                  {done ? (
+                  {done?.inTrash ? (
+                    <span className="doway-name doway-trash">
+                      <Icon n="trash" size={18} />
+                      {date}
+                    </span>
+                  ) : done ? (
                     <Link to={"/m/" + done.id} className="doway-name" aria-label={open} title={open}>
                       <Icon n="cloudCheck" size={18} />
                       {date}
@@ -408,7 +432,20 @@ export function DowayList(props: Props) {
                     </label>
                   )}
                   <span className="doway-size">{bytesLabel(file.size)}</span>
-                  {done ? (
+                  {done?.inTrash ? (
+                    <span className="doway-state blocked">
+                      {T("In Trash", "ゴミ箱")}
+                      <button
+                        type="button"
+                        className="link"
+                        aria-label={T("Restore", "復元") + " · " + title}
+                        disabled={busy || disabled}
+                        onClick={() => void restore(key, done.id, done.folderId)}
+                      >
+                        {restoring === done.id ? <i className="spin" /> : T("Restore", "復元")}
+                      </button>
+                    </span>
+                  ) : done ? (
                     <span className="doway-state doway-imported">
                       <Icon n="check" size={15} />
                       {T("Imported", "取り込み済み")}
@@ -441,7 +478,7 @@ export function DowayList(props: Props) {
                       />
                     )}
                   </div>
-                  {done && <Icon n="right" size={16} />}
+                  {done && !done.inTrash && <Icon n="right" size={16} />}
                 </li>
               );
             })}

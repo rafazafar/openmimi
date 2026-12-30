@@ -1640,12 +1640,82 @@ test("DOWAY binds each file to its selected project and returns only the owner's
   await env.DB.prepare("UPDATE meetings SET title='Renamed',folder_id=NULL WHERE id=?").bind(id).run();
   expect(await result(owner(history))).toEqual({ items: [{ ...entry, folderId: null }] });
   await env.DB.prepare("UPDATE meetings SET deleted_at=1 WHERE id=?").bind(id).run();
-  expect(await result(owner(history))).toEqual({ items: [] });
+  expect(await result(owner(history))).toEqual({ items: [{ ...entry, folderId: null, inTrash: true }] });
+  expect(await result(other(history))).toEqual({ items: [] });
   const { connection: drive } = await result<Saved>(
     owner(root, "POST", { provider: "storage", label: "Drive", paths: ["storage-files"] }),
     201,
   );
   expect((await owner("/recorders/" + drive.id + "/import" + dest, "POST", input)).status).toBe(403);
+});
+
+test("A manual DOWAY import after permanent deletion recreates exactly one meeting", async () => {
+  const start = vi.fn();
+  const appEnv = { ...access, PROCESS: { create: start } as unknown as Env["PROCESS"] };
+  const who = person("again@test", appEnv);
+  const { connection } = await result<Saved>(
+    who(root, "POST", {
+      provider: "doway",
+      label: "DOWAY",
+      paths: ["doway-gatt"],
+      options: { experimental: true, unofficial: true },
+    }),
+    201,
+  );
+  const path = "/recorders/" + connection.id;
+  const recording = {
+    provider: "doway",
+    kind: "files",
+    externalId: "d".repeat(64),
+    createdAt: 1700000000000,
+    audio: { filename: "20261230183407.mp3", contentType: "audio/mpeg", size: 4 },
+  };
+  const begin = (attempt: string) =>
+    who(path + "/import?project=", "POST", { recording, attempt, expectedFolderId: null });
+  const history = () => result(who("/recorders/doway/imports"));
+  type Claim = { id: string; claim: string };
+  async function complete({ id, claim }: Claim) {
+    const p = path + "/uploads/" + id;
+    const proof = { "X-Recorder-Claim": claim };
+    const part = await result(who(p + "/parts/1?project=", "PUT", Uint8Array.of(73, 68, 51, 4), proof));
+    await result(who(p + "/finish?project=", "POST", { recording, parts: [part] }, proof), 202);
+    await env.DB.prepare("UPDATE meetings SET status='ready' WHERE id=?").bind(id).run();
+  }
+  const first = await result<Claim>(begin("first"), 201);
+  await complete(first);
+  const entry = { id: first.id, folderId: null, filename: recording.audio.filename, size: 4 };
+  expect(await history()).toEqual({ items: [entry] });
+  const trash = "/trash/" + first.id;
+  expect((await who("/meetings/" + first.id, "DELETE")).status).toBe(204);
+  expect(await history()).toEqual({ items: [{ ...entry, inTrash: true }] });
+  expect(await result(begin("trashed"))).toMatchObject({ status: "skipped" });
+  expect((await who(trash + "/restore", "POST")).status).toBe(204);
+  expect(await history()).toEqual({ items: [entry] });
+  expect(await result(begin("restored"))).toEqual({ id: first.id, status: "existing" });
+  expect(start).toHaveBeenCalledTimes(1);
+  expect((await who("/meetings/" + first.id, "DELETE")).status).toBe(204);
+  expect((await who(trash, "DELETE")).status).toBe(204);
+  expect(await history()).toEqual({ items: [] });
+  const source = await resolveSource(appEnv, connection.id, await idOf(who), "metadata");
+  const sync = await reserve(
+    appEnv,
+    await principal(appEnv, source),
+    source,
+    normalizeRecording(recording),
+    "sync",
+    { authoritative: true },
+  );
+  expect(sync.status).toBe("skipped");
+  const requests = await Promise.all([begin("manual"), begin("second-tab")]);
+  const replies = await Promise.all(requests.map((r) => r.json() as Promise<Claim>));
+  expect(replies.filter((r) => r.claim)).toHaveLength(1);
+  const next = replies.find((r) => r.claim)!;
+  expect(next.id).not.toBe(first.id);
+  expect(replies.every((r) => r.id === next.id)).toBe(true);
+  await complete(next);
+  expect(await history()).toEqual({ items: [{ ...entry, id: next.id }] });
+  expect(await result(begin("again"))).toEqual({ id: next.id, status: "existing" });
+  expect(start).toHaveBeenCalledTimes(2);
 });
 
 test("DOWAY rechecks inherited project edit access inside the reservation transaction", async () => {

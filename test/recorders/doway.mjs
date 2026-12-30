@@ -192,6 +192,8 @@ await withBrowser(async (browser) => {
     { filename: "20261228163222.mp3", size: 50809 * 144 + 40, id: "older", folderId: "release" },
   ];
   let historyFailed = false,
+    restores = 0,
+    delayRestore,
     failAt,
     matchProject,
     delayUpload;
@@ -216,6 +218,13 @@ await withBrowser(async (browser) => {
     if (path === "/api/session") return route.fulfill({ json: session() });
     if (path === "/api/folders") return route.fulfill({ json: folders });
     if (path === "/api/recorders") return route.fulfill({ json: { adapters: [], sources } });
+    if (path === "/api/trash/prior/restore") {
+      assert.equal(req.method(), "POST");
+      restores++;
+      await delayRestore;
+      delete history.find((item) => item.id === "prior").inTrash;
+      return route.fulfill({ status: 204 });
+    }
     if (path === "/api/recorders/doway/imports") {
       assert.equal(req.method(), "GET");
       assert.equal(req.postData(), null);
@@ -490,6 +499,31 @@ await withBrowser(async (browser) => {
   assert.deepEqual(destinations.slice(-2), ["release", "design"]);
   assert.equal(sources.length, 1);
   await snapshot("done");
+  const beforeRestore = payloads.length;
+  history.find((item) => item.id === "prior").inTrash = true;
+  await button("Refresh recordings").click();
+  await page.getByText("In Trash").waitFor();
+  assert.equal(await page.locator('a[href="/m/prior"]').count(), 0);
+  assert.equal(await file("15:15:39").count(), 0);
+  await page.setViewportSize({ width: 320, height: 690 });
+  await snapshot("trash");
+  await fit();
+  let finishRestore;
+  delayRestore = new Promise((resolve) => {
+    finishRestore = resolve;
+  });
+  const restore = page.getByRole("button", { name: /Restore · .*15:15:39/ });
+  await restore.click();
+  assert(await restore.isDisabled());
+  assert(await button("Refresh recordings").isDisabled());
+  finishRestore();
+  await page.locator('a[href="/m/prior"]').waitFor();
+  await page.getByText("Restored.", { exact: true }).waitFor();
+  await button("Dismiss").click();
+  assert.equal(restores, 1);
+  assert.deepEqual((await state()).reads, after);
+  assert.equal(payloads.length, beforeRestore);
+  await page.setViewportSize({ width: 1280, height: 760 });
   let resolve;
   delayUpload = new Promise((r) => {
     resolve = r;

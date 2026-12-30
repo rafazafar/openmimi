@@ -52,7 +52,13 @@ export const defaults: Options = {
   experimental: false,
 };
 export type AuthMode = "manual" | "oauth";
-export type DowayImportEntry = { id: string; folderId: string | null; filename: string; size: number };
+export type DowayImportEntry = {
+  id: string;
+  folderId: string | null;
+  filename: string;
+  size: number;
+  inTrash?: true;
+};
 export type PlaudSyncOptions = {
   preferOpenMimiTranscription: boolean;
   initialLookbackDays: number;

@@ -59,6 +59,27 @@ export async function reserve(
     authoritative && m.revision && Number.isFinite(Date.parse(m.revision)) ? Date.parse(m.revision) : null;
   const key = [user.id, s.provider, s.id, m.kind, await digest(m.externalId)],
     hash = await fingerprint(m, s.folderId);
+  const policy = manifests[s.provider];
+  const manualBluetooth = !!(
+    origin &&
+    !authoritative &&
+    m.audio &&
+    policy.bluetoothFiles &&
+    policy.hashedAudio &&
+    !s.bridgeHash &&
+    !s.webhook
+  );
+  // A deliberate Bluetooth import can replace its own deletion marker. The
+  // same atomic write keeps concurrent selections, syncs and retries from
+  // replacing a pending upload or a meeting that still exists in Trash.
+  const conflict = manualBluetooth
+    ? `ON CONFLICT(user_id,provider,source_id,kind,external_id) DO UPDATE SET
+        state='reserved', claim_id=excluded.claim_id, attempt=excluded.attempt,
+        manifest_hash=excluded.manifest_hash, lease_until=excluded.lease_until,
+        first_seen_at=excluded.first_seen_at, imported_transcript=excluded.imported_transcript,
+        timed=excluded.timed, revision=excluded.revision
+       WHERE recorder_items.state='tombstone' AND recorder_items.meeting_id IS NULL`
+    : "ON CONFLICT DO NOTHING";
   const insert = await insertMeeting(
     env,
     user,
@@ -77,7 +98,7 @@ export async function reserve(
   const [won] = await DB.batch([
     DB.prepare(
       `INSERT INTO recorder_items (user_id,provider,source_id,kind,external_id,state,claim_id,attempt,manifest_hash,lease_until,first_seen_at,imported_transcript,timed,revision)
-      SELECT ?,?,?,?,?,'reserved',?,?,?,?,?,?,?,? WHERE ${g.sql} ON CONFLICT DO NOTHING`,
+      SELECT ?,?,?,?,?,'reserved',?,?,?,?,?,?,?,? WHERE ${g.sql} ${conflict}`,
     ).bind(
       ...key,
       claim,
@@ -131,9 +152,7 @@ export async function reserve(
   // R2 closes the upload ID when it joins the parts. A new Bluetooth tab
   // can finish saving the same verified file, but cannot write to another
   // attempt's upload or receive its claim.
-  const policy = manifests[s.provider];
-  const reopened =
-    policy.bluetoothFiles && policy.hashedAudio && !s.bridgeHash && item.attempt?.startsWith("local/");
+  const reopened = manualBluetooth && item.attempt?.startsWith("local/");
   if (
     origin &&
     !authoritative &&

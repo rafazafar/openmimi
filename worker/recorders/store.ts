@@ -92,16 +92,19 @@ export async function readJob(db: D1Database, user: User, id: string) {
 export async function dowayImports(db: D1Database, user: User, after = "") {
   const { results } = await db
     .prepare(
-      `SELECT m.id, m.folder_id AS folderId, m.filename, m.size
+      `SELECT m.id, m.folder_id AS folderId, m.filename, m.size, m.deleted_at IS NOT NULL AS trashed
      FROM recorder_items r JOIN meetings m ON m.id=r.meeting_id
      WHERE r.user_id=? AND r.provider='doway' AND r.kind='files' AND r.state='committed'
-       AND m.owner_id IS ? AND m.deleted_at IS NULL AND m.status<>'uploading'
+       AND m.owner_id IS ? AND (m.deleted_at IS NULL OR m.deleted_at>0) AND m.status<>'uploading'
        AND m.filename GLOB '20????????????.mp3' AND m.id>?
      ORDER BY m.id LIMIT 501`,
     )
     .bind(user.id, ownerOf(user), after)
-    .all<DowayImportEntry>();
-  const items = results.slice(0, 500);
+    .all<DowayImportEntry & { trashed: number }>();
+  const items = results.slice(0, 500).map(({ trashed, ...row }) => {
+    if (trashed) row.inTrash = true;
+    return row;
+  });
   if (items.some((item) => item.folderId)) {
     const access = await reach(db, user);
     for (const item of items) if (item.folderId && !folderLevel(access, item.folderId)) item.folderId = null;

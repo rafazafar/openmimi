@@ -433,6 +433,9 @@ progress::-moz-progress-bar { background: var(--blue-fill); }
 .doway-state i:not(.spin) { width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
 .doway-state.blocked { color: var(--muted); }
 .doway-state.doway-imported, .doway-name > .icon { color: var(--saved); }
+.doway-name.doway-trash { cursor: default; }
+.doway-name.doway-trash > .icon { color: var(--muted); }
+.doway-state .link { font-size: inherit; padding: 8px 3px; margin: -8px -3px; }
 .doway-state.doway-imported { gap: 4px; }
 .doway-state.problem, .doway-project.missing { color: var(--red); }
 .doway-row > .icon { color: var(--muted); }

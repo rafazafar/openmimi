@@ -30,6 +30,8 @@ OpenMimi can import saved MP3 files from X Note. We tested firmware `228344` wit
 
 Use **All**, **New** and **Imported** to filter the list. Select an imported row to open the meeting. **Refresh** checks the recorder and the current projects again. Stop an active recording on the device before you import a saved file.
 
+**New** shows recordings that have no saved copy in OpenMimi. If a meeting is **In Trash**, select **Restore** to return it to the library. This uses the existing audio and transcript. If you permanently delete a meeting, its recording appears under **New** again. Importing it creates a new meeting. Transcription charges can apply again.
+
 OpenMimi compares the original MP3 filename and byte count with your DOWAY import history in the browser. The filename contains the time on the recorder clock. The comparison works after you rename the meeting or move it to another project. Two devices can produce the same filename and size. During import, OpenMimi uses the content ID to prevent duplicates on the same connection. The browser does not send the list of other recordings or the Bluetooth identifier to the server.
 
 OpenMimi releases Bluetooth after it reads the list and after each download. The recorder can show **Disconnected** while you choose files or while OpenMimi saves them. The browser reconnects for the next download and can retry an interrupted transfer up to three times.
@@ -217,7 +219,11 @@ For Omi, select **Choose Omi and record**. Select your device in the browser. Th
 
 Imported words or minutes produce a ready meeting. Text-only records have `text/plain`, zero bytes and no R2 audio object. Audio with imported text skips speech and minutes generation. Audio alone uses the ordinary processing Workflow, including configured external providers, notification settings and possible charges. Re-transcribing later replaces imported text, minutes, translations and saved minutes versions. Backfills keep the source date and begin retention at import time.
 
-D1 deduplicates by principal, provider, source, kind and hashed external ID. A newer dated Pocket snapshot can fill missing material on a pristine meeting without public links. Edited records are preserved. Restore a trashed meeting to regain access. Permanent deletion retains a tombstone to prevent reimport. Restarting a sync preserves that protection. To intentionally forget a tombstone, disable the source, back up D1, verify the exact user, provider, source, kind and hashed external ID, and remove only that matching `state = 'tombstone'` row from `recorder_items` before enabling the source again.
+D1 deduplicates by principal, provider, source, kind and hashed external ID. A newer dated Pocket snapshot can fill missing material on a pristine meeting without public links. Edited records are preserved.
+
+Permanent deletion keeps a tombstone to prevent automatic imports. Restarting a sync preserves that protection. A manual DOWAY file import can replace its own tombstone after permanent deletion. The reservation and the replacement occur in one database operation. A meeting in Trash still exists and must be restored.
+
+For other sources, to intentionally forget a tombstone, disable the source and back up D1. Verify the exact user, provider, source, kind and hashed external ID. Remove only the matching `state = 'tombstone'` row from `recorder_items` before you enable the source again.
 
 Webhook snapshots and live chunks use private R2 staging. Successful jobs clear their staged data. The daily sweep handles abandoned uploads and staging older than 24 hours and removes job records older than seven days. Review failed jobs and R2 storage after enabling a source. A failed receipt can be retried. Successful receipts suppress replays during job retention.
 

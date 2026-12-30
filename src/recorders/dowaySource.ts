@@ -10,7 +10,7 @@ export function fileKey(file: Pick<DowayFile, "externalId" | "size">) {
   return file.externalId + ".mp3/" + file.size;
 }
 
-export type Imported = Map<string, Pick<DowayImportEntry, "id" | "folderId">>;
+export type Imported = Map<string, Pick<DowayImportEntry, "id" | "folderId" | "inTrash">>;
 
 export async function dowayHistory(signal: AbortSignal) {
   const history: Imported = new Map();
@@ -20,8 +20,10 @@ export async function dowayHistory(signal: AbortSignal) {
     const page = await recorderRequest<{ items: DowayImportEntry[]; next?: string }>(
       "/doway/imports" + cursor,
     );
-    for (const { id, folderId, filename, size } of page.items)
-      history.set(filename + "/" + size, { id, folderId });
+    for (const { id, folderId, filename, size, inTrash } of page.items) {
+      const key = filename + "/" + size;
+      if (!inTrash || !history.has(key)) history.set(key, { id, folderId, inTrash });
+    }
     cursor = page.next ? "?after=" + encodeURIComponent(page.next) : "";
   } while (cursor);
   return history;
