@@ -1,3 +1,4 @@
+import { manifests } from "../../shared/recorders/catalog";
 import { normalizeRecording } from "../../shared/recorders/normalize";
 import type { IngestResult, Manifest } from "../../shared/recorders/types";
 import { PART_SIZE } from "../../shared/uploads";
@@ -43,7 +44,7 @@ export async function reserve(
   s: Source,
   raw: Manifest,
   attempt: string,
-  authoritative = false,
+  { authoritative = false, origin }: { authoritative?: boolean; origin?: string } = {},
 ): Promise<Reservation> {
   await current(env, user, s);
   const g = guard(s);
@@ -127,6 +128,24 @@ export async function reserve(
   }
   if (meeting.folderId !== (s.folderId ?? null)) throw bad("Recorder destination changed.", 409);
   if (!authoritative && item.manifest_hash !== hash) throw bad("A different import is in progress.", 409);
+  // R2 closes the upload ID when it joins the parts. A new Bluetooth tab
+  // can finish saving the same verified file, but cannot write to another
+  // attempt's upload or receive its claim.
+  const policy = manifests[s.provider];
+  const reopened =
+    policy.bluetoothFiles && policy.hashedAudio && !s.bridgeHash && item.attempt?.startsWith("local/");
+  if (
+    origin &&
+    !authoritative &&
+    m.audio &&
+    item.claim_id &&
+    item.lease_until > now &&
+    (item.attempt === attempt || reopened) &&
+    (await env.FILES.head(audioKey(existing)))
+  ) {
+    await finish(env, user, s, existing, item.claim_id, m, [], origin);
+    return { status: "existing", id: existing };
+  }
   if (item.attempt !== attempt) return { status: "pending", id: existing, retryable: true };
   if (item.manifest_hash !== hash || !item.claim_id || item.lease_until <= now)
     throw bad("Upload manifest changed or expired.", 409);

@@ -1200,7 +1200,7 @@ test.each(["summary", "transcript"])(
           ...data,
         }),
         crypto.randomUUID(),
-        true,
+        { authoritative: true },
       );
     const meeting = await write(env, 1, kind === "summary" ? {} : { segments: [], summary });
     await env.DB.prepare(
@@ -1470,6 +1470,88 @@ test("DOWAY connections require consent and accept only local, content-identifie
   });
   expect((await call(root + "/" + connection.id, "DELETE", undefined, match(1))).status).toBe(204);
 });
+
+test.each(["missing metadata", "lost reply", "reopened tab", "wrong claim", "wrong size"])(
+  "DOWAY checks the stored MP3 after multipart completion with %s",
+  async (scenario) => {
+    const start = vi.fn();
+    const FILES = {
+      head: env.FILES.head.bind(env.FILES),
+      createMultipartUpload: env.FILES.createMultipartUpload.bind(env.FILES),
+      resumeMultipartUpload(key: string, uploadId: string) {
+        const upload = env.FILES.resumeMultipartUpload(key, uploadId);
+        return {
+          uploadPart: upload.uploadPart.bind(upload),
+          async complete(parts: R2UploadedPart[]) {
+            const object = await upload.complete(parts);
+            if (scenario === "lost reply" || scenario === "reopened tab") throw new Error("Lost reply");
+            if (scenario === "wrong claim" || scenario === "wrong size")
+              await env.FILES.put(key, new Uint8Array(scenario === "wrong size" ? 3 : 4), {
+                customMetadata: scenario === "wrong claim" ? { claim: "other" } : object.customMetadata,
+              });
+            // In production R2 can omit metadata from complete() even though head() has it.
+            return { size: object.size };
+          },
+        };
+      },
+    } as unknown as R2Bucket;
+    const who = person("retry-" + scenario.replaceAll(" ", "-") + "@test", {
+      ...access,
+      FILES,
+      PROCESS: { create: start } as unknown as Env["PROCESS"],
+    });
+    const { connection } = await result<Saved>(
+      who(root, "POST", {
+        provider: "doway",
+        label: "DOWAY",
+        paths: ["doway-gatt"],
+        options: { experimental: true, unofficial: true },
+      }),
+      201,
+    );
+    const path = "/recorders/" + connection.id,
+      post = path + "/import?project=";
+    const recording = {
+      provider: "doway",
+      kind: "files",
+      externalId: "b".repeat(64),
+      createdAt: 1700000000000,
+      audio: { filename: "20261230183407.mp3", contentType: "audio/mpeg", size: 4 },
+    };
+    const body = { recording, expectedFolderId: null, attempt: "first" };
+    const { id, claim } = await result<{ id: string; claim: string }>(who(post, "POST", body), 201);
+    const prefix = path + "/uploads/" + id;
+    const headers = { "X-Recorder-Claim": claim };
+    const part = await result(
+      who(prefix + "/parts/1?project=", "PUT", Uint8Array.of(73, 68, 51, 4), headers),
+    );
+    const again = { ...body, attempt: "new" };
+    expect(await result(who(post, "POST", again), 202)).not.toHaveProperty("claim");
+    const finish = await who(prefix + "/finish?project=", "POST", { recording, parts: [part] }, headers);
+    if (scenario === "wrong claim" || scenario === "wrong size") {
+      expect(finish.status).toBeGreaterThanOrEqual(400);
+      expect((await who(post, "POST", body)).ok).toBe(false);
+      expect(start).not.toHaveBeenCalled();
+      return;
+    }
+    if (scenario === "missing metadata") expect(finish.status).toBe(202);
+    else {
+      expect(finish.status).toBe(503);
+      expect(start).not.toHaveBeenCalled();
+      const changed = { ...body, recording: { ...recording, title: "Other" } };
+      expect((await who(post, "POST", changed)).status).toBe(409);
+      expect(await result(who(post, "POST", scenario === "reopened tab" ? again : body))).toEqual({
+        id,
+        status: "existing",
+      });
+    }
+    expect(await result(who(post, "POST", again))).toEqual({ id, status: "existing" });
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(await result(who("/recorders/doway/imports"))).toEqual({
+      items: [{ id, filename: recording.audio.filename, size: 4, folderId: null }],
+    });
+  },
+);
 
 test("DOWAY binds each file to its selected project and returns only the owner's saved recordings", async () => {
   const start = vi.fn();

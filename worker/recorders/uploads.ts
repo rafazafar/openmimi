@@ -82,6 +82,7 @@ uploads.post("/:source/import", authenticate, async (c) => {
     s,
     m,
     b.attempt == null ? crypto.randomUUID() : field(b.attempt),
+    { origin: new URL(c.req.url).origin },
   );
   return c.json(
     result,

@@ -65,7 +65,7 @@ export function uploadError(error: unknown) {
     ["configuration_changed", "stale_connection", "destination_forbidden"].includes(error.code ?? "")
     ? T("Check the project and try again.", "プロジェクトを確認して再試行してください。")
     : T(
-        "Import failed. Keep this page open to try again.",
-        "取り込みに失敗しました。このページを開いたまま再試行してください。",
+        "Bluetooth transfer complete. Retry to save this recording.",
+        "Bluetooth での受信は完了しました。録音の保存を再試行してください。",
       );
 }

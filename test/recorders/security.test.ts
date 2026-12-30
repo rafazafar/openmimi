@@ -124,7 +124,7 @@ test("verified newer snapshots only fill a missing field and never replace user 
         ...data,
       }),
       crypto.randomUUID(),
-      true,
+      { authoritative: true },
     );
   for (const [i, original] of [{ segments: [], summary }, {}, {}].entries()) {
     const { id } = await write(String(i), 2, original);

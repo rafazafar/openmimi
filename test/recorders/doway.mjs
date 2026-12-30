@@ -184,7 +184,7 @@ await withBrowser(async (browser) => {
     { filename: "20261228163222.mp3", size: 50809 * 144 + 40, id: "older", folderId: "release" },
   ];
   let historyFailed = false,
-    failAt = 1,
+    failAt,
     matchProject,
     delayUpload;
   const snapshot = async (name) => {
@@ -226,8 +226,10 @@ await withBrowser(async (browser) => {
       payloads.push(req.postDataJSON());
       matchProject = url.searchParams.get("project");
       assert.equal(matchProject, payloads.at(-1).expectedFolderId ?? "");
-      if (payloads.length === failAt)
+      if (payloads.length === 1)
         return route.fulfill({ status: 409, json: { code: "configuration_changed" } });
+      if (payloads.length === failAt)
+        return route.fulfill({ status: 409, json: { error: "Mismatched upload." } });
       return route.fulfill({
         status: 201,
         json: { status: "pending", id: "meeting" + payloads.length, claim: "local", partSize: 8 * 1024 ** 2 },
@@ -339,6 +341,7 @@ await withBrowser(async (browser) => {
   await mode("oem");
   await button("Retry import").click();
   await phase("retry");
+  await page.getByRole("alert").getByText("Check the project and try again.").waitFor();
   const opens = (await state()).opens;
   assert.equal(sources.length, 1);
   assert.deepEqual(sources[0].paths, ["doway-gatt"]);
@@ -444,6 +447,10 @@ await withBrowser(async (browser) => {
   failAt = payloads.length + 2;
   await button("Import 2 recordings").click();
   await phase("retry");
+  await page
+    .getByRole("alert")
+    .getByText("Bluetooth transfer complete. Retry to save this recording.")
+    .waitFor();
   const after = (await state()).reads;
   assert.deepEqual(after.slice(-2), ["20261230185252", "20261230183407"]);
   assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 3);

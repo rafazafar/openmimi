@@ -97,9 +97,16 @@ export async function completeUpload(
   const valid = Array.isArray(parts) && parts.every((p, i) => isPart(p, i + 1));
   if (!valid) throw bad("Bad list of parts.");
   // If an earlier attempt joined the parts and then lost its reply, the object is already there.
-  const object = (await env.FILES.head(audioKey(id))) ?? (await upload.complete(parts));
-  if (claim && object.customMetadata?.claim !== claim) throw bad("Mismatched upload.", 409);
-  if (object.size !== size) throw bad("The upload is incomplete. Delete it and try again.");
+  const key = audioKey(id);
+  let object = await env.FILES.head(key);
+  if (!object) {
+    const completed = await upload.complete(parts);
+    // Production R2 can omit custom metadata from complete(). Verify the stored
+    // object before committing a recorder upload, even on the first attempt.
+    object = claim ? await env.FILES.head(key) : completed;
+  }
+  if (claim && object?.customMetadata?.claim !== claim) throw bad("Mismatched upload.", 409);
+  if (object?.size !== size) throw bad("The upload is incomplete. Delete it and try again.");
 }
 /** Lines are numbered here. Speakers without a name keep their number. */
 export function readTranscript(b: Record<string, unknown>) {

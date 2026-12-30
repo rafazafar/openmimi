@@ -100,7 +100,7 @@ export async function ingest(
 ) {
   const origin =
     m.audio && !m.segments.length && !m.summary && env.APP_URL ? new URL(https(env.APP_URL)).origin : "";
-  const result = await reserve(env, user, s, m, attempt, true);
+  const result = await reserve(env, user, s, m, attempt, { authoritative: true });
   if (!body || !result.claim || !result.id || !m.audio) {
     await body?.cancel();
     return result;
@@ -211,7 +211,7 @@ export async function ingestPresignedAudio(
       !provisional.segments.length && !provisional.summary && env.APP_URL
         ? new URL(https(env.APP_URL)).origin
         : "";
-    const reserved = await reserve(env, user, s, provisional, attempt, true);
+    const reserved = await reserve(env, user, s, provisional, attempt, { authoritative: true });
     if (!reserved.claim || !reserved.id) {
       await body.cancel().catch(() => undefined);
       return reserved;
