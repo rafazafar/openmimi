@@ -440,9 +440,11 @@ await withBrowser(async (browser) => {
   await back();
   const beforeHome = (await state()).opens;
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await page.locator(".ways-grid").waitFor();
-  await page.getByRole("link", { name: "Recorders", exact: true }).click();
-  await page.locator("#choice-doway").click();
+  const shortcut = page.locator('.record-controls a[href="/recorders?device=doway"]');
+  await shortcut.waitFor();
+  assert.equal((await shortcut.innerText()).trim(), "Doway");
+  assert.equal((await state()).opens, beforeHome);
+  await shortcut.click();
   await button("Reconnect last recorder").waitFor();
   assert.equal((await state()).opens, beforeHome);
   await snapshot("remembered");

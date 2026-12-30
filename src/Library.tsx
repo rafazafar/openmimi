@@ -2,23 +2,15 @@ import { botPhase } from "./Runners";
 import { Confirm } from "./Confirm";
 import { lazy, Suspense, type DragEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { type ExportFormat, exportMeeting, EXPORTS } from "../shared/transcript";
-import {
-  type Folder,
-  folderHeight,
-  folderPath,
-  MAX_FOLDER_DEPTH,
-  type Usage,
-  type View,
-} from "../shared/library";
+import { type Folder, folderHeight, folderPath, MAX_FOLDER_DEPTH, type View } from "../shared/library";
 import { type MeetingListItem } from "../shared/meetings";
 import { meetingsApi } from "./api/meetings";
 import { libraryApi, type Where } from "./api/library";
 import { sharingApi } from "./api/sharing";
 import { reportsApi } from "./api/reports";
-import { TodaysEvents } from "./Calendar";
 import { inOrder, useWays } from "./New";
 import { Creator, needsAccounts, ShareDialog } from "./people";
-import { noProject, formatName, length, N, size, stateName, T, when, words } from "./prefs";
+import { noProject, formatName, length, N, stateName, T, when, words } from "./prefs";
 import { ProjectInfo } from "./Project";
 import { RecorderPromo } from "./recorders/RecorderPromo";
 import { useApp, useMeetings } from "./store";
@@ -515,7 +507,7 @@ type Dragged = ({ folder: string } | { meetings: string[] }) & {
   from: (string | null)[];
   /** Not everyone can open it. */ hidden: boolean;
 };
-const drag = (what: Dragged) => (e: DragEvent) => {
+export const drag = (what: Dragged) => (e: DragEvent) => {
   e.dataTransfer.setData(DRAG, JSON.stringify(what));
   e.dataTransfer.effectAllowed = "move";
 };
@@ -606,9 +598,72 @@ function useDrop(to: string | null | undefined) {
 }
 
 /* ---------- table ---------- */
-const kind = (type: string) =>
+export const kind = (type: string) =>
   type === "text/plain" ? "text" : type.startsWith("video/") ? "video" : "audio";
-type Kind = "all" | "folder" | "audio" | "video" | "text";
+export type Kind = "all" | "folder" | "audio" | "video" | "text";
+export function SelectionActions({
+  chosen,
+  clear,
+  children,
+}: {
+  chosen: MeetingListItem[];
+  clear: () => void;
+  children?: ReactNode;
+}) {
+  const actions = useActions(),
+    compact = useMedia("(max-width: 560px)"),
+    [exporting, setExporting] = useState(false),
+    mayChange = chosen.every((m) => m.level === 2);
+  const exportLabel = exporting
+      ? T("Exporting…", "書き出し中…")
+      : T("Export Markdown", "Markdown で書き出す"),
+    moveLabel = T("Move", "移動"),
+    deleteLabel = T("Delete", "削除");
+  return (
+    <div className="picked" role="toolbar" aria-label={T("Selected records", "選択した記録")}>
+      {children}
+      <div className="selection-count" aria-live="polite">
+        <b>{N(chosen.length, "selected", "selected", compact ? "件選択" : "件を選択中")}</b>
+        {!mayChange && <small>{T("View only", "閲覧のみ")}</small>}
+      </div>
+      <button
+        className="button"
+        aria-label={exportLabel}
+        title={exportLabel}
+        disabled={exporting || !chosen.length}
+        onClick={() => {
+          setExporting(true);
+          void actions.downloadMarkdown(chosen).finally(() => setExporting(false));
+        }}
+      >
+        <Icon n="download" />
+        <span>{exportLabel}</span>
+      </button>
+      <button
+        className="button"
+        aria-label={moveLabel}
+        title={moveLabel}
+        disabled={!mayChange || !chosen.length}
+        onClick={() => actions.askMove(chosen)}
+      >
+        <Icon n="folderMove" />
+        <span>{moveLabel}</span>
+      </button>
+      <button
+        className="button danger"
+        aria-label={deleteLabel}
+        title={deleteLabel}
+        disabled={!mayChange || !chosen.length}
+        onClick={() => actions.remove(chosen, clear)}
+      >
+        <Icon n="trash" />
+        <span>{deleteLabel}</span>
+      </button>
+      <IconButton icon="x" label={T("Clear selection", "選択を解除")} onClick={clear} />
+    </div>
+  );
+}
+
 function Table({
   folders,
   meetings,
@@ -618,10 +673,8 @@ function Table({
   meetings: MeetingListItem[];
   showPlace?: boolean;
 }) {
-  const actions = useActions(),
-    accounts = useApp().session.accounts,
+  const accounts = useApp().session.accounts,
     compact = useMedia("(max-width: 560px)"),
-    [exporting, setExporting] = useState(false),
     [only, setOnly] = useState<Kind>("all"),
     [oldest, setOldest] = useState(false),
     [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -641,8 +694,7 @@ function Table({
     return oldest ? l.reverse() : l;
   }, [meetings, only, oldest]);
   const places = only === "all" || only === "folder" ? folders : [],
-    chosen = shown.filter((m) => picked.has(m.id)),
-    mayChange = chosen.every((m) => m.level === 2);
+    chosen = shown.filter((m) => picked.has(m.id));
   const pick = (id: string, on: boolean) =>
     setPicked((p) => {
       const n = new Set(p);
@@ -650,52 +702,8 @@ function Table({
       else n.delete(id);
       return n;
     });
-  const exportLabel = exporting
-      ? T("Exporting…", "書き出し中…")
-      : T("Export Markdown", "Markdown で書き出す"),
-    moveLabel = T("Move", "移動"),
-    deleteLabel = T("Delete", "削除");
   const selection = chosen.length > 0 && (
-    <div className="picked" role="toolbar" aria-label={T("Selected records", "選択した記録")}>
-      <div className="selection-count" aria-live="polite">
-        <b>{N(chosen.length, "selected", "selected", compact ? "件選択" : "件を選択中")}</b>
-        {!mayChange && <small>{T("View only", "閲覧のみ")}</small>}
-      </div>
-      <button
-        className="button"
-        aria-label={exportLabel}
-        title={exportLabel}
-        disabled={exporting}
-        onClick={() => {
-          setExporting(true);
-          void actions.downloadMarkdown(chosen).finally(() => setExporting(false));
-        }}
-      >
-        <Icon n="download" />
-        <span>{exportLabel}</span>
-      </button>
-      <button
-        className="button"
-        aria-label={moveLabel}
-        title={moveLabel}
-        disabled={!mayChange}
-        onClick={() => actions.askMove(chosen)}
-      >
-        <Icon n="folderMove" />
-        <span>{moveLabel}</span>
-      </button>
-      <button
-        className="button danger"
-        aria-label={deleteLabel}
-        title={deleteLabel}
-        disabled={!mayChange}
-        onClick={() => actions.remove(chosen, () => setPicked(new Set()))}
-      >
-        <Icon n="trash" />
-        <span>{deleteLabel}</span>
-      </button>
-      <IconButton icon="x" label={T("Clear selection", "選択を解除")} onClick={() => setPicked(new Set())} />
-    </div>
+    <SelectionActions chosen={chosen} clear={() => setPicked(new Set())} />
   );
   return (
     <>
@@ -796,7 +804,7 @@ export const folderItems = (f: Folder, a: ReturnType<typeof useActions>): MenuIt
           run: () => a.deleteFolder(f),
         },
       ];
-const Private = () => (
+export const Private = () => (
   <span className="private" title={T("Private", "非公開")}>
     <Icon n="lock" size={13} />
   </span>
@@ -839,6 +847,46 @@ function FolderRow({
     </tr>
   );
 }
+export function MeetingMenu({ m, includeStar }: { m: MeetingListItem; includeStar?: boolean }) {
+  const a = useActions(),
+    edit = m.level === 2;
+  return (
+    <Menu
+      label={m.name}
+      items={[
+        !!includeStar && {
+          label: m.starred ? T("Remove star", "スターを外す") : T("Add star", "スターを付ける"),
+          icon: "star",
+          run: () => a.star("meetings", m.id, !m.starred),
+        },
+        edit && { label: T("Rename", "名前を変更"), icon: "edit", run: () => a.rename(m) },
+        edit && { label: T("Move", "移動"), icon: "folderMove", run: () => a.askMove([m]) },
+        shareItem(a, "meetings", m),
+        ...(m.status === "ready" || m.status === "summarizing"
+          ? [
+              null,
+              ...exportItems((f) => void a.download(m, f)),
+              m.contentType !== "text/plain" && m.contentType !== "video/link" && mediaItem(m),
+            ]
+          : []),
+        ...(edit
+          ? [
+              null,
+              {
+                label: T("Delete", "削除"),
+                icon: "trash" as const,
+                danger: true,
+                run: () => a.remove([m]),
+              },
+            ]
+          : []),
+      ]}
+    >
+      <IconButton icon="more" label={T(`More for ${m.name}`, `${m.name} のメニュー`)} />
+    </Menu>
+  );
+}
+
 function MeetingRow({
   compact,
   m,
@@ -904,34 +952,7 @@ function MeetingRow({
           )}
           <span className="tools">
             <Star on={m.starred} onChange={(x) => a.star("meetings", m.id, x)} />
-            <Menu
-              label={m.name}
-              items={[
-                edit && { label: T("Rename", "名前を変更"), icon: "edit", run: () => a.rename(m) },
-                edit && { label: T("Move", "移動"), icon: "folderMove", run: () => a.askMove([m]) },
-                shareItem(a, "meetings", m),
-                ...(m.status === "ready" || m.status === "summarizing"
-                  ? [
-                      null,
-                      ...exportItems((f) => void a.download(m, f)),
-                      m.contentType !== "text/plain" && m.contentType !== "video/link" && mediaItem(m),
-                    ]
-                  : []),
-                ...(edit
-                  ? [
-                      null,
-                      {
-                        label: T("Delete", "削除"),
-                        icon: "trash" as const,
-                        danger: true,
-                        run: () => a.remove([m]),
-                      },
-                    ]
-                  : []),
-              ]}
-            >
-              <IconButton icon="more" label={T(`More for ${m.name}`, `${m.name} のメニュー`)} />
-            </Menu>
+            <MeetingMenu m={m} />
           </span>
         </div>
       </td>
@@ -1073,14 +1094,14 @@ function TrashTable({ meetings }: { meetings: MeetingListItem[] }) {
     </>
   );
 }
-const Loading = () => (
+export const Loading = () => (
   <div className="skeleton" role="status" aria-label={T("Loading", "読み込み中")}>
     {Array.from({ length: 6 }, (_, i) => (
       <i key={i} />
     ))}
   </div>
 );
-const Failed = ({ text, retry }: { text: string; retry: () => void }) => (
+export const Failed = ({ text, retry }: { text: string; retry: () => void }) => (
   <div className="notice bad" role="alert">
     <Icon n="alert" />
     <p>{text}</p>
@@ -1090,7 +1111,7 @@ const Failed = ({ text, retry }: { text: string; retry: () => void }) => (
   </div>
 );
 
-function Rescued() {
+export function Rescued() {
   const { rescued, busy, sendSaved, dropSaved, show } = useApp();
   if (busy) return null;
   return rescued.map((r) => (
@@ -1126,18 +1147,10 @@ function Rescued() {
 }
 
 /* ---------- pages ---------- */
-const useTitle = (t: string) =>
+export const useTitle = (t: string) =>
   useEffect(() => {
     document.title = t ? `${t} · OpenMimi` : "OpenMimi";
   }, [t]);
-function greeting() {
-  const h = new Date().getHours();
-  return h < 5 || h >= 18
-    ? T("Good evening", "こんばんは")
-    : h < 12
-      ? T("Good morning", "おはようございます")
-      : T("Good afternoon", "こんにちは");
-}
 /** The lists that are not folders, with what to say when one is empty. */
 export const views = (): Record<
   View,
@@ -1186,7 +1199,7 @@ export const views = (): Record<
   },
 });
 /** Folders that belong in a view, next to its records. */
-const foldersIn = (view: View, all: Folder[], me?: string) =>
+export const foldersIn = (view: View, all: Folder[], me?: string) =>
   view === "starred"
     ? all.filter((f) => f.starred)
     : view === "mine"
@@ -1194,146 +1207,6 @@ const foldersIn = (view: View, all: Folder[], me?: string) =>
       : view === "shared"
         ? all.filter((f) => f.given)
         : [];
-
-export function Home() {
-  const [view, setView] = useState<View>("recent"),
-    { list, problem, retry } = useMeetings({ view }),
-    { version, folders, session } = useApp(),
-    places = foldersIn(view, folders ?? [], session.me?.id),
-    v = views(),
-    projects = (folders ?? []).filter((f) => f.root),
-    starred = projects.filter((f) => f.starred),
-    ways = useWays(),
-    [usage, setUsage] = useState<Usage | null>(null);
-  useTitle("");
-  useEffect(() => {
-    let stale = false;
-    reportsApi.usage().then(
-      (u) => {
-        if (!stale) setUsage(u);
-      },
-      () => undefined,
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version]);
-  return (
-    <div className="card home">
-      <div className="home-main">
-        <Rescued />
-        <h1>
-          <span aria-hidden="true">👋</span>
-          {greeting()}
-        </h1>
-        <p className="sub">
-          {T(
-            "Record or upload a meeting to get a transcript and minutes.",
-            "会議を録音またはアップロードすると、文字起こしと議事録を作成します。",
-          )}
-        </p>
-        <div className="ways-grid">
-          {ways.map((w) =>
-            w.run ? (
-              <button key={w.label} type="button" className={`way ${w.tone}`} onClick={w.run}>
-                <Icon n={w.icon} size={20} />
-                <span>
-                  {w.label}
-                  {w.hint && <small>{w.hint}</small>}
-                </span>
-              </button>
-            ) : (
-              <Off key={w.label} className="way" label={w.label} why={w.why}>
-                <Icon n={w.icon} size={20} />
-                <span>{w.label}</span>
-              </Off>
-            ),
-          )}
-          <RecorderPromo placement="shortcut" />
-        </div>
-        {projects.length > 0 && (
-          <>
-            <h2>{T("Starred projects", "スター付きプロジェクト")}</h2>
-            {starred.length ? (
-              <div className="quick">
-                {starred.map((f) => (
-                  <Link key={f.id} to={`/folders/${f.id}`} title={f.name}>
-                    <PlaceIcon project />
-                    <span>{f.name}</span>
-                    {f.everyone === 0 && <Private />}
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="quick-hint">
-                {T(
-                  "Star a project to open it from here and from the sidebar.",
-                  "プロジェクトにスターを付けると、ここやサイドバーからすぐに開けます。",
-                )}{" "}
-                <Link to="/records">{T("See projects", "プロジェクトを見る")}</Link>
-              </p>
-            )}
-          </>
-        )}
-        <h2>{T("Records", "記録")}</h2>
-        <div className="chips">
-          {(["recent", "starred", "mine", "shared"] as const).map((k) =>
-            v[k].personal && !session.accounts ? (
-              <Off key={k} className="chip" label={v[k].name} why={needsAccounts()}>
-                <Icon n={v[k].icon} size={14} />
-                {v[k].name}
-              </Off>
-            ) : (
-              <button
-                key={k}
-                type="button"
-                className={`chip ${k === view ? "on" : ""}`}
-                aria-pressed={k === view}
-                onClick={() => setView(k)}
-              >
-                <Icon n={v[k].icon} size={14} />
-                {v[k].name}
-              </button>
-            ),
-          )}
-        </div>
-        {problem && <Failed text={problem} retry={retry} />}
-        {list ? (
-          list.length || places.length ? (
-            <Table key={view} folders={places} meetings={list} showPlace />
-          ) : (
-            <Empty art={view === "recent" ? "wave" : v[view].icon} title={v[view].empty}>
-              {v[view].hint}
-            </Empty>
-          )
-        ) : (
-          !problem && <Loading />
-        )}
-      </div>
-      <aside>
-        <section className="usage">
-          <h2>{T("Workspace usage", "ワークスペースの利用状況")}</h2>
-          <dl>
-            <div>
-              <dt>{T("Transcribed", "文字起こし")}</dt>
-              <dd>{usage ? length(usage.seconds) : "--"}</dd>
-            </div>
-            <div>
-              <dt>{T("Records", "記録")}</dt>
-              <dd>{usage?.meetings ?? "--"}</dd>
-            </div>
-            <div>
-              <dt>{T("Storage used", "使用容量")}</dt>
-              <dd>{usage ? size(usage.bytes) : "--"}</dd>
-            </div>
-          </dl>
-        </section>
-        <TodaysEvents />
-        <RecorderPromo placement="sidebar" />
-      </aside>
-    </div>
-  );
-}
 
 function TreeItem({
   to,

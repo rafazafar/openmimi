@@ -3,32 +3,17 @@ import { Icon as Solar } from "@iconify/react/offline";
 import check from "@iconify-icons/solar/check-circle-bold";
 import warning from "@iconify-icons/solar/danger-circle-bold";
 import { gsap } from "gsap";
-import type { KnowledgeHit } from "../shared/knowledge";
 import { clock } from "../shared/transcript";
 import { Drawer } from "./Drawer";
 import { Sidebar, useFold } from "./Sidebar";
-import { type MeetingListItem } from "../shared/meetings";
-import { knowledgeApi } from "./api/knowledge";
-import { libraryApi } from "./api/library";
 import { useInstall } from "./install";
 import { Avatar } from "./people";
 import { MicrophoneSetup } from "./MicrophoneSetup";
-import { message, setPref, spokenName, T, usePrefs, when } from "./prefs";
+import { QuickFind } from "./QuickFind";
+import { setPref, spokenName, T, usePrefs } from "./prefs";
 import type { Recorder } from "./recorder";
 import { useApp } from "./store";
-import {
-  Dialog,
-  FileIcon,
-  go,
-  Icon,
-  IconButton,
-  Link,
-  Menu,
-  PlaceIcon,
-  useMedia,
-  useWide,
-  usePath,
-} from "./ui";
+import { Dialog, go, Icon, IconButton, Link, Menu, useMedia, useWide, usePath } from "./ui";
 
 export const Logo = () => (
   <span className="logo">
@@ -82,7 +67,7 @@ export function Shell({ children }: { children: ReactNode }) {
     path = usePath();
   useEffect(() => setOpen(false), [path, wide, rail]);
   return (
-    <div className={`shell ${wide && (folded || rail) ? "folded" : ""}`}>
+    <div className={`shell ${path === "/" ? "home-shell" : ""} ${wide && (folded || rail) ? "folded" : ""}`}>
       <TopBar open={open} onMenu={() => setOpen(true)} />
       {wide && <Sidebar folded={folded || rail} onFold={rail ? () => setOpen(true) : fold} />}
       {open && <NavigationDrawer close={() => setOpen(false)} />}
@@ -110,11 +95,18 @@ function TopBar({ open, onMenu }: { open: boolean; onMenu: () => void }) {
       <Link to="/" className="brand" aria-label="OpenMimi">
         <Logo />
       </Link>
-      <button type="button" className="find" onClick={() => show(<QuickFind />)}>
+      <button
+        type="button"
+        className="find"
+        title={T("Quick Find", "クイック検索")}
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+k Control+k"
+        onClick={() => show(<QuickFind />)}
+      >
         <Icon n="search" />
         <span>{T("Quick Find", "クイック検索")}</span>
-        <kbd>{mac ? "⌘" : "Ctrl"}</kbd>
-        <kbd>K</kbd>
+        <kbd aria-hidden="true">{mac ? "⌘" : "Ctrl"}</kbd>
+        <kbd aria-hidden="true">K</kbd>
       </button>
       <AccountBar />
     </header>
@@ -133,12 +125,21 @@ export function WorkspaceLogo({ size }: { size: number }) {
   );
 }
 export function AccountBar() {
+  const path = usePath();
   const { show, signOut, busy, session } = useApp(),
     prefs = usePrefs(),
     me = session.accounts ? session.me : null,
     install = useInstall();
   return (
     <div className="account">
+      {path === "/" && (
+        <IconButton
+          icon="calendar"
+          className="home-summary"
+          label={T("Workspace overview", "ワークスペースの概要")}
+          popoverTarget="home-overview"
+        />
+      )}
       <IconButton
         icon="help"
         label={T("Keyboard shortcuts", "キーボードショートカット")}
@@ -192,8 +193,9 @@ export function AccountBar() {
         <button
           type="button"
           className="workspace"
-          aria-label={T("Workspace and account", "ワークスペースとアカウント")}
+          title={T("Workspace and account", "ワークスペースとアカウント")}
         >
+          <i className="sr">{T("Workspace and account", "ワークスペースとアカウント")} </i>
           <WorkspaceLogo size={28} />
           <span>
             {session.workspace?.name ?? "OpenMimi"}
@@ -241,248 +243,6 @@ function Shortcuts() {
         </div>
       </dl>
     </Dialog>
-  );
-}
-
-type FindScope = "all" | "meetings" | "actions" | "decisions";
-const KIND_LABEL: Record<KnowledgeHit["kind"], [string, string]> = {
-  action: ["Action", "対応事項"],
-  deadline: ["Deadline", "期限"],
-  decision: ["Decision", "決定事項"],
-  question: ["Question", "確認事項"],
-  person: ["Person", "関係者"],
-  term: ["Term", "用語"],
-  risk: ["Risk", "リスク"],
-  scope: ["Scope", "対象範囲"],
-  overview: ["Update", "状況"],
-};
-
-/** Finds folders by name, meetings by title/minutes/transcript, and project knowledge entries. */
-export function QuickFind() {
-  const { show, folders, gone } = useApp(),
-    [q, setQ] = useState(""),
-    [scope, setScope] = useState<FindScope>("all"),
-    [project, setProject] = useState(""),
-    [speaker, setSpeaker] = useState(""),
-    [found, setFound] = useState<{
-      key: string;
-      list: MeetingListItem[];
-      knowledge: KnowledgeHit[];
-    } | null>(null),
-    [problem, setProblem] = useState(""),
-    list = useRef<HTMLUListElement>(null);
-  const query = q.trim(),
-    speakerQuery = speaker.trim(),
-    key = `${query}\0${project}\0${speakerQuery}`;
-  const roots = (folders ?? []).filter((f) => f.root);
-  useEffect(() => {
-    let stale = false;
-    const t = setTimeout(
-      () => {
-        const meetingsReq = libraryApi.search(query, {
-          folder: project || undefined,
-          speaker: speakerQuery || undefined,
-        });
-        const knowledgeReq =
-          query && !speakerQuery ? knowledgeApi.search(query, project || undefined) : Promise.resolve([]);
-        Promise.all([meetingsReq, knowledgeReq.catch(() => [] as KnowledgeHit[])]).then(
-          ([r, k]) => {
-            if (!stale) {
-              setFound({ key, list: r, knowledge: k });
-              setProblem("");
-            }
-          },
-          (e) => {
-            if (!stale) setProblem(message(e));
-          },
-        );
-      },
-      query || speakerQuery ? 200 : 0,
-    );
-    return () => {
-      stale = true;
-      clearTimeout(t);
-    };
-  }, [key, query, project, speakerQuery]);
-  const places =
-      query && scope === "all" && !project && !speakerQuery
-        ? (folders ?? []).filter((f) => f.name.toLowerCase().includes(query.toLowerCase()))
-        : [],
-    meetings =
-      scope === "all" || scope === "meetings"
-        ? (found?.list ?? []).filter((m) => !gone.has(m.id)).slice(0, query || speakerQuery ? 100 : 8)
-        : [],
-    knowledgeHits = (found?.knowledge ?? []).filter((k) => {
-      if (scope === "meetings") return false;
-      if (scope === "actions") return k.kind === "action" || k.kind === "deadline";
-      if (scope === "decisions") return k.kind === "decision" || k.kind === "risk" || k.kind === "question";
-      return true;
-    });
-  const step = (e: React.KeyboardEvent, by: number) => {
-    const all = [...(list.current?.querySelectorAll("a") ?? [])],
-      i = all.indexOf(document.activeElement as HTMLAnchorElement);
-    if (!all.length) return;
-    e.preventDefault();
-    if (i + by < 0) document.querySelector<HTMLElement>(".finder input")?.focus();
-    else all[Math.min(all.length - 1, i + by)]?.focus();
-  };
-  const close = () => show(null);
-  const meetingTarget = (m: MeetingListItem) => {
-    const params = query ? `?q=${encodeURIComponent(query)}` : "",
-      hash = m.matchAt != null ? `#t=${Math.floor(m.matchAt)}` : "";
-    return `/m/${m.id}${params}${hash}`;
-  };
-  return (
-    <Dialog
-      title={T("Quick Find", "クイック検索")}
-      wide
-      onClose={close}
-      onSubmit={() => {
-        if (found?.key === key) list.current?.querySelector("a")?.click();
-      }}
-    >
-      <div
-        className="finder"
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === "ArrowDown") step(e, 1);
-          if (e.key === "ArrowUp") step(e, -1);
-        }}
-      >
-        <label className="search">
-          <Icon n="search" />
-          <input
-            type="search"
-            aria-label={T(
-              "Search titles, minutes, transcripts and knowledge",
-              "タイトル・議事録・文字起こし・ナレッジを検索",
-            )}
-            placeholder={T(
-              "Search titles, minutes, transcripts and knowledge",
-              "タイトル・議事録・文字起こし・ナレッジを検索",
-            )}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </label>
-        <div className="finder-filters" role="group" aria-label={T("Filter search", "検索フィルター")}>
-          {(
-            [
-              ["all", T("All", "すべて")],
-              ["meetings", T("Meetings", "記録")],
-              ["actions", T("Actions", "対応事項")],
-              ["decisions", T("Decisions", "決定事項")],
-            ] as const
-          ).map(([v, label]) => (
-            <button
-              key={v}
-              type="button"
-              className={`finder-chip ${scope === v ? "on" : ""}`}
-              aria-pressed={scope === v}
-              onClick={() => setScope(v)}
-            >
-              {label}
-            </button>
-          ))}
-          {roots.length > 0 && (
-            <select
-              className="finder-select"
-              aria-label={T("Filter by project", "プロジェクトで絞り込む")}
-              value={project}
-              onChange={(e) => setProject(e.target.value)}
-            >
-              <option value="">{T("All projects", "すべてのプロジェクト")}</option>
-              {roots.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {(scope === "all" || scope === "meetings") && (
-            <input
-              type="search"
-              className="finder-speaker"
-              aria-label={T("Filter by speaker", "話者で絞り込む")}
-              placeholder={T("Speaker…", "話者…")}
-              value={speaker}
-              onChange={(e) => setSpeaker(e.target.value)}
-            />
-          )}
-        </div>
-        {problem && (
-          <p role="alert" className="problem">
-            {problem}
-          </p>
-        )}
-        {!query && !speakerQuery && meetings.length > 0 && <p className="list-head">{T("Recent", "最近")}</p>}
-        <ul ref={list} aria-busy={found?.key !== key}>
-          {places.map((f) => (
-            <li key={f.id}>
-              <Link to={`/folders/${f.id}`} onClick={close}>
-                <PlaceIcon project={f.root} />
-                <span className="name">{f.name}</span>
-              </Link>
-            </li>
-          ))}
-          {knowledgeHits.map((k) => (
-            <li key={`k-${k.projectId}-${k.id}`}>
-              <Link to={`/folders/${k.projectId}/knowledge#entry=${k.id}`} onClick={close}>
-                <Icon n={k.kind === "action" || k.kind === "deadline" ? "todo" : "spark"} />
-                <span className="name">
-                  <span className="kind-tag">{T(KIND_LABEL[k.kind][0], KIND_LABEL[k.kind][1])}</span>{" "}
-                  {k.title}
-                  {(k.detail || k.owner || k.due) && (
-                    <span className="match">
-                      {[k.projectName, k.owner, k.due, k.detail].filter(Boolean).join(" · ")}
-                    </span>
-                  )}
-                </span>
-                <span className="meta">{when(k.at)}</span>
-              </Link>
-            </li>
-          ))}
-          {meetings.map((m) => (
-            <li key={m.id}>
-              <Link to={meetingTarget(m)} onClick={close}>
-                <FileIcon type={m.contentType} />
-                <span className="name">
-                  {m.name}
-                  {m.match && (
-                    <span className="match">
-                      {m.matchAt != null && <span className="at-badge">{clock(m.matchAt)}</span>}{" "}
-                      {around(m.match, query)}
-                    </span>
-                  )}
-                </span>
-                <span className="meta">{when(m.createdAt)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {(query || speakerQuery) &&
-          found?.key === key &&
-          !places.length &&
-          !meetings.length &&
-          !knowledgeHits.length && (
-            <p className="none">{T("No results found.", "一致する記録がありません。")}</p>
-          )}
-      </div>
-    </Dialog>
-  );
-}
-/** Shows the words around a search hit, because the hit may be far into a long paragraph. */
-function around(text: string, query: string) {
-  const at = text.toLowerCase().indexOf(query.toLowerCase());
-  if (at < 0) return text;
-  const from = Math.max(0, at - 24);
-  return (
-    <>
-      {from > 0 && "…"}
-      {text.slice(from, at)}
-      <mark>{text.slice(at, at + query.length)}</mark>
-      {text.slice(at + query.length, at + query.length + 80)}
-    </>
   );
 }
 

@@ -64,6 +64,123 @@ async function workspace(browser, mobile) {
   return { page, errors, meeting, jobs };
 }
 
+async function quickFind(page, mobile) {
+  const finder = page.locator(".finder"),
+    query = finder.getByRole("combobox", { name: /Search titles/ }),
+    hits = finder.locator("#find-results [role=option]"),
+    scopes = finder.getByRole("group", { name: "Search categories" }),
+    filters = finder.getByRole("button", { name: "Filters", exact: true });
+  const clickScope = (name) => scopes.getByRole("button", { name, exact: true }).click();
+  const results = async (n) => {
+    await finder.locator('[aria-busy="false"]').waitFor({ state: "attached" });
+    assert.equal(await hits.count(), n);
+  };
+  const record = homeFixtures()["/api/meetings"][0];
+  let release,
+    failures = 0;
+  const slow = new Promise((resolve) => {
+    release = resolve;
+  });
+  const requests = [];
+  await page.route("**/api/meetings?*q=*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(Object.fromEntries(params));
+    const text = params.get("q");
+    if (text === "old") await slow;
+    if (text === "offline" && !failures++)
+      return route.fulfill({ status: 503, json: { error: "Try again" } });
+    return route.fulfill({
+      json:
+        text === "missing"
+          ? []
+          : [
+              {
+                ...record,
+                name: "Meeting " + text,
+                match: "The meeting notes are ready",
+                matchAt: 14.8,
+                matchSpeaker: "Aya",
+              },
+            ],
+    });
+  });
+  await page.route("**/api/knowledge?*", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    return route.fulfill({
+      json:
+        q === "notes"
+          ? ["action", "decision"].map((kind) => ({
+              id: kind,
+              projectId: "project",
+              projectName: "Design",
+              kind,
+              title: kind + " notes",
+              at: Date.now(),
+            }))
+          : [],
+    });
+  });
+  await page.goto(origin);
+  const trigger = page.locator(".topbar .find");
+  await trigger.waitFor();
+  if (mobile) await trigger.tap();
+  else await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  await query.waitFor();
+  assert(await query.evaluate((el) => el === document.activeElement));
+  await results(3);
+  assert.equal(await finder.locator("#find-fields").isVisible(), false);
+  const old = page.waitForRequest("**/api/meetings?q=old");
+  await query.fill("old");
+  await old;
+  await query.fill("notes");
+  await results(3);
+  release();
+  await hits.first().locator(".hit-time").getByText("00:14").waitFor();
+  assert.match(await hits.first().innerText(), /Aya/);
+  assert.equal(await hits.first().locator("mark").count(), 2);
+  assert.equal(await hits.first().getAttribute("href"), "/m/0?q=notes#t=14");
+  await query.press("ArrowUp");
+  assert.equal(await query.getAttribute("aria-activedescendant"), "find-result-2");
+  await query.press("ArrowDown");
+  assert.equal(await query.getAttribute("aria-activedescendant"), "find-result-0");
+  await clickScope("Decisions");
+  await results(1);
+  assert.equal(await hits.first().getAttribute("href"), "/folders/project/knowledge#entry=decision");
+  await clickScope("Actions");
+  await results(1);
+  assert.match(await hits.first().innerText(), /action notes/);
+  await clickScope("All");
+  await filters.click();
+  await finder.getByRole("combobox", { name: "Filter by project" }).selectOption("project");
+  await finder.getByRole("textbox", { name: "Filter by speaker" }).fill("Aya");
+  await results(1);
+  assert.deepEqual(requests.at(-1), { q: "notes", folder: "project", speaker: "Aya" });
+  await filters.click();
+  await query.press("Enter");
+  await page.waitForURL(origin + "/m/0?q=notes#t=14");
+  await page.locator(".transcript li").first().waitFor();
+  await page.goBack();
+  await query.waitFor();
+  assert.equal(await query.inputValue(), "notes");
+  await results(1);
+  await finder.getByRole("button", { name: "Clear speaker filter" }).click();
+  await results(3);
+  await finder.getByRole("button", { name: "Clear project filter" }).click();
+  await query.fill("missing");
+  await finder.getByText("No results found").waitFor();
+  await query.fill("offline");
+  await finder.getByRole("button", { name: "Try again" }).click();
+  await results(1);
+  await finder.getByRole("button", { name: "Clear search" }).click();
+  await results(3);
+  await page.keyboard.press("Escape");
+  await finder.waitFor({ state: "detached" });
+  await trigger.click();
+  assert.equal(await query.inputValue(), "");
+  await page.keyboard.press("Escape");
+  assert(await trigger.evaluate((el) => el === document.activeElement));
+}
+
 async function selectMeetings(page, mobile) {
   await page.goto(origin + "/");
   const checkbox = (name) => page.getByRole("checkbox", { name, exact: true });
@@ -86,7 +203,11 @@ async function selectMeetings(page, mobile) {
   assert(await all.evaluate((el) => el.indeterminate));
   const actions = page.getByRole("toolbar", { name: "Selected records" });
   const toolbar = await actions.boundingBox();
-  assert(toolbar.y + toolbar.height <= initialY, "The selection bar must stay above the first record.");
+  const scroller = await page.locator(".home-main").boundingBox();
+  assert(
+    mobile ? toolbar.y >= scroller.y + scroller.height : toolbar.y + toolbar.height <= scroller.y,
+    "The selection bar must stay outside the scrollable list.",
+  );
   for (const name of ["Export Markdown", "Move", "Delete", "Clear selection"]) {
     const button = actions.getByRole("button", { name, exact: true });
     assert(await button.isVisible());
@@ -98,9 +219,9 @@ async function selectMeetings(page, mobile) {
   await toggle(second, 41, 41);
   assert(await second.isChecked());
   await toggle(all, 41, 3);
-  assert.equal(await page.locator("td.tick input:checked").count(), 3);
+  assert.equal(await page.locator(".record-row .tick input:checked").count(), 3);
   await toggle(all, 3, 41);
-  assert.equal(await page.locator("td.tick input:checked").count(), 0);
+  assert.equal(await page.locator(".record-row .tick input:checked").count(), 0);
   if (mobile) {
     // All data requests in this test are local fixtures, including Trash and Undo.
     await toggle(first, 41, 3);
@@ -114,7 +235,7 @@ async function selectMeetings(page, mobile) {
     await page.getByRole("button", { name: "Dismiss", exact: true }).tap();
     await page.locator(".toast").waitFor({ state: "hidden" });
   }
-  await page.locator('td.name a[href="/m/0"]').click();
+  await page.locator('a.record-link[href="/m/0"]').click();
   await page.locator(".transcript li").first().waitFor();
 }
 
@@ -242,7 +363,7 @@ async function drawer(page, mobile) {
   assert.equal(await nav.getByRole("link", { name: "Design" }).count(), 0);
   await nav.getByRole("link", { name: "Home", exact: true }).click();
   await closed();
-  await page.locator(".ways-grid").waitFor();
+  await page.locator(".record-controls").waitFor();
   if (mobile) {
     await hamburger.tap();
     await active();
@@ -296,6 +417,7 @@ await withBrowser(async (browser) => {
   for (const mobile of [true, false]) {
     const ctx = await workspace(browser, mobile);
     const { page, errors } = ctx;
+    await quickFind(page, mobile);
     await selectMeetings(page, mobile);
     await drawer(page, mobile);
     if (mobile) {
@@ -310,4 +432,6 @@ await withBrowser(async (browser) => {
     await page.close();
   }
 });
-console.log("Meeting selection, navigation, language controls and playback with messages passed.");
+console.log(
+  "Quick Find, meeting selection, navigation, language controls and playback with messages passed.",
+);

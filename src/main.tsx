@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { SharedPage } from "./SharedPage";
 import "./styles.css";
+import "./home.css";
+import "./quick-find.css";
 
 /** A public link opens one record on its own, without the rest of the app. */
 const link = /^\/p\/([^/]+)\/?$/.exec(location.pathname)?.[1];

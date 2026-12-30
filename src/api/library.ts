@@ -6,7 +6,7 @@ import { type MeetingListItem } from "../../shared/meetings";
 import { call, read } from "./transport";
 
 /** A list of records: one of the views, or one folder, where null is outside any project. */
-export type Where = { view: View } | { folder: string | null };
+export type Where = { view: View; project?: string | null } | { folder: string | null };
 
 export const libraryApi = {
   search: (q: string, filter?: { folder?: string; speaker?: string }) => {
@@ -16,10 +16,14 @@ export const libraryApi = {
     if (filter?.speaker) params.set("speaker", filter.speaker);
     return read<MeetingListItem[]>(`/meetings?${params}`);
   },
-  list: (w: Where) =>
-    read<MeetingListItem[]>(
-      "view" in w ? `/meetings?view=${w.view}` : `/meetings?folder=${encodeURIComponent(w.folder ?? "none")}`,
-    ),
+  list: (w: Where) => {
+    const params = new URLSearchParams();
+    if ("view" in w) {
+      params.set("view", w.view);
+      if (w.project !== undefined) params.set("project", w.project ?? "none");
+    } else params.set("folder", w.folder ?? "none");
+    return read<MeetingListItem[]>(`/meetings?${params}`);
+  },
   restore: (id: string) => call(`/trash/${id}/restore`, "POST"),
   removeForever: (id: string) => call(`/trash/${id}`, "DELETE"),
   folders: () => read<Folder[]>("/folders"),

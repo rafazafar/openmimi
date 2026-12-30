@@ -28,6 +28,10 @@ await withBrowser(async (browser) => {
       const { pathname, search } = new URL(route.request().url());
       if (pathname.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + pathname });
       if (pathname === "/api/recorders") requests++;
+      if (pathname === "/api/meetings" && search === "?view=recent&project=none")
+        return route.fulfill({ json: [] });
+      if (pathname === "/api/meetings" && search === "?view=shared&project=project")
+        return route.fulfill({ json: [{ ...fixtures[pathname][0], level: 1 }] });
       if (pathname.startsWith("/api/"))
         return route.fulfill({ json: search === "?view=starred" ? [] : (fixtures[pathname] ?? []) });
       return route.fulfill({ path: "dist/index.html" });
@@ -39,43 +43,97 @@ await withBrowser(async (browser) => {
         scale: "css",
         path: process.env.SHOTS + "/" + name + ".png",
       });
-    const promo = page.locator(".home a[href='/recorders']:visible");
+    const shortcut = page.locator('.record-controls a[href="/recorders"]'),
+      promo = page.locator("#home-overview .recorder-card"),
+      record = page.locator(".start-record"),
+      choices = page.locator(".record-choice");
     await page.goto(origin);
-    await promo.waitFor();
+    await shortcut.waitFor();
+    await promo.waitFor({ state: "attached" });
     assert.equal(requests, 1);
-    await page
-      .locator(".ways-grid button")
-      .filter({ hasText: /^Send meeting bot$/ })
-      .waitFor();
-    const actions = await page.locator(".ways-grid button.way").allTextContents();
-    assert.deepEqual(
-      actions,
-      mobile
-        ? ["Instant record", "Upload file", "Send meeting bot", "Transcribe URL"]
-        : [
-            "Instant record",
-            "Upload & transcribe",
-            "Send meeting bot",
-            "Record tab audio",
-            "Transcribe from URL",
-            "Record screen",
-          ],
-    );
-    assert.equal(await page.locator(".ways-grid .off").count(), 0);
+    assert.equal(await choices.count(), 0);
     await snap(mobile ? "mobile" : "desktop");
+    await record.click();
+    const available = [
+      "Send a meeting bot",
+      ...(mobile ? [] : ["Record tab audio", "Record the screen"]),
+      "Record with microphone",
+      "Upload a file",
+      "Transcribe from a URL",
+      "Import from a recorder",
+    ];
+    await choices.filter({ hasText: /^Send a meeting bot$/ }).waitFor();
+    assert.deepEqual(await choices.allTextContents(), available);
+    assert.equal(await page.locator(".record-choice:disabled").count(), 0);
+    await snap(mobile ? "sheet" : "chooser");
+    await page.keyboard.press("End");
+    assert(await choices.last().evaluate((el) => el === document.activeElement));
+    await page.keyboard.press("ArrowDown");
+    assert(await choices.first().evaluate((el) => el === document.activeElement));
+    await page.keyboard.press("Escape");
+    assert(await record.evaluate((el) => el === document.activeElement));
+    const project = page.locator(".home > .project-filter select"),
+      rows = page.locator(".home .record-row"),
+      tabs = page.locator(".home-tabs");
+    await project.selectOption("none");
+    await page.getByText("No matching recordings").waitFor();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await rows.last().waitFor();
+    await page.locator(".record-sort").click();
+    assert.equal(await rows.first().locator("b").first().innerText(), "Team sync");
+    await page.locator(".record-sort").click();
+    await project.selectOption("project");
+    await page.locator("button.record-shortcut").click();
+    assert.equal(await page.getByRole("combobox", { name: "Save to" }).inputValue(), "project");
+    await page.keyboard.press("Escape");
+    await tabs.getByText(mobile ? "Shared" : "Shared with me", { exact: true }).click();
+    await rows.first().locator("input").check();
+    const selection = page.getByRole("toolbar", { name: "Selected records" });
+    await selection.getByText("View only").waitFor();
+    assert(await selection.getByRole("button", { name: "Delete" }).isDisabled());
+    assert(await selection.getByRole("button", { name: "Move" }).isDisabled());
+    await tabs.getByText("Recent").click();
+    await record.waitFor();
+    await project.selectOption("");
+    if (mobile) {
+      await page.getByRole("button", { name: "Select", exact: true }).click();
+      assert(await selection.getByRole("button", { name: "Export Markdown" }).isDisabled());
+      await rows.first().locator(".record-link").tap();
+      assert(await rows.first().locator("input").isChecked());
+      await page.getByRole("button", { name: "Done", exact: true }).tap();
+      await record.waitFor();
+    } else {
+      await page.locator(".home-columns select").selectOption("video");
+      await page.getByText("No matching recordings").waitFor();
+      await page.getByRole("button", { name: "Clear filters" }).click();
+    }
     for (const width of mobile ? [320, 375, 493, 820] : [1101, 1100, 1024, 821, 390, 1440]) {
       await page.setViewportSize({ width, height: 800 });
-      await page.locator(width <= 1100 ? ".ways-grid a" : ".home aside .recorder-card").waitFor();
-      assert.equal(await promo.count(), 1);
+      const compact = width <= 820;
+      await page.locator(".home-columns").waitFor({ state: compact ? "detached" : "visible" });
+      assert.equal(await shortcut.count(), 1);
       assert.ok(
         await page
-          .locator(".ways-grid .way:visible")
-          .evaluateAll((ways) => ways.every((w) => w.scrollWidth <= w.clientWidth && w.clientHeight >= 44)),
+          .locator(".record-controls > *")
+          .evaluateAll(
+            (ways) =>
+              ways.length === 3 &&
+              ways.every((w) => w.scrollWidth <= w.clientWidth && w.getBoundingClientRect().height >= 44),
+          ),
       );
-      if (mobile) assert.equal((await page.locator(".ways-grid").boundingBox()).height, 160);
+      assert.equal(
+        (await page.locator(".record-row").first().boundingBox()).height,
+        width <= 368 ? 56 : compact ? 58 : 52,
+      );
+      assert(await page.locator(".home").evaluate((el) => el.scrollWidth <= el.clientWidth));
       await snap((mobile ? "phone-" : "window-") + width);
     }
-    await promo.focus();
+    await page.locator(".home-summary").click();
+    await promo.waitFor();
+    await page.locator("#home-overview .usage").getByText("47").waitFor();
+    await page.keyboard.press("Escape");
+    await promo.waitFor({ state: "hidden" });
+    await shortcut.focus();
     await page.keyboard.press("Enter");
     await page.locator(".recorders h1").waitFor();
     const cards = page.locator(".recorder-art img");
@@ -108,23 +166,40 @@ await withBrowser(async (browser) => {
       await page.locator("#choice-hidock").waitFor();
     }
     await page.goBack();
-    await promo.waitFor();
+    await shortcut.waitFor();
     await page.goto(origin + "/records/recent");
     await page.getByRole("button", { name: "New Recording" }).click();
-    assert.deepEqual(await page.getByRole("menuitem").allTextContents(), actions);
+    assert.deepEqual(
+      await page.getByRole("menuitem").allTextContents(),
+      mobile
+        ? ["Instant record", "Upload file", "Send meeting bot", "Transcribe URL"]
+        : [
+            "Instant record",
+            "Upload & transcribe",
+            "Send meeting bot",
+            "Record tab audio",
+            "Transcribe from URL",
+            "Record screen",
+          ],
+    );
     await page.evaluate(() =>
       localStorage.setItem("openmimi-prefs", JSON.stringify({ lang: "ja", theme: "dark" })),
     );
     await page.setViewportSize({ width: mobile ? 320 : 1150, height: 800 });
     await page.getByRole("menu").waitFor({ state: "detached" });
     await page.goto(origin);
-    await promo.waitFor();
+    await shortcut.waitFor();
     await snap(mobile ? "mobile-ja" : "desktop-ja");
+    await record.click();
+    await choices.filter({ hasText: "マイクで録音" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".home-summary").click();
+    await promo.waitFor();
     await page.locator(".home .icon-button[aria-label='レコーダーの案内を閉じる']:visible").click();
     assert.equal(await promo.count(), 0);
     const beforeReload = requests;
     await page.reload();
-    await page.locator(".ways-grid").waitFor();
+    await shortcut.waitFor();
     assert.equal(requests, beforeReload);
     assert.equal(await promo.count(), 0);
     assert.deepEqual(errors, []);

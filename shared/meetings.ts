@@ -34,6 +34,7 @@ export type MeetingListItem = Access & {
   match: string | null;
   /** Timestamp in seconds of the matching transcript segment, when searching. */
   matchAt?: number | null;
+  matchSpeaker?: string | null;
 };
 export type Meeting = Omit<MeetingListItem, "match"> & {
   error: string | null;

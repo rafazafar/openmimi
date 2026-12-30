@@ -105,20 +105,23 @@ await withBrowser(async (browser) => {
     ]) {
       fixtures["/api/runners/meet"] = { status };
       await page.goto(origin);
+      await page.locator(".start-record").click();
       await page.getByText(label).click();
       await page.locator(".runner-form").waitFor();
     }
     fixtures["/api/runners/meet"] = { status: "available" };
     await page.goto(origin);
+    await page.locator(".start-record").click();
     const send = page
-      .locator(".ways-grid button")
-      .filter({ hasText: ja ? /^会議にボットを送る$/ : /^Send meeting bot$/ });
+      .locator(".record-choice")
+      .filter({ hasText: ja ? /^会議にボットを送る$/ : /^Send a meeting bot$/ });
     await send.waitFor();
     fixtures["/api/runners/meet"] = { status: "busy" };
     await send.click();
     await page.locator(".runner-form").waitFor();
     fixtures["/api/runners/meet"] = { status: "available" };
     await page.goto(origin);
+    await page.locator(".start-record").click();
     await send.click();
     await page.locator(".url-box").fill("https://meet.google.com/abc-defg-hij");
     await page

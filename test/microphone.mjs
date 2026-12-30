@@ -56,7 +56,10 @@ await withBrowser(
     await bar.waitFor();
     await page.clock.fastForward(29 * 60_000);
     assert.equal(await popup.count(), 0);
-    await page.getByText("Instant record", { exact: true }).click();
+    await page.getByRole("button", { name: "Record", exact: true }).click();
+    await page.locator(".record-chooser").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.calls), []);
+    await page.getByRole("button", { name: "Record with microphone", exact: true }).click();
     await page.clock.fastForward(60_100);
     assert.equal(await popup.count(), 0);
     await page.getByText("Cancel", { exact: true }).click();

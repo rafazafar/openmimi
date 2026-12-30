@@ -23,10 +23,11 @@ export function RecordersPage() {
     catalog = useCatalog(true, true),
     data = catalog?.data;
   const { session, show, changed, dialog, say } = useApp();
-  const [selection, select] = useState<Provider>();
+  const fromShortcut = new URLSearchParams(location.search).get("device") === "doway";
+  const [selection, select] = useState<Provider | undefined>(fromShortcut ? "doway" : undefined);
   const [method, choose] = useState<Method>();
   const [adding, setAdding] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(fromShortcut);
   const [locked, setLocked] = useState(false);
   const [working, setWorking] = useState<string>();
   const [created, setCreated] = useState<string>();

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { type Session } from "../shared/accounts";
 import { VIEWS, type View } from "../shared/library";
 import { accountApi } from "./api/account";
@@ -6,7 +6,9 @@ import { ApiError } from "./api/transport";
 import { type Where } from "./api/library";
 import { AskPage } from "./Ask";
 import { EventsPage, IntegrationsPage } from "./Calendar";
-import { Home, ProjectsPage, Records } from "./Library";
+import { useFindReturn } from "./QuickFind";
+import { Home } from "./Home";
+import { Loading, ProjectsPage, Records } from "./Library";
 import { MeetingPage } from "./Meeting";
 import { RecordingPage, UploadDialog } from "./New";
 import { message, T, usePrefs } from "./prefs";
@@ -165,6 +167,7 @@ function Login({ onDone }: { onDone: () => void }) {
 }
 
 function Platform() {
+  useFindReturn();
   const path = usePath(),
     { busy, show, dialog, folders, recorder, session } = useApp(),
     [dragging, setDragging] = useState(false);
@@ -202,7 +205,9 @@ function Platform() {
       </Shell>
     ) : area === "recorders" && !rest ? (
       <Shell>
-        <RecordersPage />
+        <Suspense fallback={<Loading />}>
+          <RecordersPage />
+        </Suspense>
       </Shell>
     ) : area === "integrations" && !rest ? (
       <Shell>

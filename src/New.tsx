@@ -693,7 +693,14 @@ export function UploadDialog({
   );
 }
 
-type Way = { hint?: string; label: string; icon: IconName; tone: string; run?: () => void; why?: string };
+type Way = {
+  hint?: string;
+  label: string;
+  icon: IconName;
+  id: "mic" | "upload" | "bot" | "tab" | "url" | "screen";
+  run?: () => void;
+  why?: string;
+};
 
 /** Home and the New Recording menu share the same actions. */
 export function useWays(folder: string | null = null) {
@@ -707,14 +714,14 @@ export function useWays(folder: string | null = null) {
   const showSharing = canShareSound || !mobile;
   const ways: Way[] = [
     {
-      tone: "blue",
+      id: "mic",
       icon: "mic",
       label: T("Instant record", "すぐに録音"),
       why,
       run: run(<RecordDialog folder={folder} />),
     },
     {
-      tone: "green",
+      id: "upload",
       icon: "fileUp",
       label: mobile
         ? T("Upload file", "アップロード")
@@ -723,7 +730,7 @@ export function useWays(folder: string | null = null) {
       run: run(<UploadDialog folder={folder} />),
     },
     {
-      tone: "red",
+      id: "bot",
       icon: "bot",
       label: botLabel(),
       hint: runner.hint,
@@ -733,7 +740,7 @@ export function useWays(folder: string | null = null) {
   ];
   if (showSharing)
     ways.push({
-      tone: "red",
+      id: "tab",
       icon: "wave",
       label: T("Record tab audio", "タブの音声を録音"),
       why: canShareSound
@@ -742,14 +749,14 @@ export function useWays(folder: string | null = null) {
       run: canShareSound ? run(<RecordDialog folder={folder} sound="both" />) : undefined,
     });
   ways.push({
-    tone: "red",
+    id: "url",
     icon: "play2",
     label: mobile ? T("Transcribe URL", "URLを指定") : T("Transcribe from URL", "URLから文字起こし"),
     run: () => show(<LinkDialog folder={folder} />),
   });
   if (showSharing)
     ways.push({
-      tone: "orange",
+      id: "screen",
       icon: "screen",
       label: T("Record screen", "画面を録画"),
       why: canShareSound

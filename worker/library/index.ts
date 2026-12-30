@@ -71,7 +71,11 @@ library.get("/meetings", async (c) => {
   if (folder !== undefined)
     return c.json(await listMeetings(c.env.DB, r, { folder: folder === "none" ? null : folder }));
   if (!(VIEWS as readonly string[]).includes(view)) throw bad("Unknown list.");
-  return c.json(await listMeetings(c.env.DB, r, { view: view as View }));
+  const project = c.req.query("project");
+  if (project !== undefined && project !== "none") needFolder(r, project, 1);
+  return c.json(
+    await listMeetings(c.env.DB, r, { view: view as View, project: project === "none" ? null : project }),
+  );
 });
 
 for (const kind of ["folder", "meeting"] as const) {

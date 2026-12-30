@@ -119,7 +119,7 @@ export async function listMeetings(
   db: D1Database,
   r: Reach,
   what:
-    | { view: View }
+    | { view: View; project?: string | null }
     | { folder: string | null }
     | { under: string }
     | { find: string; from?: number; before?: number; offset?: number; folder?: string; speaker?: string },
@@ -131,10 +131,20 @@ export async function listMeetings(
         .bind(r.user.id, r.sql, ...more)
         .all<Raw<MeetingListItem>>()
     ).results.map(tidy(r));
-  if ("view" in what)
+  if ("view" in what) {
+    // Apply the project to the whole view, before the 500-record limit.
+    const project = what.project,
+      filter =
+        project === undefined
+          ? ""
+          : project === null
+            ? " AND m.folder_id IS NULL"
+            : " AND m.folder_id IN (SELECT value FROM json_each(?3))";
     return run(
-      `SELECT ${COLS}, NULL AS match, NULL AS matchAt FROM ${FROM} WHERE ${VIEW[what.view]} AND ${LEVEL} >= ${what.view === "trash" ? 2 : 1} ORDER BY ${what.view === "trash" ? "m.deleted_at" : "m.created_at"} DESC LIMIT 500`,
+      `SELECT ${COLS}, NULL AS match, NULL AS matchAt FROM ${FROM} WHERE ${VIEW[what.view]}${filter} AND ${LEVEL} >= ${what.view === "trash" ? 2 : 1} ORDER BY ${what.view === "trash" ? "m.deleted_at" : "m.created_at"} DESC LIMIT 500`,
+      ...(typeof project === "string" ? [JSON.stringify(folderAndInside(r, project))] : []),
     );
+  }
   if ("folder" in what && !("find" in what))
     return run(
       `SELECT ${COLS}, NULL AS match, NULL AS matchAt FROM ${FROM} WHERE m.deleted_at IS NULL AND m.folder_id IS ?3 AND ${LEVEL} > 0 ORDER BY m.created_at DESC LIMIT 500`,
@@ -147,15 +157,19 @@ export async function listMeetings(
     );
   // instr, not LIKE: D1 caps LIKE patterns at 50 bytes, which is only 16 Japanese characters.
   const snippet =
-    what.offset === undefined ? "text" : "substr(text, max(1, instr(lower(text), ?3) - 100), 500)";
+    what.offset === undefined
+      ? "hit.text"
+      : "substr(hit.text, max(1, instr(lower(hit.text), ?3) - 100), 500)";
   const folderIds = what.folder ? JSON.stringify(folderAndInside(r, what.folder)) : null,
     speakerQuery = what.speaker ? what.speaker.replace(/[A-Z]/g, (c) => c.toLowerCase()) : "";
   return run(
     `SELECT * FROM (SELECT ${COLS},
-      CASE WHEN ?3 <> '' THEN (SELECT ${snippet} FROM segments WHERE meeting_id = m.id AND instr(lower(text), ?3) ORDER BY idx LIMIT 1) END AS match,
-      CASE WHEN ?3 <> '' THEN (SELECT start FROM segments WHERE meeting_id = m.id AND instr(lower(text), ?3) ORDER BY idx LIMIT 1) END AS matchAt,
+      ${snippet} AS match, hit.start AS matchAt, voice.name AS matchSpeaker,
       CASE WHEN ?3 <> '' THEN instr(lower(COALESCE(m.summary, '')), ?3) > 0 ELSE 0 END AS summaryHit
       FROM ${FROM}
+      LEFT JOIN segments hit ON hit.meeting_id = m.id AND hit.idx = CASE WHEN ?3 <> '' THEN
+        (SELECT idx FROM segments WHERE meeting_id = m.id AND instr(lower(text), ?3) ORDER BY idx LIMIT 1) END
+      LEFT JOIN speakers voice ON voice.meeting_id = m.id AND voice.id = hit.speaker
       WHERE m.deleted_at IS NULL AND ${LEVEL} > 0
       AND (?8 IS NULL OR m.folder_id IN (SELECT value FROM json_each(COALESCE(?8, '[]'))))
       AND (?9 = '' OR EXISTS (SELECT 1 FROM speakers sp WHERE sp.meeting_id = m.id AND instr(lower(sp.name), ?9))))

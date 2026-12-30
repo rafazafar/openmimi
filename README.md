@@ -235,7 +235,7 @@ The screen and keyboard input pass through your OpenMimi server to the runner. T
 
 Keep the same data volume on restart. Each instance needs its own profile. The runner checks the saved login at startup and every 15 minutes when idle. If verification fails, Meet jobs pause on that instance. Select **Reconnect** to sign in again. **Sign out** removes the local profile and restores guest mode. Revoke access in Google separately if you lose the server. Signed-in meetings use the Google account name.
 
-Select **Send meeting bot** and paste a Google Meet link. Select **Send meeting bot** to confirm. You can also select **Send recorder** on a calendar event. This action sends one recorder. It does not enable automatic calendar access. Admit the named guest and allow meeting chat. Capture starts only after the bot sends the notice. Open the record to stop the bot. If the host refuses the guest or does not admit it within ten minutes, use the [Chrome extension](#chrome-extension). Guest access and the Meet interface can change.
+On Home, select **Record**, then **Send a meeting bot**. Paste a Google Meet link. Select **Send meeting bot** to confirm. You can also select **Send recorder** on a calendar event. This action sends one recorder. It does not enable automatic calendar access. Admit the named guest and allow meeting chat. Capture starts only after the bot sends the notice. Open the record to stop the bot. If the host refuses the guest or does not admit it within ten minutes, use the [Chrome extension](#chrome-extension). Guest access and the Meet interface can change.
 
 ### Recovery and scaling
 
@@ -360,4 +360,5 @@ An upload goes to R2 in 8 MB parts. A Cloudflare Workflow then streams it to Ele
 The interface uses [Solar icons by 480 Design](https://www.figma.com/community/file/1166831539721848736)
 via [Iconify](https://icon-sets.iconify.design/solar/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The app uses [GSAP](https://gsap.com/standard-license/) for transitions
-and [Lenis](https://github.com/darkroomengineering/lenis) for mouse wheel scrolling in the navigation panel.
+and [Lenis](https://github.com/darkroomengineering/lenis) for mouse wheel scrolling in navigation and lists.
+Home and Quick Find use [Public Sans](https://public-sans.digital.gov/) under the [SIL Open Font License](public/p/assets/public-sans-OFL.txt).

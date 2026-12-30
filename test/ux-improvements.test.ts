@@ -136,11 +136,11 @@ test("Quick Find returns matchAt timestamps, searches minutes, filters by folder
 
   // Transcript match includes exact segment start timestamp
   const byWord = await read<MeetingListItem[]>(a("/meetings?q=zephyr"));
-  expect(byWord.find((m) => m.id === m1)?.matchAt).toBe(94.7);
+  expect(byWord.find((m) => m.id === m1)).toMatchObject({ matchAt: 94.7, matchSpeaker: "Kenji Sato" });
 
   // Minutes-only match still finds the meeting
   const byMinutes = await read<MeetingListItem[]>(a("/meetings?q=quartz"));
-  expect(byMinutes.some((m) => m.id === m1)).toBe(true);
+  expect(byMinutes.find((m) => m.id === m1)).toMatchObject({ matchAt: null, matchSpeaker: null });
 
   // Speaker filter + folder filter narrow results cleanly
   const bySpeaker = await read<MeetingListItem[]>(a(`/meetings?speaker=Kenji&folder=${p1}`));
@@ -236,4 +236,21 @@ test("calendar routing rules and per-event auto-join persist and match titles", 
   ).toBe(204);
 
   expect((await a(`/calendar/rules/${id}`, "DELETE")).status).toBe(204);
+});
+
+test("Home filters each view by the project and its subfolders without granting access", async () => {
+  const { me } = await read<{ me: { id: string } }>(a("/session"));
+  const project = await read<{ id: string }>(a("/folders", "POST", { name: "Research", private: true }));
+  const sub = await read<{ id: string }>(a("/folders", "POST", { name: "Interviews", parentId: project.id }));
+  const nested = await seedMeeting(me.id, { title: "Interview", folderId: sub.id });
+  const root = await seedMeeting(me.id, { title: "Overview", folderId: project.id });
+  const loose = await seedMeeting(me.id, { title: "Inbox" });
+  await a(`/meetings/${nested}/star`, "PUT");
+  await a(`/meetings/${loose}/star`, "PUT");
+  const list = async (view: string, id: string) =>
+    (await read<MeetingListItem[]>(a(`/meetings?view=${view}&project=${id}`))).map((m) => m.id);
+  expect((await list("recent", project.id)).sort()).toEqual([nested, root].sort());
+  expect(await list("starred", project.id)).toEqual([nested]);
+  expect(await list("starred", "none")).toEqual([loose]);
+  expect((await b(`/meetings?view=recent&project=${project.id}`)).status).toBe(404);
 });

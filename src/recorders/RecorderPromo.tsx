@@ -8,7 +8,7 @@ export function RecorderPromo({
   placement = "notice",
   onOpen,
 }: {
-  placement?: "notice" | "sidebar" | "shortcut";
+  placement?: "notice" | "sidebar";
   onOpen?: () => void;
 }) {
   const { recorderPromoDismissed } = usePrefs(),
@@ -41,16 +41,6 @@ export function RecorderPromo({
         </Link>
         {dismiss}
       </section>
-    );
-  if (placement === "shortcut")
-    return (
-      <div className="recorder-shortcut">
-        <Link to="/recorders" className="way blue">
-          <Icon n="wave" size={20} />
-          <span>{T("Recorders", "レコーダー")}</span>
-        </Link>
-        {dismiss}
-      </div>
     );
   return (
     <div className="notice recorder-promo">

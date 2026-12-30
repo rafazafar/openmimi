@@ -71,3 +71,13 @@ export function useDowayDevice(session: Session) {
 
   return { previous: device, checking: !!lookup, remember };
 }
+
+/** Use a known product name only. Do not display Bluetooth IDs or names set by users. */
+export function useRecorderShortcut(session: Session) {
+  const { previous } = useDowayDevice(session);
+  if (!previous) return null;
+  return {
+    label: /^X Note\b/i.test(previous.name ?? "") ? "X Note" : "Doway",
+    to: "/recorders?device=doway",
+  };
+}
