@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ProjectPicker } from "../ProjectPicker";
 import { useDestinations } from "../projectChoices";
 import { createConnection, editConnection, sendRecording } from "../api/recorders";
-import { languageChoices } from "../New";
+import { languageChoices } from "../languageChoices";
 import { T, usePrefs } from "../prefs";
 import { useApp } from "../store";
 import { Icon, Link, Select } from "../ui";

@@ -1,3 +1,4 @@
+import { SearchInput } from "./SearchInput";
 import { useEffect, useMemo, useState } from "react";
 import type { Level, Sharing } from "../shared/library";
 import type { Person } from "../shared/accounts";
@@ -6,6 +7,21 @@ import { message, T } from "./prefs";
 import { useApp } from "./store";
 import { PublicShare } from "./PublicShare";
 import { Dialog, Icon, IconButton, Select, Tabs } from "./ui";
+import { InlineError } from "./AsyncState";
+
+export function MemberSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <SearchInput
+      value={value}
+      onChange={onChange}
+      placeholder={T("Search by name or email", "名前またはメールアドレスで検索")}
+      label={T("Search members", "メンバーを検索")}
+    />
+  );
+}
+
+export const matchesPerson = (person: Person, words: string) =>
+  `${person.name} ${person.email ?? ""}`.toLowerCase().includes(words);
 
 /** Picks the same colour for a person every time. */
 const tone = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 6;
@@ -154,7 +170,7 @@ function PeopleShare({ kind, id, name, tabs, at }: Shared & { tabs?: React.React
   const words = find.trim().toLowerCase(),
     inside = new Set([now?.ownerId, ...(now?.people.map((p) => p.id) ?? [])]);
   const others = useMemo(
-    () => people.filter((p) => !inside.has(p.id) && `${p.name} ${p.email}`.toLowerCase().includes(words)),
+    () => people.filter((p) => !inside.has(p.id) && matchesPerson(p, words)),
     [people, words, now],
   );
   const mayClose = now !== null && (now.ownerId === null || now.ownerId === me),
@@ -211,16 +227,12 @@ function PeopleShare({ kind, id, name, tabs, at }: Shared & { tabs?: React.React
       }
     >
       <div className="share">
-        <label className="search">
-          <Icon n="search" />
-          <input
-            type="search"
-            value={find}
-            onChange={(e) => setFind(e.target.value)}
-            placeholder={T("Add people by name or email", "名前またはメールアドレスで追加")}
-            aria-label={T("Add people", "ユーザーを追加")}
-          />
-        </label>
+        <SearchInput
+          value={find}
+          onChange={setFind}
+          placeholder={T("Add people by name or email", "名前またはメールアドレスで追加")}
+          label={T("Add people", "ユーザーを追加")}
+        />
         {words && (
           <ul className="found">
             {others.slice(0, 6).map((p) => (
@@ -252,11 +264,7 @@ function PeopleShare({ kind, id, name, tabs, at }: Shared & { tabs?: React.React
             )}
           </ul>
         )}
-        {problem && (
-          <p role="alert" className="problem">
-            {problem}
-          </p>
-        )}
+        <InlineError text={problem} />
         <h3>{project ? T("Members", "メンバー") : T("People with access", "アクセスできるユーザー")}</h3>
         {project && (
           <p className="hint">

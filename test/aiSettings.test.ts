@@ -247,7 +247,10 @@ test("Workers AI overrides take precedence over server keys and can be reset", a
   expect(runtime.OPENAI_API_KEY).toBeUndefined();
   expect((await configured(bound, "speech")).ELEVENLABS_API_KEY).toBeUndefined();
   expect(await (await admin("/session")).json()).toMatchObject({ speech: "cloudflare", liveSpeech: false });
-  expect((await admin(path, "POST", { op: "routes", rev: 1, routes: {} })).status).toBe(200);
+  const mixed = { ...routes, live: { connection: "elevenlabs", model: "scribe_v3_live" } };
+  expect((await admin(path, "POST", { op: "routes", rev: 1, routes: mixed })).status).toBe(200);
+  expect(await (await admin("/session")).json()).toMatchObject({ speech: "cloudflare", liveSpeech: true });
+  expect((await admin(path, "POST", { op: "routes", rev: 2, routes: {} })).status).toBe(200);
   expect((await configured(bound, "knowledge")).aiProtocol).toBe("chat");
   expect(await (await admin("/session")).json()).toMatchObject({ speech: "elevenlabs", liveSpeech: true });
 });

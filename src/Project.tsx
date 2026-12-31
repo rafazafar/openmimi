@@ -1,7 +1,8 @@
-import { speechCapabilities } from "../shared/speech";
+import { InlineError, Loading } from "./AsyncState";
+import { sessionSpeech } from "../shared/speech";
 import { useEffect, useState } from "react";
-import type { Knowledge } from "../shared/knowledge";
-import { knowledgeApi } from "./api/knowledge";
+import { useResource } from "./useResource";
+import { useKnowledge } from "./useKnowledge";
 import { ProjectReferences } from "./ProjectReferences";
 import {
   areWords,
@@ -36,14 +37,13 @@ const split = (text: string) =>
 export function ProjectInfo({ project }: { project: Folder }) {
   const { id, level } = project,
     { say, session } = useApp(),
-    [data, setData] = useState<Knowledge>(),
-    [loadError, setLoadError] = useState(""),
-    [refresh, setRefresh] = useState(0),
+    speech = sessionSpeech(session),
+    { data, setData, error: loadError, reload } = useKnowledge(id),
     [saved, setSaved] = useState<Draft | null>(null),
     [draft, setDraft] = useState<Draft | null>(null),
     [problem, setProblem] = useState(""),
     [busy, setBusy] = useState(false),
-    [shared, setShared] = useState(0);
+    { data: shared } = useResource(translationApi.words);
   useEffect(() => {
     let stale = false;
     libraryApi.project(id).then(
@@ -57,33 +57,10 @@ export function ProjectInfo({ project }: { project: Folder }) {
         if (!stale) setProblem(message(e));
       },
     );
-    translationApi.words().then(
-      (w) => {
-        if (!stale) setShared(w.length);
-      },
-      () => undefined,
-    );
     return () => {
       stale = true;
     };
   }, [id]);
-  useEffect(() => {
-    let stale = false;
-    knowledgeApi.get(id).then(
-      (next) => {
-        if (!stale) {
-          setData(next);
-          setLoadError("");
-        }
-      },
-      (e) => {
-        if (!stale) setLoadError(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [id, refresh]);
   const dirty = Boolean(draft && saved && (draft.brief !== saved.brief || draft.words !== saved.words));
   useEffect(() => {
     if (!dirty) return;
@@ -97,11 +74,7 @@ export function ProjectInfo({ project }: { project: Folder }) {
         {problem}
       </p>
     ) : (
-      <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>
-        <i />
-        <i />
-        <i />
-      </div>
+      <Loading lines={3} />
     );
   const change = (c: Partial<Draft>) => {
     const d = { ...draft, ...c };
@@ -181,20 +154,8 @@ export function ProjectInfo({ project }: { project: Folder }) {
         )}
       </p>
       {data && <ProjectReferences id={id} data={data} setData={setData} editable={edits} />}
-      {loadError && (
-        <p role="alert" className="problem">
-          {loadError}{" "}
-          <button className="link" onClick={() => setRefresh((v) => v + 1)}>
-            {T("Retry", "再試行")}
-          </button>
-        </p>
-      )}
-      {!data && !loadError && (
-        <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>
-          <i />
-          <i />
-        </div>
-      )}
+      <InlineError text={loadError} onRetry={reload} />
+      {!data && !loadError && <Loading lines={2} />}
       {(edits || words.length > 0) && (
         <details className="project-spellings">
           <summary>
@@ -236,26 +197,22 @@ export function ProjectInfo({ project }: { project: Folder }) {
           </label>
         </details>
       )}
-      {speechCapabilities[session.speech].vocabulary && (
+      {speech.vocabulary && (
         <p className="hint">
           {T(
             `Transcription uses up to ${MAX_PROJECT_WORDS} project spellings when you choose the project before recording or uploading.`,
             `録音やアップロードの前にプロジェクトを選ぶと、文字起こしに最大${MAX_PROJECT_WORDS}件の表記を使用します。`,
           )}
-          {speechCapabilities[session.speech].vocabularySurcharge &&
+          {speech.vocabularySurcharge &&
             names.length > 0 &&
-            names.length + shared > MANY_WORDS &&
+            names.length + (shared?.length ?? 0) > MANY_WORDS &&
             T(
               ` With My Vocabulary, more than ${MANY_WORDS} words. ElevenLabs then bills every recording in this project as at least 20 seconds.`,
               `用語集と合わせて${MANY_WORDS}語を超えるため、ElevenLabs ではこのプロジェクトの録音1件につき最低20秒分が課金されます。`,
             )}
         </p>
       )}
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
+      <InlineError text={problem} />
       {edits ? (
         (dirty || problem) && (
           <div className="row project-save">

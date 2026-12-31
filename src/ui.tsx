@@ -299,6 +299,13 @@ export const OffIcon = ({
     <Icon n={icon} size={18} />
   </Off>
 );
+
+export const PrivateTag = () => (
+  <span className="private" title={T("Private", "非公開")}>
+    <Icon n="lock" size={13} />
+  </span>
+);
+
 /** Marks a record that anyone with its link can open. */
 export const SharedTag = () => (
   <span
@@ -565,6 +572,14 @@ export function Menu({
 }
 
 /* ---------- dialogs ---------- */
+type DialogFooter =
+  | { actions?: ReactNode; submit?: never; onSubmit?: () => void }
+  | {
+      actions?: never;
+      submit: { label: ReactNode; disabled?: boolean; destructive?: boolean };
+      onSubmit: () => void;
+    };
+
 export function Dialog({
   title,
   head,
@@ -573,6 +588,7 @@ export function Dialog({
   at,
   children,
   actions,
+  submit,
   onClose,
   onSubmit,
   dismissible = true,
@@ -584,10 +600,8 @@ export function Dialog({
   wide?: boolean;
   /** A tall panel at the right edge, for longer forms. */ side?: boolean;
   children: ReactNode;
-  actions?: ReactNode;
   onClose: () => void;
-  onSubmit?: () => void;
-}) {
+} & DialogFooter) {
   const ref = useRef<HTMLDialogElement>(null),
     id = useId();
   // Closing before React takes the dialog away lets the browser return the focus to where it was.
@@ -622,7 +636,7 @@ export function Dialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSubmit?.();
+          if (!submit?.disabled) onSubmit?.();
         }}
       >
         <header>
@@ -630,7 +644,22 @@ export function Dialog({
           <IconButton icon="x" label={T("Close", "閉じる")} disabled={!dismissible} onClick={onClose} />
         </header>
         {side ? <div className="side-body">{children}</div> : children}
-        {actions && <footer>{actions}</footer>}
+        {submit ? (
+          <footer>
+            <button type="button" className="button" disabled={!dismissible} onClick={onClose}>
+              {T("Cancel", "キャンセル")}
+            </button>
+            <button
+              type="submit"
+              className={`button ${submit.destructive ? "destructive" : "primary"}`}
+              disabled={submit.disabled}
+            >
+              {submit.label}
+            </button>
+          </footer>
+        ) : (
+          actions && <footer>{actions}</footer>
+        )}
       </form>
     </dialog>
   );

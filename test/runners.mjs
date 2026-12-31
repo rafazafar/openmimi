@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { homeFixtures } from "./fixtures/home.mjs";
+import { homeFixtures, origin, serveWorkspace } from "./fixtures/home.mjs";
 import { withBrowser } from "./helpers/browser.mjs";
-const origin = "https://workspace.test";
 await withBrowser(async (browser) => {
   for (const ja of [false, true]) {
     const page = await browser.newPage({
@@ -17,12 +16,9 @@ await withBrowser(async (browser) => {
     fixtures["/api/session"].admin = true;
     fixtures["/api/session"].speech = "cloudflare";
     const secret = "omr_" + "a".repeat(64);
-    await page.route("**/*", (route) => {
-      const req = route.request(),
-        { pathname } = new URL(req.url());
-      if (pathname.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + pathname });
+    await serveWorkspace(page, fixtures, (req, pathname) => {
       if (pathname === "/api/runners")
-        return route.fulfill({
+        return {
           json:
             req.method() === "POST"
               ? { id: "key", secret }
@@ -38,15 +34,13 @@ await withBrowser(async (browser) => {
                     },
                   ],
                 },
-        });
-      if (pathname === "/api/discord") return route.fulfill({ json: { links: [], configured: true } });
+        };
+      if (pathname === "/api/discord") return { json: { links: [], configured: true } };
       if (pathname === "/api/bots") {
         requests.push(req.postDataJSON());
-        if (requests.length > 1) return route.fulfill({ json: { id: "next" } });
-        return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+        if (requests.length > 1) return { json: { id: "next" } };
+        return { status: 503, json: { error: "Unavailable" } };
       }
-      if (pathname.startsWith("/api/")) return route.fulfill({ json: fixtures[pathname] ?? [] });
-      return route.fulfill({ path: "dist/index.html" });
     });
     const sent = [];
     await page.addInitScript(() => {

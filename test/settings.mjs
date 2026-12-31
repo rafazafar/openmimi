@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { withBrowser } from "./helpers/browser.mjs";
-import { homeFixtures } from "./fixtures/home.mjs";
+import { homeFixtures, origin, serveWorkspace } from "./fixtures/home.mjs";
 
-const origin = "https://workspace.test";
 const statuses = [];
 async function settings(browser, mobile = false) {
   const page = await browser.newPage({
@@ -34,25 +33,20 @@ async function settings(browser, mobile = false) {
     { ...member, id: "sam", name: "Sam", email: "sam@example.test" },
   ];
   const changes = [];
-  await page.route("**/*", (route) => {
-    const request = route.request(),
-      path = new URL(request.url()).pathname;
-    if (path.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + path });
+  await serveWorkspace(page, data, (request, path) => {
     if (path === "/api/me" || path === "/api/workspace") {
       const change = request.postDataJSON();
       changes.push({ path, change });
-      if (changes.length === 1) return route.fulfill({ status: 409, json: { error: "Try again." } });
+      if (changes.length === 1) return { status: 409, json: { error: "Try again." } };
       if (path === "/api/workspace") Object.assign(s.workspace, change);
       else if (change.name) s.me.name = change.name;
       else Object.assign(s.me.settings, change);
-      return route.fulfill({ status: 204 });
+      return { status: 204 };
     }
     if (path === "/api/members/sam" && request.method() === "DELETE") {
       data["/api/members"].pop();
-      return route.fulfill({ status: 204 });
+      return { status: 204 };
     }
-    if (path.startsWith("/api/")) return route.fulfill({ json: data[path] ?? [] });
-    return route.fulfill({ path: "dist/index.html" });
   });
   await page.goto(origin + "/settings");
   await page.getByRole("heading", { name: "Profile" }).waitFor();
@@ -89,9 +83,18 @@ await withBrowser(async (browser) => {
   await page.getByText("No matching settings").waitFor();
   await find.press("Escape");
   assert.equal(await find.inputValue(), "");
+  await page.route(
+    "**/api/usage",
+    (route) => route.fulfill({ status: 503, json: { error: "Usage unavailable" } }),
+    { times: 1 },
+  );
   await find.fill("storage");
   await find.press("Enter");
   await page.waitForURL(origin + "/settings/workspace");
+  const usage = page.locator(".usage-panel");
+  await usage.getByText("Usage unavailable").waitFor();
+  await usage.getByRole("button", { name: "Retry" }).click();
+  await usage.getByText("47", { exact: true }).waitFor();
   await edit.click();
   const workspace = page.getByRole("textbox", { name: "Workspace name" });
   await workspace.fill("Design team");
@@ -110,6 +113,13 @@ await withBrowser(async (browser) => {
   ]);
   await page.getByRole("link", { name: "Members", exact: true }).click();
   const remove = page.getByRole("button", { name: /Delete account for/ });
+  const memberSearch = page.getByRole("searchbox", { name: "Search members" });
+  await memberSearch.fill(" SAM@EXAMPLE ");
+  await remove.waitFor();
+  assert.equal(await page.locator(".member-list tbody tr").count(), 1);
+  await memberSearch.fill("boss");
+  await remove.waitFor({ state: "detached" });
+  await memberSearch.clear();
   await remove.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Cancel" }).click();

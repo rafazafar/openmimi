@@ -61,7 +61,13 @@ const app = http
       return res.end("<title>OpenMimi</title>");
     }
     const known = server.signedIn && /openmimi=yes/.test(req.headers.cookie ?? "");
-    if (kind === "session") return send(200, { signedIn: known, missing: [], speech: server.speech });
+    if (kind === "session")
+      return send(200, {
+        signedIn: known,
+        missing: [],
+        speech: server.speech,
+        liveSpeech: server.liveSpeech,
+      });
     if (!req.headers["x-requested-with"]) return send(400, { error: "Missing X-Requested-With header." });
     if (!known) return send(401, { error: "Sign in first." });
     if (server.stuck && what === "parts") return;
@@ -428,12 +434,16 @@ try {
     await p.close().catch(() => {});
   });
   await step("shows the words while recording, and sends them nowhere before being asked", async () => {
-    const p = await popup(tab);
+    // The server uses a separate live connection. Video links still need the recorded speech engine.
+    server.speech = "cloudflare";
+    server.liveSpeech = true;
+    const p = await popup(tab, { url: "https://www.youtube.com/watch?v=abcdefghijk", title: "A talk" });
     await p.getByRole("button", { name: say("Start recording", "録音を開始") }).click();
     await p.getByRole("timer").waitFor();
     const panel = await context.newPage();
     await panel.setViewportSize({ width: 380, height: 700 });
     await panel.goto(`chrome-extension://${id}/panel.html`);
+    await panel.getByRole("button", { name: say("Live transcript", "リアルタイム文字起こし") }).waitFor();
     await wait(1500);
     assert.equal(
       await setup.evaluate(() => chrome.runtime.sendMessage({ to: "recorder", do: "words" })),
@@ -453,7 +463,8 @@ try {
     await until(() => server.records.size > before && record().done);
     await panel.getByText(say("Start a recording with", "ツールバーの OpenMimi")).waitFor();
     await p.close().catch(() => {});
-    server.speech = "cloudflare";
+    server.speech = "elevenlabs";
+    server.liveSpeech = false;
     server.broken = true;
     const q = await popup(tab);
     await q
@@ -476,7 +487,7 @@ try {
     await panel.getByRole("button", { name: say("Finish and transcribe", "終了して文字起こし") }).click();
     await panel.getByText(say("safe in this browser", "このブラウザに保存されています")).waitFor();
     server.broken = false;
-    server.speech = "elevenlabs";
+    delete server.liveSpeech;
     // The panel and the popup update separately. The live view also has a Discard button.
     const discardSaved = q.locator(".leftovers").getByRole("button", { name: say("Discard", "破棄") });
     await discardSaved.click();

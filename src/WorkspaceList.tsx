@@ -6,7 +6,7 @@ import text from "@iconify-icons/solar/document-text-linear";
 import down from "@iconify-icons/solar/alt-arrow-down-linear";
 import folder from "@iconify-icons/solar/folder-linear";
 import { type Folder } from "../shared/library";
-import { kind } from "./Library";
+import { kind } from "./library/views";
 import { noProject, T } from "./prefs";
 
 export function RecordingIcon({ type }: { type: string }) {

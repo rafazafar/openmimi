@@ -1,12 +1,14 @@
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useCallback, useMemo, useState } from "react";
 import type { AiKind, Analytics as Data, Period } from "../shared/analytics";
 import { reportsApi } from "./api/reports";
-import { saveTable } from "./Library";
+import { saveTable } from "./download";
 import { Avatar, needsAccounts } from "./people";
-import { CURRENCIES, type Currency, length, message, setPref, T, usePrefs, when } from "./prefs";
+import { CURRENCIES, type Currency, length, setPref, T, usePrefs, when } from "./prefs";
 import { whyNoLog } from "./Security";
+import { useResource } from "./useResource";
 import { useApp } from "./store";
 import { Dialog, go, Icon, Select, Tabs } from "./ui";
+import { InlineError } from "./AsyncState";
 
 const DAY = 86_400_000;
 type Column = { key: number; label: string; full: string; records: number; seconds: number };
@@ -177,16 +179,7 @@ function RateDialog() {
         setPref({ rate, currency });
         show(null);
       }}
-      actions={
-        <>
-          <button type="button" className="button" onClick={() => show(null)}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className="button primary" disabled={!ok}>
-            {T("Confirm", "確定")}
-          </button>
-        </>
-      }
+      submit={{ label: T("Confirm", "確定"), disabled: !ok }}
     >
       <p className="hint">
         {T(
@@ -222,26 +215,12 @@ export function Analytics() {
     { lang, rate, currency } = usePrefs(),
     [period, setPeriod] = useState<Period>(30),
     [who, setWho] = useState<"all" | "me">("all"),
-    [got, setGot] = useState<{ period: Period; data: Data } | null>(null),
-    [problem, setProblem] = useState(""),
     [table, setTable] = useState(false);
-  useEffect(() => {
-    let stale = false;
-    reportsApi.analytics(period, who === "me").then(
-      (data) => {
-        if (!stale) {
-          setGot({ period, data });
-          setProblem("");
-        }
-      },
-      (e) => {
-        if (!stale) setProblem(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version, period, who]);
+  const load = useCallback(
+    async () => ({ period, data: await reportsApi.analytics(period, who === "me") }),
+    [period, who],
+  );
+  const { data: got, error: problem, reload } = useResource(load, { version });
   const data = useMemo(() => (got ? columns(got.data, got.period, lang) : []), [got, lang]),
     sum = (k: "records" | "seconds") => data.reduce((n, c) => n + c[k], 0),
     records = sum("records"),
@@ -318,11 +297,7 @@ export function Analytics() {
           {rate > 0 && <span className="currency">{currency}</span>}
         </button>
       </div>
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
+      <InlineError text={problem} onRetry={reload} />
       <div className="overview">
         <section>
           <h2>{T("Stats", "統計")}</h2>

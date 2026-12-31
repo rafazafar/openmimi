@@ -15,6 +15,7 @@ import { useApp } from "../store";
 import { bluetooth } from "./gatt";
 import { browserOpus } from "./opus";
 import { chooseJensen } from "./usb";
+import { InlineError } from "../AsyncState";
 
 export type Phase = "idle" | "connecting" | "live" | "review" | "select" | "saving";
 type Props = {
@@ -369,11 +370,7 @@ export function DeviceImport({
           </button>
         )}
       </div>
-      {error && (
-        <p role="alert" className="problem">
-          {error}
-        </p>
-      )}
+      <InlineError text={error} />
     </div>
   );
 }

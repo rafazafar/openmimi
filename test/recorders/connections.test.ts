@@ -20,6 +20,12 @@ const omi = {
   options: { uid: "same" },
   credentials: { OMI_API_KEY: "omi-test" },
 };
+const doway = {
+  provider: "doway",
+  label: "DOWAY",
+  paths: ["doway-gatt"],
+  options: { experimental: true, unofficial: true },
+};
 const vault = { provider: "onemira", label: "vault", paths: ["onemira-okf"] };
 let cookie: string;
 async function call(
@@ -1500,15 +1506,7 @@ test.each(["missing metadata", "lost reply", "reopened tab", "wrong claim", "wro
       FILES,
       PROCESS: { create: start } as unknown as Env["PROCESS"],
     });
-    const { connection } = await result<Saved>(
-      who(root, "POST", {
-        provider: "doway",
-        label: "DOWAY",
-        paths: ["doway-gatt"],
-        options: { experimental: true, unofficial: true },
-      }),
-      201,
-    );
+    const { connection } = await result<Saved>(who(root, "POST", doway), 201);
     const path = "/recorders/" + connection.id,
       post = path + "/import?project=";
     const recording = {
@@ -1728,15 +1726,7 @@ test("A manual DOWAY import after permanent deletion recreates exactly one meeti
   const start = vi.fn();
   const appEnv = { ...access, PROCESS: { create: start } as unknown as Env["PROCESS"] };
   const who = person("again@test", appEnv);
-  const { connection } = await result<Saved>(
-    who(root, "POST", {
-      provider: "doway",
-      label: "DOWAY",
-      paths: ["doway-gatt"],
-      options: { experimental: true, unofficial: true },
-    }),
-    201,
-  );
+  const { connection } = await result<Saved>(who(root, "POST", doway), 201);
   const path = "/recorders/" + connection.id;
   const recording = {
     provider: "doway",
@@ -1805,15 +1795,7 @@ test("DOWAY rechecks inherited project edit access inside the reservation transa
   )
     .bind(theirs, theirs)
     .run();
-  const { connection } = await result<Saved>(
-    who(root, "POST", {
-      provider: "doway",
-      label: "DOWAY",
-      paths: ["doway-gatt"],
-      options: { experimental: true, unofficial: true },
-    }),
-    201,
-  );
+  const { connection } = await result<Saved>(who(root, "POST", doway), 201);
   const url = "/recorders/" + connection.id + "/import?project=library-sub";
   const data = {
     expectedFolderId: "library-sub",

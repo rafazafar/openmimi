@@ -1,0 +1,7 @@
+{
+  "minTokens": 60,
+  "minLines": 8,
+  "mode": "weak",
+  "pattern": "**/*.{ts,tsx,js,mjs,cjs,css}",
+  "ignore": ["**/env.d.ts", "**/node_modules/**", "**/dist/**", "**/migrations/**", "**/evals/reports/**", "site/public/*.js"]
+}

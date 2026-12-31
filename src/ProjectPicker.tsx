@@ -26,6 +26,7 @@ import { message, noProject, T } from "./prefs";
 import type { Destination, Destinations } from "./projectChoices";
 import { QuickPanel } from "./QuickPanel";
 import { useApp } from "./store";
+import { InlineError } from "./AsyncState";
 
 type Props = {
   projects: Destinations;
@@ -394,11 +395,7 @@ function CreateProject({
           {T("Everyone in this workspace can edit the project.", "ワークスペースの全員が編集できます。")}
         </p>
       )}
-      {error && (
-        <p className="problem" role="alert">
-          {error}
-        </p>
-      )}
+      <InlineError text={error} />
       <button className="button primary" disabled={busy || !name.trim()}>
         {busy
           ? T("Saving…", "保存中…")

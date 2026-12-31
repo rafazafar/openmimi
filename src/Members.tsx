@@ -1,35 +1,19 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Member, Role } from "../shared/accounts";
 import { accountApi } from "./api/account";
 import { Confirm } from "./Confirm";
-import { Avatar } from "./people";
-import { message, T, when } from "./prefs";
+import { Avatar, matchesPerson, MemberSearch } from "./people";
+import { T, when } from "./prefs";
+import { useResource } from "./useResource";
 import { useApp } from "./store";
-import { Icon, IconButton, Select } from "./ui";
+import { IconButton, Select } from "./ui";
+import { InlineError } from "./AsyncState";
 
 /** Everyone who has signed in, and who of them runs the workspace. */
 export function Members() {
   const { version, session, attempt, show } = useApp(),
-    [list, setList] = useState<Member[] | null>(null),
-    [problem, setProblem] = useState(""),
+    { data: list, error: problem, reload } = useResource(accountApi.members, { version }),
     [find, setFind] = useState("");
-  useEffect(() => {
-    let stale = false;
-    accountApi.members().then(
-      (m) => {
-        if (!stale) {
-          setList(m);
-          setProblem("");
-        }
-      },
-      (e) => {
-        if (!stale) setProblem(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version]);
   const remove = (m: Member) =>
     show(
       <Confirm
@@ -49,7 +33,7 @@ export function Members() {
       </Confirm>,
     );
   const words = find.trim().toLowerCase(),
-    shown = list?.filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(words)) ?? [];
+    shown = list?.filter((m) => matchesPerson(m, words)) ?? [];
   const names: Record<Role, string> = { admin: T("Admin", "管理者"), member: T("Member", "メンバー") };
   return (
     <div className="member-list accounts">
@@ -59,21 +43,8 @@ export function Members() {
           "サインインは Cloudflare Access で管理します。アカウントを削除する前に、「設定」の「リソース」で記録とフォルダを移管してください。",
         )}
       </p>
-      <label className="search">
-        <Icon n="search" />
-        <input
-          type="search"
-          value={find}
-          onChange={(e) => setFind(e.target.value)}
-          placeholder={T("Search by name or email", "名前またはメールアドレスで検索")}
-          aria-label={T("Search members", "メンバーを検索")}
-        />
-      </label>
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
+      <MemberSearch value={find} onChange={setFind} />
+      <InlineError text={problem} onRetry={reload} />
       {list && (
         <table>
           <thead>

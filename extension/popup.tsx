@@ -2,12 +2,13 @@ import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { readLink } from "../shared/links";
 import { type Folder, folderPath } from "../shared/library";
-import { type Language, LANGUAGES } from "../shared/meetings";
+import type { Language } from "../shared/meetings";
 import { clock } from "../shared/transcript";
 import { meetingsApi } from "../src/api/meetings";
 import { libraryApi } from "../src/api/library";
 import { setServer } from "../src/api/transport";
-import { message, setPref, spokenName, T, usePrefs, when } from "../src/prefs";
+import { languageChoices } from "../src/languageChoices";
+import { message, setPref, T, usePrefs, when } from "../src/prefs";
 import { discard, type Saved, unsaved } from "../src/recorder";
 import { Icon, IconButton, Select } from "../src/ui";
 import { type Choice, type State, tell } from "./messages";
@@ -55,12 +56,12 @@ const Problem = ({ children }: { children: string }) => (
 function Start({
   tab,
   folders,
-  elevenlabs,
+  videoLinks,
   onStart,
 }: {
   tab: Tab;
   folders: Folder[];
-  elevenlabs: boolean;
+  videoLinks: boolean;
   onStart: () => void;
 }) {
   const { spoken } = usePrefs(),
@@ -70,7 +71,7 @@ function Start({
     [mic, setMic] = useState(true),
     [busy, setBusy] = useState(false),
     [problem, setProblem] = useState(""),
-    [video, setVideo] = useState(elevenlabs ? tab.video : null);
+    [video, setVideo] = useState(videoLinks ? tab.video : null);
   useEffect(() => {
     void microphone().then(setMic);
   }, []);
@@ -147,12 +148,7 @@ function Start({
       )}
       <label className="field">
         <span>{T("Spoken language", "話されている言語")}</span>
-        <Select
-          value={language}
-          disabled={busy}
-          options={(Object.keys(LANGUAGES) as Language[]).map((l) => [l, spokenName(l)] as const)}
-          onChange={setLanguage}
-        />
+        <Select value={language} disabled={busy} options={languageChoices()} onChange={setLanguage} />
       </label>
       <label className="field">
         <span>{T("Save to", "保存先")}</span>
@@ -209,11 +205,11 @@ function Start({
 
 function Recording({
   now,
-  elevenlabs,
+  liveAvailable,
   onChange,
 }: {
   now: Extract<State, { at: "recording" }>;
-  elevenlabs: boolean;
+  liveAvailable: boolean;
   onChange: () => void;
 }) {
   const [sure, setSure] = useState(false),
@@ -295,13 +291,13 @@ function Recording({
               {T("Discard", "破棄")}
             </button>
           </div>
-          {elevenlabs && (
+          {liveAvailable && (
             <button type="button" className="button" onClick={() => void listen()}>
               <Icon n="text" />
               {T("Live transcript", "リアルタイム文字起こし")}
             </button>
           )}
-          {elevenlabs && (
+          {liveAvailable && (
             <p className="hint">
               {T(
                 "The live transcript also sends the sound to ElevenLabs while you record.",
@@ -444,7 +440,7 @@ function Popup() {
     const t = setInterval(() => void ask(), 200);
     return () => clearInterval(t);
   }, [ask, find]);
-  const elevenlabs = found?.is === "ready" && found.elevenlabs,
+  const liveAvailable = found?.is === "ready" && found.live,
     idle = now?.at === "idle" || now?.at === "failed";
   return (
     <>
@@ -454,7 +450,7 @@ function Popup() {
         <IconButton icon="gear" label={T("Settings", "設定")} onClick={setUp} />
       </header>
       <main>
-        {now?.at === "recording" && <Recording now={now} elevenlabs={elevenlabs} onChange={changed} />}
+        {now?.at === "recording" && <Recording now={now} liveAvailable={liveAvailable} onChange={changed} />}
         {now?.at === "uploading" && <Uploading now={now} onChange={changed} />}
         {now?.at === "failed" && (
           <Problem>{`${T("The recording was not uploaded, but it is safe in this browser.", "録音をアップロードできませんでしたが、このブラウザに保存されています。")} ${now.problem}`}</Problem>
@@ -475,7 +471,7 @@ function Popup() {
               {T("Connecting…", "接続しています…")}
             </p>
           ) : found.is === "ready" ? (
-            <Start tab={tab} folders={folders} elevenlabs={elevenlabs} onStart={changed} />
+            <Start tab={tab} folders={folders} videoLinks={found.videoLinks} onStart={changed} />
           ) : found.is === "signed-out" ? (
             <>
               <p>

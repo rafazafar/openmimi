@@ -17,6 +17,7 @@ import { feedback, Proof, useProofLifetime } from "./Proof";
 import { Device } from "./icons";
 import { available, type Method, methods } from "./MethodPicker";
 import type { Phase } from "./DeviceImport";
+import { InlineError } from "../AsyncState";
 
 const DeviceImport = lazy(async () => ({ default: (await import("./DeviceImport")).DeviceImport }));
 export const sharedWarning = () =>
@@ -633,11 +634,7 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
           {!session.accounts && <p className="notice">{sharedWarning()}</p>}
         </div>
       )}
-      {error && (
-        <p className="problem" role="alert">
-          {error}
-        </p>
-      )}
+      <InlineError text={error} />
     </Frame>
   );
 }

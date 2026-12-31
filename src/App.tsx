@@ -1,3 +1,4 @@
+import { InlineError, Loading } from "./AsyncState";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { type Session } from "../shared/accounts";
 import { VIEWS, type View } from "../shared/library";
@@ -8,9 +9,10 @@ import { AskPage } from "./Ask";
 import { EventsPage, IntegrationsPage } from "./Calendar";
 import { useFindReturn } from "./QuickFind";
 import { Home } from "./Home";
-import { Loading, ProjectsPage, Records } from "./Library";
+import { ProjectsPage, Records } from "./Library";
 import { MeetingPage } from "./Meeting";
-import { RecordingPage, UploadDialog } from "./New";
+import { RecordingPage } from "./recording/RecordingPage";
+import { UploadDialog } from "./recording/UploadDialog";
 import { message, T, usePrefs } from "./prefs";
 import { RecordersPage } from "./recorders";
 import { Settings } from "./Settings";
@@ -157,11 +159,7 @@ function Login({ onDone }: { onDone: () => void }) {
         <button className="button primary" disabled={busy}>
           {T("Sign in", "サインイン")}
         </button>
-        {error && (
-          <p role="alert" className="problem">
-            {error}
-          </p>
-        )}
+        <InlineError text={error} />
       </form>
     </main>
   );

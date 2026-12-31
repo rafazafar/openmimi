@@ -1,3 +1,4 @@
+import { SearchInput } from "./SearchInput";
 import { useState } from "react";
 import { canPauseEntry, type Entry, type Kind } from "../shared/knowledge";
 import { activityDate, hasDeadline, isWork, olderEntry } from "./knowledgeOrder";
@@ -113,14 +114,15 @@ function CleanupDialog({
               select(new Set());
             }}
           />
-          <input
-            type="search"
-            aria-label={T("Find entries", "項目を検索")}
-            placeholder={T("Find entries", "項目を検索")}
+          <SearchInput
+            plain
+
+            label={T("Find entries", "項目を検索")}
+
             value={query}
             disabled={busy}
-            onChange={(e) => {
-              setQuery(e.target.value);
+            onChange={(value) => {
+              setQuery(value);
               select(new Set());
             }}
           />

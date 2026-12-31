@@ -1,5 +1,5 @@
 import { manifests } from "../../shared/recorders/catalog";
-import { UploadDialog } from "../New";
+import { UploadDialog } from "../recording/UploadDialog";
 import { useApp } from "../store";
 import type { Provider } from "../../shared/recorders/types";
 import { T } from "../prefs";

@@ -1,7 +1,7 @@
 import { linkName, readLink } from "../shared/links";
 import { isWord, parseWords } from "../shared/words";
 import { expect, test } from "vitest";
-import { clock, exportMeeting, toSegments, type Word } from "../shared/transcript";
+import { clock, exportMeeting, speakerIds, toSegments, type Word } from "../shared/transcript";
 import type { Meeting } from "../shared/meetings";
 
 const w = (text: string, start: number, speaker_id: string | null = "speaker_0", type = "word"): Word => ({
@@ -47,6 +47,12 @@ test("words without a speaker or time stay with the words before them, and sound
   ]);
   expect(s).toEqual([{ idx: 0, speaker: "speaker_1", start: 1, end: 1.2, text: "AB" }]);
 });
+test("speaker IDs appear once in numeric order on private and shared pages", () => {
+  const segments = [10, 2, 1, 10].map((n) => ({ speaker: `speaker_${n}` }));
+  expect(speakerIds(segments)).toEqual(["speaker_1", "speaker_2", "speaker_10"]);
+  expect(speakerIds([])).toEqual([]);
+});
+
 test("clock", () => expect([0, 65, 3725].map(clock)).toEqual(["0:00", "1:05", "1:02:05"]));
 
 const meeting: Meeting = {

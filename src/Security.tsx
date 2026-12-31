@@ -1,15 +1,17 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { type Event, EVENT_DAYS, EVENTS_AT_ONCE, type Group } from "../shared/events";
 import type { Level } from "../shared/library";
 import { reportsApi } from "./api/reports";
 import { accountApi } from "./api/account";
-import { saveTable } from "./Library";
+import { saveTable } from "./download";
 import { Avatar, needsAccounts } from "./people";
 import { formatName, message, T, when } from "./prefs";
 import { folderCount, recordCount } from "./Resources";
 import { adminsOnly, Row, Toggle } from "./SettingsControls";
+import { useResource } from "./useResource";
 import { useApp } from "./store";
 import { Icon, Link, Select } from "./ui";
+import { InlineError } from "./AsyncState";
 
 const groups = (): readonly (readonly [Group | "", string])[] => [
   ["", T("All activity", "すべての操作")],
@@ -118,29 +120,12 @@ function ActivityLog() {
   const { people, person, version, session, say } = useApp(),
     [group, setGroup] = useState<Group | "">(""),
     [user, setUser] = useState(""),
-    [got, setGot] = useState<{ key: string; events: Event[]; more: boolean } | null>(null),
-    [problem, setProblem] = useState(""),
     [busy, setBusy] = useState(false);
-  const key = `${group}/${user}`,
-    filter = { group: group || undefined, user: user || undefined },
-    now = got?.key === key ? got : null;
-  useEffect(() => {
-    let stale = false;
-    reportsApi.events(filter).then(
-      (r) => {
-        if (!stale) {
-          setGot({ key, ...r });
-          setProblem("");
-        }
-      },
-      (e) => {
-        if (!stale) setProblem(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [key, version]);
+  const key = `${group}/${user}`;
+  const filter = useMemo(() => ({ group: group || undefined, user: user || undefined }), [group, user]);
+  const load = useCallback(async () => ({ key, ...(await reportsApi.events(filter)) }), [key, filter]);
+  const { data: got, setData: setGot, error: problem, reload } = useResource(load, { version });
+  const now = got?.key === key ? got : null;
   const name: Named = (id) => person(id)?.name ?? T("Unknown person", "不明なユーザー"),
     who = (e: Event) =>
       e.userId !== null
@@ -233,11 +218,7 @@ function ActivityLog() {
           {T("Export to CSV", "CSVに書き出す")}
         </button>
       </div>
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
+      <InlineError text={problem} onRetry={reload} />
       {now &&
         (now.events.length ? (
           <table>

@@ -55,6 +55,12 @@ export function speakerName(names: Record<string, string>, id: string, words: Wo
   return names[id] ?? (n ? words.speaker(Number(n[1]) + 1) : id);
 }
 
+export function speakerIds(segments: readonly Pick<Segment, "speaker">[]) {
+  return [...new Set(segments.map((s) => s.speaker))].sort((a, b) =>
+    a.localeCompare(b, "en", { numeric: true }),
+  );
+}
+
 export function clock(seconds: number): string {
   const s = Math.floor(seconds),
     h = Math.floor(s / 3600),

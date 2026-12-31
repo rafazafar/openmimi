@@ -29,6 +29,7 @@ import { message, setPref, T, usePrefs } from "./prefs";
 import { useRecorderShortcut } from "./recorders";
 import { useApp } from "./store";
 import { Link } from "./ui";
+import { InlineError } from "./AsyncState";
 
 const DEFAULT_PINS: RecordingAction[] = ["upload", "recorder", "tab"];
 type Action = {
@@ -242,11 +243,7 @@ function Chooser({
             <Icon icon={close} width={22} />
           </button>
         </header>
-        {problem && (
-          <p className="problem" role="alert">
-            {problem}
-          </p>
-        )}
+        <InlineError text={problem} />
         {choice("bot")}
         {choice("tab")}
         {choice("screen")}

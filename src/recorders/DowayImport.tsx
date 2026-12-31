@@ -15,6 +15,7 @@ import { dowayAccess, dowayHistory, dowaySource, type Imported } from "./dowaySo
 import { Device } from "./icons";
 import { AudioUpload } from "./MethodPicker";
 import { useDowayDevice } from "./useDowayDevice";
+import { InlineError } from "../AsyncState";
 
 type Adapter = Awaited<ReturnType<typeof chooseDoway>>;
 type Listing = Awaited<ReturnType<Adapter["list"]>> & { history?: Imported };
@@ -260,11 +261,7 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
                 </button>
               </div>
             )}
-            {error && (
-              <p className="problem" role="alert">
-                {error}
-              </p>
-            )}
+            <InlineError text={error} />
             {offerAll && (
               <button
                 type="button"
@@ -394,11 +391,7 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
             </button>
           </>
         )}
-        {error && (
-          <p className="problem" role="alert">
-            {error}
-          </p>
-        )}
+        <InlineError text={error} />
         {review && (phase === "review" || phase === "retry") && (
           <>
             <span role="status">

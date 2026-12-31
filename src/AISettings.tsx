@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { InlineError, AsyncState } from "./AsyncState";
+import { useResource } from "./useResource";
+import { useId, useRef, useState } from "react";
 import {
   isLanguage,
   compatible,
@@ -96,6 +98,16 @@ function RouteRow({ settings, feature, edit }: { settings: Settings; feature: Ro
       <IconButton icon="edit" label={T(`Edit ${label}`, `${label}を編集`)} onClick={edit} />
     </li>
   );
+}
+
+function SettingsError({ outdated = false, problem }: { outdated?: boolean; problem: string }) {
+  const text = outdated
+    ? T(
+        "AI settings changed. Close this window and open it again.",
+        "AI 設定が更新されました。この画面を閉じて開き直してください。",
+      )
+    : problem;
+  return <InlineError text={text} />;
 }
 
 function EditRoute({
@@ -250,11 +262,7 @@ function EditRoute({
             {clearLabel}
           </button>
         )}
-        {problem && (
-          <p role="alert" className="problem">
-            {problem}
-          </p>
-        )}
+        <InlineError text={problem} />
       </Dialog>
     );
   return (
@@ -362,16 +370,7 @@ function EditRoute({
           )}
         </div>
       )}
-      {(outdated || problem) && (
-        <p className="problem" role="alert">
-          {outdated
-            ? T(
-                "AI settings changed. Close this window and open it again.",
-                "AI 設定が更新されました。この画面を閉じて開き直してください。",
-              )
-            : problem}
-        </p>
-      )}
+      <SettingsError outdated={outdated} problem={problem} />
     </Dialog>
   );
 }
@@ -442,19 +441,10 @@ function EditConnection({
       onClose={close}
       onSubmit={() => void save()}
       dismissible={!saving}
-      actions={
-        <>
-          <button type="button" className="button" onClick={close} disabled={saving}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button
-            className="button primary"
-            disabled={saving || outdated || !name.trim() || !url.trim() || (keyRequired && !key)}
-          >
-            {saving ? T("Saving…", "保存中…") : T("Save connection", "接続を保存")}
-          </button>
-        </>
-      }
+      submit={{
+        label: saving ? T("Saving…", "保存中…") : T("Save connection", "接続を保存"),
+        disabled: saving || outdated || !name.trim() || !url.trim() || (keyRequired && !key),
+      }}
     >
       <label className="field">
         <span>{T("Name", "名前")}</span>
@@ -525,16 +515,7 @@ function EditConnection({
                 )}
         </small>
       </label>
-      {(outdated || problem) && (
-        <p className="problem" role="alert">
-          {outdated
-            ? T(
-                "AI settings changed. Close this window and open it again.",
-                "AI 設定が更新されました。この画面を閉じて開き直してください。",
-              )
-            : problem}
-        </p>
-      )}
+      <SettingsError outdated={outdated} problem={problem} />
     </Dialog>
   );
 }
@@ -569,16 +550,11 @@ function RemoveConnection({
       onClose={close}
       dismissible={!busy}
       onSubmit={() => void remove()}
-      actions={
-        <>
-          <button type="button" className="button" onClick={close} disabled={busy}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className="button destructive" disabled={busy}>
-            {busy ? T("Removing…", "削除中…") : T("Remove connection", "接続を削除")}
-          </button>
-        </>
-      }
+      submit={{
+        label: busy ? T("Removing…", "削除中…") : T("Remove connection", "接続を削除"),
+        disabled: busy,
+        destructive: true,
+      }}
     >
       <p>
         {T(
@@ -586,69 +562,28 @@ function RemoveConnection({
           `${connection.name} と保存済みの API キーを削除します。`,
         )}
       </p>
-      {problem && (
-        <p className="problem" role="alert">
-          {problem}
-        </p>
-      )}
+      <SettingsError problem={problem} />
     </Dialog>
   );
 }
 
 export function AISettings() {
   const { refresh, say } = useApp(),
-    [settings, setSettings] = useState<Settings>(),
-    [loadingError, setLoadingError] = useState(""),
-    [retry, setRetry] = useState(0),
+    { data: settings, setData: setSettings, loading, error, reload } = useResource(aiSettingsApi.get),
     [route, setRoute] = useState<RouteKey>(),
     [connection, setConnection] = useState<{ existing?: Connection }>(),
     [remove, setRemove] = useState<Connection>(),
     connectionsHeader = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    let current = true;
-    void aiSettingsApi.get().then(
-      (result) => {
-        if (current) setSettings(result);
-      },
-      (error) => {
-        if (current) setLoadingError(message(error));
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [retry]);
-
   if (!settings)
     return (
       <div className="ai-settings">
-        {loadingError ? (
-          <div className="ai-error">
-            <p className="problem" role="alert">
-              {loadingError}
-            </p>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                setLoadingError("");
-                setRetry((n) => n + 1);
-              }}
-            >
-              {T("Try again", "再試行")}
-            </button>
-          </div>
-        ) : (
-          <div
-            className="skeleton lines"
-            role="status"
-            aria-label={T("Loading AI settings", "AI 設定を読み込み中")}
-          >
-            <i />
-            <i />
-            <i />
-          </div>
-        )}
+        <AsyncState
+          loading={loading}
+          label={T("Loading AI settings", "AI 設定を読み込み中")}
+          error={error}
+          errorClassName="ai-error"
+          onRetry={reload}
+        />
       </div>
     );
 

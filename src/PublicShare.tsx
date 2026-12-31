@@ -6,6 +6,7 @@ import { message, T, when } from "./prefs";
 import { Toggle } from "./SettingsControls";
 import { useApp } from "./store";
 import { Checkbox, Dialog, Icon, type IconName, Link, Select } from "./ui";
+import { InlineError } from "./AsyncState";
 
 /** Where a link can be passed on. The logos are from Simple Icons. */
 const PLACES: { name: string; color: string; to: (url: string) => string; d: string }[] = [
@@ -180,11 +181,7 @@ export function PublicShare({
             {T("Open security settings", "ワークスペースのセキュリティ設定を開く")}
           </Link>
         )}
-        {problem && (
-          <p role="alert" className="problem">
-            {problem}
-          </p>
-        )}
+        <InlineError text={problem} />
         {on && link && (
           <>
             <h3>{T("What do you want to share?", "共有する内容")}</h3>

@@ -1,3 +1,4 @@
+import { useTitle } from "../useTitle";
 import { manifests } from "../../shared/recorders/catalog";
 import { useCatalog } from "./useCatalog";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -76,9 +77,7 @@ export function RecordersPage() {
     group?.scrollIntoView({ block: "center" });
     setCreated(undefined);
   }, [created, data, dialog]);
-  useEffect(() => {
-    document.title = title + " · OpenMimi";
-  }, [title]);
+  useTitle(title);
   // The app shell can outlive a session. Drop dialogs and one-time proofs on every exit.
   useEffect(() => {
     const close = () => show(null);

@@ -12,16 +12,12 @@ import { reportsApi } from "../api/reports";
 import { ApiError } from "../api/transport";
 import { Confirm } from "../Confirm";
 import { MindMap } from "../MindMap";
-import { message, T, TT, words } from "../prefs";
+import { message, T, words } from "../prefs";
 import { useApp } from "../store";
-import { useTemplates } from "../Templates";
+import { useTemplates } from "../useTemplates";
 import { Dialog, go, Icon, IconButton, Menu, type MenuItem, Select } from "../ui";
 
-export const writtenChoices = () =>
-  [
-    ["", T("Follow transcript", "文字起こしに合わせる")],
-    ...(Object.keys(WRITTEN) as Written[]).map((k) => [k, WRITTEN[k][1]] as const),
-  ] as (readonly [string, string])[];
+import { writtenChoices } from "../languageChoices";
 
 type Saved = { language: string; summary: Summary; rev: number };
 type Props = {
@@ -37,7 +33,7 @@ type Props = {
 
 export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onReload, run }: Props) {
   const { session, show, say } = useApp(),
-    { custom, favorites } = useTemplates(),
+    { custom, favorites, name } = useTemplates(),
     [view, setView] = useState<"summary" | "map">("summary"),
     [editing, setEditing] = useState<{ at: number | null } | null>(null);
   const ready = m.status === "ready",
@@ -116,12 +112,6 @@ export function MinutesPane({ m, current, choose, edits, onSeek, onSaved, onRelo
       );
     else void go();
   };
-  const name = (id: string) =>
-    custom.find((t) => t.id === id)?.name ??
-    (() => {
-      const b = BUILT_IN.find((t) => t.id === id);
-      return b && TT(b.name);
-    })();
   const pick = (id: string): MenuItem => ({
     label: name(id) ?? id,
     on: m.template === id,
@@ -462,14 +452,7 @@ function LanguageDialog({ saved, onRun }: { saved: string[]; onRun: (l: string |
         show(null);
         onRun(choice || null);
       }}
-      actions={
-        <>
-          <button type="button" className="button" onClick={() => show(null)}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className="button primary">{T("Generate", "生成")}</button>
-        </>
-      }
+      submit={{ label: T("Generate", "生成") }}
     >
       <label className="field">
         <span>{T("Generate the minutes in", "議事録の言語")}</span>

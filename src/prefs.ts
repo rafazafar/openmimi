@@ -245,4 +245,7 @@ export const message = (e: unknown) => said(e instanceof Error ? e.message : Str
 export const words = (): Words =>
   prefs.lang === "ja" ? { speaker: (n) => `話者${n}`, transcript: "文字起こし" } : ENGLISH;
 
+export const finishFirst = () =>
+  T("Finish the recording or upload first", "録音またはアップロードの完了後に使えます");
+
 export const noProject = () => T("Unassigned", "未分類");

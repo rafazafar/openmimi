@@ -1,3 +1,4 @@
+import { kindLabel } from "./knowledge/kinds";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@iconify/react/offline";
 import action from "@iconify-icons/solar/check-circle-linear";
@@ -15,24 +16,12 @@ import type { MeetingListItem } from "../shared/meetings";
 import { clock } from "../shared/transcript";
 import { knowledgeApi } from "./api/knowledge";
 import { libraryApi } from "./api/library";
-import { message, N, noProject, length, T, TT, when } from "./prefs";
+import { message, N, noProject, length, T, when } from "./prefs";
 import { useApp } from "./store";
 import { Link } from "./ui";
 import { ProjectFilter, projectsFirst, RecordingIcon, useListWheel } from "./WorkspaceList";
 
 type FindScope = "all" | "meetings" | "actions" | "decisions";
-const KIND_LABEL: Record<KnowledgeHit["kind"], [string, string]> = {
-  action: ["Action", "対応事項"],
-  deadline: ["Deadline", "期限"],
-  decision: ["Decision", "決定事項"],
-  question: ["Question", "確認事項"],
-  person: ["Person", "関係者"],
-  term: ["Term", "用語"],
-  risk: ["Risk", "リスク"],
-  scope: ["Scope", "対象範囲"],
-  overview: ["Update", "状況"],
-};
-
 type Search = { q: string; scope: FindScope; project: string; speaker: string; active: number };
 type Result = {
   to: string;
@@ -106,7 +95,7 @@ function knowledgeResult(k: KnowledgeHit): Result {
     ),
     title: k.title,
     detail: k.detail || undefined,
-    meta: [TT(KIND_LABEL[k.kind]), k.projectName, k.owner, k.due].filter(Boolean).join(" · "),
+    meta: [kindLabel(k.kind, true), k.projectName, k.owner, k.due].filter(Boolean).join(" · "),
     date: k.at,
   };
 }

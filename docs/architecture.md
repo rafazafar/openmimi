@@ -9,14 +9,30 @@ The tools directory keeps the TypeScript version for the ESLint parser separate 
 - Keep meeting queries independent of HTTP handlers. Use `worker/meetings/read.ts` to assemble the meeting.
 - Extract a shared control before a second page imports the first page for that control.
 
-Run `npm run lint` and `npm run check:dependencies` before a pull request.
+Run `npm run lint`, `npm run check:dependencies` and `npm run check:duplicates` before a pull request.
 Run `npm run format` to format all sources. To format one file, run `npm run format -- path/to/file.ts`. Run `npm run format:check` for a read-only check.
 Run `npm run typecheck`, `npm test`, `npm run build` and `npm run build:extension` to verify the application.
+
+## Shared components
+
+Use `src/ui.tsx` for basic controls. Use `Dialog` with `submit` for a form with Cancel and one submit button. Supply `actions` for a custom footer. Use `SearchInput` with `plain` when the parent supplies the icon and layout. Use `AsyncState` for loading, error and retry messages. Use `InlineError` for a form or a list. Supply `onRetry` if the user can repeat the request.
+
+Pass a stable function to `useResource`. Use `useCallback` when a request depends on an ID. Set `version` to refresh data after a change. Set `enabled` to false to clear the result and stop new requests. The hook ignores late responses. It keeps the last result during a refresh. Use `reload` for retries and `setData` for local edits. For a cached list, use `useCachedResource`. Give each session a separate cache. Use the filters as the key.
+
+Use `useCalendarChange` to save calendar settings. It clears the cached periods after a successful save. Supply a callback to update other data, such as the routing rules.
+
+Use `useSelection` for rows with a string ID. Give `selectAll` to `Checkbox`. Only visible rows count in bulk actions. Set `keepHidden` to retain selections outside the current filter.
+
+Keep page layout in the page component. Keep feature logic in the corresponding directory under `src`. The `knowledge`, `library`, `meeting`, `automations`, `calendar` and `recording` directories contain these components and hooks. Keep provider requests in adapters.
+
+Use `sessionSpeech` from `shared/speech.ts` in the app and extension. The session can specify live transcription separately. The recording engine controls video links and vocabulary. Use `LiveTranscript` for the live text in both clients.
 
 ## Browser checks
 
 Run `npm run build` and then `npm run test:browser` with Chromium installed.
 Set `CHROME` to use a specific executable. Each browser test uses a separate browser and synthetic data.
+Run `npm run test:components` to test shared controls in isolation. This command builds the test page in memory. Run `npm run test:workflows` after the app build to test automations, calendars and recording. Both commands are part of `npm run test:browser`.
+Use `serveWorkspace` in `test/fixtures/home.mjs` for local pages with simulated API responses.
 Use the factories in `test/factories` to create fresh data for each test. Use `meetingRow` in a D1 batch or call its `run()` method.
 
 ## Add a recorder with a cloud API
@@ -88,9 +104,14 @@ Use the recorder index in each runtime. Import the standalone RecorderPromo comp
 
 Keep request construction and polling in `src/recorders/model/sync.ts`. The panel shows the result and translates errors. A timeout leaves the server job active.
 
+Use `worker/recorders/media.ts` for audio imports. The same code handles direct and presigned uploads. Keep the claim and upload ID in checks for size changes and cleanup.
+Use `worker/recorders/plaud-oauth.ts` for the Plaud connection flow. The `plaud` directory keeps provider requests, connection data and token refresh logic separate.
+
 ## Automated checks
 
-The quality workflow checks formatting, lint rules, module dependencies, types, tests and builds. It runs on pull requests and on pushes to main. It also installs, checks, tests and builds the standalone bridge.
+The duplicate check uses `tools/duplication.json`. It fails when a matching block has at least 8 lines and 60 tokens. The check excludes migrations, generated files and installed dependencies.
+
+The quality workflow checks formatting, lint rules, module dependencies, duplicate code, types, tests and builds. It runs on pull requests and on pushes to main. It also installs, checks, tests and builds the standalone bridge.
 
 The meetings feature exposes the HTTP router through its index. Use the lifecycle and translation modules directly for background jobs. This keeps HTTP setup out of the jobs. The library, notes and recorder features expose their Worker APIs through their index files.
 

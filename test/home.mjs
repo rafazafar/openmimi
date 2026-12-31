@@ -1,10 +1,9 @@
 import { devices } from "playwright-core";
-import { homeFixtures } from "./fixtures/home.mjs";
+import { homeFixtures, origin, serveWorkspace } from "./fixtures/home.mjs";
 import { withBrowser } from "./helpers/browser.mjs";
 // npm run build && node test/home.mjs
 import assert from "node:assert/strict";
 
-const origin = "https://workspace.test";
 const fixtures = homeFixtures();
 
 async function checkPins(page, mobile) {
@@ -124,17 +123,12 @@ await withBrowser(async (browser) => {
       console.error(e.stack);
     });
     let requests = 0;
-    await page.route("**/*", (route) => {
-      const { pathname, search } = new URL(route.request().url());
-      if (pathname.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + pathname });
+    await serveWorkspace(page, fixtures, (_request, pathname, search) => {
       if (pathname === "/api/recorders") requests++;
-      if (pathname === "/api/meetings" && search === "?view=recent&project=none")
-        return route.fulfill({ json: [] });
+      if (pathname === "/api/meetings" && search === "?view=recent&project=none") return { json: [] };
       if (pathname === "/api/meetings" && search === "?view=shared&project=project")
-        return route.fulfill({ json: [{ ...fixtures[pathname][0], level: 1 }] });
-      if (pathname.startsWith("/api/"))
-        return route.fulfill({ json: search === "?view=starred" ? [] : (fixtures[pathname] ?? []) });
-      return route.fulfill({ path: "dist/index.html" });
+        return { json: [{ ...fixtures[pathname][0], level: 1 }] };
+      if (search === "?view=starred") return { json: [] };
     });
     const snap = (name) =>
       process.env.SHOTS &&

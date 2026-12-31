@@ -1,7 +1,7 @@
 import { Runners, useMeetStatus } from "./Runners";
 import { Row, Toggle, adminsOnly } from "./SettingsControls";
-import { speechCapabilities } from "../shared/speech";
-import { useEffect, useState } from "react";
+import { sessionSpeech } from "../shared/speech";
+import { useState } from "react";
 import profile from "@iconify-icons/solar/user-circle-linear";
 import transcribe from "@iconify-icons/solar/soundwave-linear";
 import bot from "@iconify-icons/solar/smile-square-linear";
@@ -20,29 +20,30 @@ import bookmark from "@iconify-icons/solar/bookmark-linear";
 import automation from "@iconify-icons/solar/bolt-linear";
 import runners from "@iconify-icons/solar/server-linear";
 import type { Written } from "../shared/languages";
-import { DEFAULT_KNOWLEDGE_AUTO, type Session, type SpeakerPerson } from "../shared/accounts";
+import { DEFAULT_KNOWLEDGE_AUTO, type Session } from "../shared/accounts";
 import { type Language } from "../shared/meetings";
-import { type Usage } from "../shared/library";
 import { Analytics } from "./Analytics";
 import { AISettings } from "./AISettings";
 import { accountApi } from "./api/account";
-import { reportsApi } from "./api/reports";
+import { WorkspaceUsage } from "./WorkspaceUsage";
 import { Automations } from "./Automations";
 import { Confirm } from "./Confirm";
 import { Members } from "./Members";
-import { writtenChoices } from "./minutes";
+import { languageChoices, writtenChoices } from "./languageChoices";
 import { BookmarkSettings } from "./Notes";
-import { LinkDialog, languageChoices } from "./New";
+import { LinkDialog } from "./recording/LinkDialog";
 import { needsAccounts } from "./people";
-import { length, message, type Prefs, setPref, size, T, usePrefs } from "./prefs";
+import { type Prefs, setPref, T, usePrefs } from "./prefs";
 import { Account, Identity } from "./SettingsProfile";
 import { SettingsFrame, type SettingsGroup } from "./SettingsFrame";
 import { Resources } from "./Resources";
 import { needsFirstAdmin, Security } from "./Security";
 import { TemplateLibrary } from "./Templates";
 import { Vocabulary } from "./Vocabulary";
+import { useResource } from "./useResource";
 import { useApp } from "./store";
 import { Icon, IconButton, Link, Off, Select } from "./ui";
+import { InlineError } from "./AsyncState";
 
 const LOCKED = () => T("Set by OpenMimi", "OpenMimi の固定設定");
 const needsElevenLabs = () =>
@@ -52,7 +53,7 @@ const aiAccess = (session: Session) => session.admin && (!session.accounts || se
 function Preferences() {
   const { session, attempt, refresh } = useApp(),
     prefs = usePrefs(),
-    liveAvailable = session.liveSpeech ?? speechCapabilities[session.speech].live;
+    liveAvailable = sessionSpeech(session).live;
   return (
     <>
       <h2>{T("Transcription", "文字起こし")}</h2>
@@ -125,11 +126,7 @@ function Preferences() {
           value={
             session.me?.settings.bilingualMinutes ? "pair" : (session.me?.settings.minutesLanguage ?? "")
           }
-          options={[
-            ...writtenChoices().slice(0, 1),
-            ["pair", T("English + Japanese", "英語＋日本語")],
-            ...writtenChoices().slice(1),
-          ]}
+          options={writtenChoices({ bilingual: true })}
           onChange={(l) =>
             void attempt(
               async () => {
@@ -240,51 +237,12 @@ function Notifications() {
 }
 
 function Workspace() {
-  const { version } = useApp(),
-    [usage, setUsage] = useState<Usage | null>(null),
-    [problem, setProblem] = useState("");
-  useEffect(() => {
-    let stale = false;
-    reportsApi.usage().then(
-      (u) => {
-        if (!stale) {
-          setUsage(u);
-          setProblem("");
-        }
-      },
-      (e) => {
-        if (!stale) setProblem(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version]);
   return (
     <>
       <Identity space />
       <h2>{T("Usage", "利用状況")}</h2>
       <div className="usage-panel">
-        {problem ? (
-          <p role="alert" className="problem">
-            {problem}
-          </p>
-        ) : (
-          <dl>
-            <div>
-              <dt>{T("Transcribed", "文字起こし")}</dt>
-              <dd>{usage ? length(usage.seconds) : "--"}</dd>
-            </div>
-            <div>
-              <dt>{T("Records", "記録")}</dt>
-              <dd>{usage?.meetings ?? "--"}</dd>
-            </div>
-            <div>
-              <dt>{T("Storage used", "録音の使用容量")}</dt>
-              <dd>{usage ? size(usage.bytes) : "--"}</dd>
-            </div>
-          </dl>
-        )}
+        <WorkspaceUsage storageLabel={T("Storage used", "録音の使用容量")} />
       </div>
     </>
   );
@@ -424,27 +382,9 @@ function MeetingBot() {
 }
 function SpeakerPeople() {
   const { version, attempt, show } = useApp(),
-    [list, setList] = useState<SpeakerPerson[] | null>(null),
+    { data: list, error: problem, reload } = useResource(accountApi.speakerPeople, { version }),
     [draft, setDraft] = useState(""),
-    [editing, setEditing] = useState<{ id: string; name: string } | null>(null),
-    [problem, setProblem] = useState("");
-  useEffect(() => {
-    let stale = false;
-    accountApi.speakerPeople().then(
-      (rows) => {
-        if (!stale) {
-          setList(rows);
-          setProblem("");
-        }
-      },
-      (e) => {
-        if (!stale) setProblem(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version]);
+    [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = draft.trim();
@@ -485,11 +425,7 @@ function SpeakerPeople() {
           {T("Add", "追加")}
         </button>
       </form>
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
+      <InlineError text={problem} onRetry={reload} />
       {list &&
         (list.length ? (
           <table>

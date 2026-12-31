@@ -21,9 +21,12 @@
     "deploy": "(wrangler d1 migrations apply DB --remote || echo 'No database yet. The deploy creates it.') && wrangler deploy && wrangler d1 migrations apply DB --remote",
     "lint": "tools/node_modules/.bin/eslint --config tools/eslint.config.mjs src worker shared extension bridge runner test",
     "check:dependencies": "tools/node_modules/.bin/depcruise --config tools/dependencies.cjs --output-type err src worker shared extension bridge",
+    "check:duplicates": "tools/node_modules/.bin/jscpd --config tools/duplication.json --fail-on-empty --exit-code=1 src shared worker extension bridge runner site tools test evals vite.config.ts vitest.config.ts",
     "format": "node tools/format.mjs --write",
     "format:check": "node tools/format.mjs --check",
-    "test:browser": "node test/home.mjs && node test/quick-panels.mjs && node test/runners.mjs && node test/microphone.mjs && node test/recorders/browser.mjs && node test/recorders/doway.mjs && node test/recorders/storage.mjs && node test/minutes.mjs && node test/mobile.mjs && node test/knowledge.mjs && node test/project-info.mjs && node test/settings.mjs && node test/ai-settings.mjs",
+    "test:components": "node test/components.mjs",
+    "test:workflows": "node test/workflows.mjs",
+    "test:browser": "npm run test:components && npm run test:workflows && node test/home.mjs && node test/quick-panels.mjs && node test/runners.mjs && node test/microphone.mjs && node test/recorders/browser.mjs && node test/recorders/doway.mjs && node test/recorders/storage.mjs && node test/minutes.mjs && node test/mobile.mjs && node test/knowledge.mjs && node test/project-info.mjs && node test/settings.mjs && node test/ai-settings.mjs",
     "eval": "node evals/run.mjs",
     "test:eval": "node --test evals/*.test.mjs && node evals/run.mjs --suite all",
     "eval:functions": "node evals/run-functions.mjs"

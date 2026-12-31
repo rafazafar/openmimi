@@ -27,3 +27,19 @@ export function homeFixtures() {
     "/api/recorders": { sources: [], adapters: [] },
   };
 }
+
+export const origin = "https://workspace.test";
+
+/** Serve the local build. A test can override individual API responses. */
+export function serveWorkspace(page, fixtures, respond) {
+  return page.route("**/*", async (route) => {
+    const request = route.request();
+    const { pathname, search } = new URL(request.url());
+    if (pathname.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + pathname });
+    if (pathname.startsWith("/api/")) {
+      const response = await respond?.(request, pathname, search);
+      return route.fulfill(response ?? { json: fixtures[pathname] ?? [] });
+    }
+    return route.fulfill({ path: "dist/index.html" });
+  });
+}

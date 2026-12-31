@@ -1,4 +1,14 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { CalendarView } from "../shared/calendar";
 import { type Folder } from "../shared/library";
 import { isWorking, type Language, type MeetingListItem } from "../shared/meetings";
 import { type Person, type Session } from "../shared/accounts";
@@ -9,6 +19,7 @@ import { upload } from "./api/upload";
 import { message, T } from "./prefs";
 import { discard, handOver, record, type Recorder, type Saved, type Source, unsaved } from "./recorder";
 import { go } from "./ui";
+import { useCachedResource } from "./useResource";
 
 export type Place = { language: Language; folder: string | null; event?: Saved["event"] };
 type Transfer = { name: string; fraction: number };
@@ -19,6 +30,7 @@ type Toast = {
 };
 type Store = {
   session: Session;
+  views: ReturnType<typeof createViewCache>;
   signOut: () => void;
   /** Asks the server again who is signed in and how the workspace is set up. */ refresh: () => Promise<void>;
   /** Everyone who has signed in. Empty with a shared password. */
@@ -65,6 +77,8 @@ export function Provider({
   refresh: () => Promise<void>;
   children: ReactNode;
 }) {
+  // The provider stays mounted when a session expires. Keep data for each sign-in separate.
+  const views = useMemo(createViewCache, [session.me?.id, session.signedIn]);
   const [folders, setFolders] = useState<Folder[] | null>(null),
     [version, setVersion] = useState(0),
     [gone, setGone] = useState<ReadonlySet<string>>(new Set());
@@ -274,6 +288,7 @@ export function Provider({
     <Context
       value={{
         session,
+        views,
         signOut,
         refresh,
         people,
@@ -308,50 +323,41 @@ export function Provider({
   );
 }
 
-const seen = new Map<string, MeetingListItem[]>();
-export const seenName = (id: string) => {
-  for (const list of seen.values()) {
-    const m = list.find((x) => x.id === id);
-    if (m) return m.name;
+function createViewCache() {
+  const meetings = new Map<string, MeetingListItem[]>(),
+    calendars = new Map<string, CalendarView>();
+  function seenName(id: string) {
+    for (const list of meetings.values()) {
+      const meeting = list.find((item) => item.id === id);
+      if (meeting) return meeting.name;
+    }
+    return undefined;
   }
-  return undefined;
-};
+  return { meetings, calendars, seenName };
+}
+
 export function useMeetings(where: Where) {
-  const { version, gone, session } = useApp(),
+  const { version, gone, session, views } = useApp(),
     key = JSON.stringify(where),
     trash = "view" in where && where.view === "trash";
-  const [got, setGot] = useState<{ key: string; list: MeetingListItem[] } | null>(null),
-    [problem, setProblem] = useState(""),
-    asked = useRef(0);
-  const load = useCallback(async () => {
-    const mine = ++asked.current;
-    try {
-      const list = await libraryApi.list(JSON.parse(key) as Where);
-      seen.set(key, list);
-      if (mine === asked.current) {
-        setGot({ key, list });
-        setProblem("");
-      }
-    } catch (e) {
-      if (mine === asked.current) setProblem(message(e));
-    }
-  }, [key]);
-  useEffect(() => {
-    if (session.signedIn) void load();
-  }, [load, version, session.signedIn]);
-  const list = (got?.key === key ? got.list : seen.get(key))?.filter((m) => trash || !gone.has(m.id)) ?? null;
+  const load = useCallback(() => libraryApi.list(JSON.parse(key) as Where), [key]);
+  const {
+    data,
+    error: problem,
+    loading,
+    reload,
+  } = useCachedResource(load, {
+    key,
+    cache: views.meetings,
+    version,
+    enabled: session.signedIn,
+  });
+  const list = data?.filter((m) => trash || !gone.has(m.id)) ?? null;
   const working = list?.some((m) => isWorking(m.status) || !!m.bot) ?? false;
   useEffect(() => {
-    if (!working) return;
-    const t = setInterval(() => void load(), 3000);
-    return () => clearInterval(t);
-  }, [working, load]);
-  return {
-    list,
-    problem,
-    retry: () => {
-      setProblem("");
-      void load();
-    },
-  };
+    if (!working || loading) return;
+    const timer = setTimeout(reload, 3000);
+    return () => clearTimeout(timer);
+  }, [working, loading, reload]);
+  return { list, problem, retry: reload };
 }

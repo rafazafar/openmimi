@@ -13,9 +13,9 @@ import type { User } from "../auth";
 import { audioKey } from "../db";
 import { endingOf, typeByName, uploadStream } from "../links";
 import type { Source } from "./config";
-import { finish, openClaim, reserve } from "./import";
+import { finish, measuredManifest, openClaim, reserve } from "./import";
 import { plaudOpus } from "./plaud-opus";
-import { fingerprint } from "./store";
+import { fingerprint, releaseUpload, saveUploadSize } from "./store";
 
 const PRESIGNED_AUDIO_TYPES: Record<string, string> = {
   "audio/mpeg": "audio/mpeg",
@@ -99,35 +99,50 @@ export async function ingest(
   attempt: string,
   m: Manifest,
   body?: ReadableStream<Uint8Array>,
-) {
+  { knownSize = true, extended = false }: { knownSize?: boolean; extended?: boolean } = {},
+): Promise<IngestResult> {
   const origin =
     m.audio && !m.segments.length && !m.summary && env.APP_URL ? new URL(https(env.APP_URL)).origin : "";
-  const result = await reserve(env, user, s, m, attempt, { authoritative: true });
+  const result = await reserve(env, user, s, m, attempt, { authoritative: true, measureSize: !knownSize });
   if (!body || !result.claim || !result.id || !m.audio) {
-    await body?.cancel();
+    await body?.cancel().catch(() => undefined);
     return result;
   }
+  let manifest = result.measured ?? m;
   const { id, claim } = result,
-    { upload, size } = await openClaim(env, user, s, id, claim, m);
+    { upload, size } = await openClaim(env, user, s, id, claim, manifest);
+  const expected = knownSize || result.measured ? size : undefined;
+  const attemptKey = { id, claim, uploadId: upload.uploadId };
   const object = await env.FILES.head(audioKey(id));
+  const audio = m.audio;
   let parts: R2UploadedPart[] = [];
-  if (object) await body.cancel();
-  else
-    try {
-      parts = (await uploadStream(body, upload, size, (data) => inspect(m.audio!.contentType, data))).parts;
-    } catch (e) {
-      await upload.abort().catch(() => undefined);
-      // No object was completed. Release this attempt so a fresh job can retry immediately.
-      await env.DB.prepare(
-        `DELETE FROM meetings WHERE id=? AND upload_id=? AND status='uploading'
-      AND EXISTS (SELECT 1 FROM recorder_items WHERE meeting_id=meetings.id AND claim_id=? AND state='reserved')`,
-      )
-        .bind(id, upload.uploadId, claim)
-        .run();
-      throw e;
+  try {
+    let measured: number;
+    if (object) {
+      await body.cancel().catch(() => undefined);
+      measured = object.size;
+    } else {
+      const streamed = await uploadStream(body, upload, expected, (data) =>
+        inspect(audio.contentType, data, extended),
+      );
+      parts = streamed.parts;
+      measured = streamed.size;
     }
-  return finish(env, user, s, id, claim, m, parts, origin);
+    if (expected === undefined) {
+      manifest = measuredManifest(m, measured);
+      await saveUploadSize(env.DB, attemptKey, measured, await fingerprint(manifest, s.folderId));
+    }
+  } catch (e) {
+    // Only release this attempt if the object does not exist. A retry can use a completed object.
+    if (!object) {
+      await upload.abort().catch(() => undefined);
+      await releaseUpload(env.DB, attemptKey);
+    }
+    throw e;
+  }
+  return finish(env, user, s, id, claim, manifest, parts, origin);
 }
+
 export async function ingestCloud(env: Env, s: Source, user: User, job: string, record: NormalizedRecording) {
   const media = record.audio && (await download(s, record.audio));
   try {
@@ -185,105 +200,36 @@ export async function ingestPresignedAudio(
     throw new UpstreamError(res.status);
   }
 
-  const contentType = resolvePresignedContentType(
-    res.headers.get("Content-Type"),
-    options.contentType,
-    options.filename,
-    safeUrl,
-  );
-  const filename =
-    options.filename && options.filename.trim()
-      ? options.filename.trim().slice(0, 200)
-      : "recording." + endingOf("", contentType);
-  const rawLength = res.headers.get("Content-Length");
-  const headerSize = rawLength ? Number(rawLength) : NaN;
-  const isPlaudOpus =
-    manifests[s.provider].rawOpus &&
-    res.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() === "audio/opus";
-  const validLength = Number.isSafeInteger(headerSize) && headerSize > 0;
-  // Ogg pages add headers. The output size is known only after conversion.
-  const knownSize = validLength && !isPlaudOpus;
-  if (rawLength && (!validLength || headerSize > MAX_SIZE)) {
-    await res.body.cancel().catch(() => undefined);
-    throw new InvalidRecording("Invalid provider audio size.");
-  }
-
-  const body = isPlaudOpus
-    ? plaudOpus(res.body, record.duration, validLength ? headerSize : undefined)
-    : res.body;
+  let body = res.body;
   try {
+    const contentType = resolvePresignedContentType(
+      res.headers.get("Content-Type"),
+      options.contentType,
+      options.filename,
+      safeUrl,
+    );
+    const filename =
+      options.filename && options.filename.trim()
+        ? options.filename.trim().slice(0, 200)
+        : "recording." + endingOf("", contentType);
+    const rawLength = res.headers.get("Content-Length");
+    const headerSize = rawLength ? Number(rawLength) : NaN;
+    const isPlaudOpus =
+      manifests[s.provider].rawOpus &&
+      res.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() === "audio/opus";
+    const validLength = Number.isSafeInteger(headerSize) && headerSize > 0;
+    // Ogg pages add headers. The output size is known only after conversion.
+    const knownSize = validLength && !isPlaudOpus;
+    if (rawLength && (!validLength || headerSize > MAX_SIZE)) {
+      throw new InvalidRecording("Invalid provider audio size.");
+    }
+
+    if (isPlaudOpus) body = plaudOpus(body, record.duration, validLength ? headerSize : undefined);
     const provisional = normalizeRecording({
       ...record,
       audio: { filename, size: knownSize ? headerSize : 1, contentType },
     });
-    const origin =
-      !provisional.segments.length && !provisional.summary && env.APP_URL
-        ? new URL(https(env.APP_URL)).origin
-        : "";
-    const reserved = await reserve(env, user, s, provisional, attempt, { authoritative: true });
-    if (!reserved.claim || !reserved.id) {
-      await body.cancel().catch(() => undefined);
-      return reserved;
-    }
-
-    const { id, claim } = reserved;
-    const { upload } = await openClaim(env, user, s, id, claim, provisional);
-    const existingObject = await env.FILES.head(audioKey(id));
-    let parts: R2UploadedPart[] = [];
-    let finalManifest = provisional;
-
-    if (existingObject) {
-      await body.cancel().catch(() => undefined);
-      if (!knownSize) {
-        finalManifest = normalizeRecording({
-          ...record,
-          audio: { filename, size: existingObject.size, contentType },
-        });
-        const hash = await fingerprint(finalManifest, s.folderId);
-        await env.DB.batch([
-          env.DB.prepare("UPDATE meetings SET size = ? WHERE id = ? AND status = 'uploading'").bind(
-            existingObject.size,
-            id,
-          ),
-          env.DB.prepare(
-            "UPDATE recorder_items SET manifest_hash = ? WHERE meeting_id = ? AND claim_id = ?",
-          ).bind(hash, id, claim),
-        ]);
-      }
-    } else {
-      try {
-        const streamed = await uploadStream(body, upload, knownSize ? headerSize : undefined, (data) =>
-          inspect(contentType, data, true),
-        );
-        parts = streamed.parts;
-        if (!knownSize) {
-          finalManifest = normalizeRecording({
-            ...record,
-            audio: { filename, size: streamed.size, contentType },
-          });
-          const hash = await fingerprint(finalManifest, s.folderId);
-          await env.DB.batch([
-            env.DB.prepare("UPDATE meetings SET size = ? WHERE id = ? AND status = 'uploading'").bind(
-              streamed.size,
-              id,
-            ),
-            env.DB.prepare(
-              "UPDATE recorder_items SET manifest_hash = ? WHERE meeting_id = ? AND claim_id = ?",
-            ).bind(hash, id, claim),
-          ]);
-        }
-      } catch (e) {
-        await upload.abort().catch(() => undefined);
-        await env.DB.prepare(
-          `DELETE FROM meetings WHERE id=? AND upload_id=? AND status='uploading'
-          AND EXISTS (SELECT 1 FROM recorder_items WHERE meeting_id=meetings.id AND claim_id=? AND state='reserved')`,
-        )
-          .bind(id, upload.uploadId, claim)
-          .run();
-        throw e;
-      }
-    }
-    return await finish(env, user, s, id, claim, finalManifest, parts, origin);
+    return await ingest(env, s, user, attempt, provisional, body, { knownSize, extended: true });
   } finally {
     if (!body.locked) await body.cancel().catch(() => undefined);
   }

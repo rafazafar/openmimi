@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { useApp } from "./store";
-import { T } from "./prefs";
 import { Dialog } from "./ui";
 export function Confirm({
   title,
@@ -24,14 +23,7 @@ export function Confirm({
         show(null);
         onYes();
       }}
-      actions={
-        <>
-          <button type="button" className="button" onClick={() => show(null)}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className={`button ${plain ? "primary" : "destructive"}`}>{action}</button>
-        </>
-      }
+      submit={{ label: action, destructive: !plain }}
     >
       <p>{children}</p>
     </Dialog>

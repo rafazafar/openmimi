@@ -65,10 +65,11 @@ export type Session = {
   missing: string[];
   summaries: boolean;
   aiFeatures?: Record<import("./aiSettings").LanguageFeature, boolean>;
+  /** Live transcription can use a separate connection. */
   liveSpeech?: boolean;
   speechModel?: string;
   /** What the AI features run on. null until someone signs in. */ model: string | null;
-  /** Who transcribes. Only ElevenLabs reads video pages, My Vocabulary and live sound. */ speech: SpeechEngine;
+  /** The engine for completed recordings, video links and vocabulary. */ speech: SpeechEngine;
   /** The server can send emails. */ mail: boolean;
   /** The calendars the server has an app for. Empty without personal accounts. */ calendars: CalendarProvider[];
   access: boolean;

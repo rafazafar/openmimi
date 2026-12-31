@@ -1,3 +1,5 @@
+import { useTitle } from "./useTitle";
+import { SearchInput } from "./SearchInput";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { Icon } from "@iconify/react/offline";
@@ -105,17 +107,18 @@ function SettingsNavigation({
       ) : (
         <div className="settings-search">
           <Icon icon={search} width={18} />
-          <input
+          <SearchInput
+            plain
             ref={input}
-            type="search"
-            aria-label={searchLabel}
-            placeholder={searchLabel}
+
+            label={searchLabel}
+
             aria-keyshortcuts={desktop ? "/" : undefined}
             value={query}
             autoComplete="off"
             spellCheck={false}
-            onChange={(e) => {
-              setQuery(e.target.value);
+            onChange={(value) => {
+              setQuery(value);
               links.current?.scrollTo({ top: 0 });
             }}
             onKeyDown={(e) => {
@@ -212,9 +215,7 @@ export function SettingsFrame({ groups, page }: FrameProps) {
   const title = current?.name ?? T("Settings", "設定");
   const main = useRef<HTMLElement>(null);
   const previous = useRef(page);
-  useEffect(() => {
-    document.title = title + " · OpenMimi";
-  }, [title]);
+  useTitle(title);
   useLayoutEffect(() => {
     const el = main.current!;
     el.scrollTop = 0;

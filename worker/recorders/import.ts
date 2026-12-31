@@ -37,6 +37,10 @@ const committed = (db: D1Database, id: string, claim: string) =>
   WHERE meeting_id=? AND claim_id=? AND changes()=1`,
     )
     .bind(id, claim);
+export function measuredManifest(m: Manifest, size: number) {
+  return normalizeRecording({ ...m, audio: { ...m.audio, size } });
+}
+
 /** Only the winning claim can insert the candidate meeting. Text-only imports finish in this same transaction. */
 export async function reserve(
   env: Env,
@@ -44,8 +48,17 @@ export async function reserve(
   s: Source,
   raw: Manifest,
   attempt: string,
-  { authoritative = false, origin }: { authoritative?: boolean; origin?: string } = {},
-): Promise<Reservation> {
+  {
+    authoritative = false,
+    origin,
+    measureSize = false,
+  }: {
+    authoritative?: boolean;
+    origin?: string;
+    /** The provider does not supply the final audio size. */
+    measureSize?: boolean;
+  } = {},
+): Promise<Reservation & { measured?: Manifest }> {
   await current(env, user, s);
   const g = guard(s);
   const m = normalizeRecording(raw),
@@ -168,9 +181,20 @@ export async function reserve(
     return { status: "existing", id: existing };
   }
   if (item.attempt !== attempt) return { status: "pending", id: existing, retryable: true };
-  if (item.manifest_hash !== hash || !item.claim_id || item.lease_until <= now)
-    throw bad("Upload manifest changed or expired.", 409);
-  return bindUpload(env, existing, item.claim_id, meeting.contentType);
+  if (!item.claim_id || item.lease_until <= now) throw bad("Upload manifest changed or expired.", 409);
+  if (item.manifest_hash === hash) return bindUpload(env, existing, item.claim_id, meeting.contentType);
+  // The same job can stop after it saves the measured size. All other fields must still match.
+  if (authoritative && measureSize && m.audio) {
+    const size = await DB.prepare("SELECT size FROM meetings WHERE id=?")
+      .bind(existing)
+      .first<number>("size");
+    if (size) {
+      const measured = measuredManifest(m, size);
+      if (item.manifest_hash === (await fingerprint(measured, s.folderId)))
+        return { ...(await bindUpload(env, existing, item.claim_id, meeting.contentType)), measured };
+    }
+  }
+  throw bad("Upload manifest changed or expired.", 409);
 }
 
 async function bindUpload(env: Env, id: string, claim: string, contentType: string): Promise<Reservation> {

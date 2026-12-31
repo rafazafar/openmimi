@@ -1,4 +1,5 @@
 import type { Session } from "../shared/accounts";
+import { sessionSpeech } from "../shared/speech";
 import { accessTo } from "./address";
 
 const KEY = "openmimi-server";
@@ -15,12 +16,7 @@ export async function giveUp(origin: string | null, stays: string | null) {
 }
 
 export type Found =
-  | {
-      is: "ready";
-      /** The server uses ElevenLabs, which live transcripts and videos need. */ elevenlabs: boolean;
-    }
-  | { is: "signed-out" }
-  | { is: "something else" };
+  { is: "ready"; live: boolean; videoLinks: boolean } | { is: "signed-out" } | { is: "something else" };
 /** What answers at an address. Throws when nothing does. */
 export async function look(origin: string): Promise<Found> {
   const res = await fetch(`${origin}/api/session`, {
@@ -35,5 +31,7 @@ export async function look(origin: string): Promise<Found> {
   const s = (await res.json().catch(() => null)) as Partial<Session> | null;
   if (!res.ok || typeof s?.signedIn !== "boolean" || !Array.isArray(s.missing))
     return { is: "something else" };
-  return s.signedIn ? { is: "ready", elevenlabs: s.speech === "elevenlabs" } : { is: "signed-out" };
+  if (!s.signedIn) return { is: "signed-out" };
+  const { live, videoLinks } = sessionSpeech(s);
+  return { is: "ready", live, videoLinks };
 }

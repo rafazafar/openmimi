@@ -20,8 +20,10 @@ import { meetingsApi } from "./api/meetings";
 import { Confirm } from "./Confirm";
 import { Avatar } from "./people";
 import { message, size, T, TT, when, words } from "./prefs";
+import { useResource } from "./useResource";
 import { useApp } from "./store";
 import { Dialog, go, Icon, IconButton, Menu, type MenuItem } from "./ui";
+import { InlineError } from "./AsyncState";
 
 export const colorName = (c: Color) =>
   ({
@@ -67,28 +69,10 @@ const builtIn = (): BookmarkKind[] => BUILT_IN_KINDS.map((k) => ({ ...k, name: T
 /** Every kind of bookmark this workspace has. */
 export function useKinds() {
   const { version, session } = useApp(),
-    [custom, setCustom] = useState<BookmarkKind[]>([]),
-    [problem, setProblem] = useState("");
-  useEffect(() => {
-    if (!session.signedIn) return;
-    let stale = false;
-    notesApi.kinds().then(
-      (k) => {
-        if (!stale) {
-          setCustom(k);
-          setProblem("");
-        }
-      },
-      (e) => {
-        if (!stale) setProblem(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version, session.signedIn]);
+    { data, error: problem, reload } = useResource(notesApi.kinds, { version, enabled: session.signedIn }),
+    custom = data ?? [];
   const all = [...builtIn(), ...custom];
-  return { all, custom, problem, of: (id: string) => all.find((k) => k.id === id) ?? all[0]! };
+  return { all, custom, problem, reload, of: (id: string) => all.find((k) => k.id === id) ?? all[0]! };
 }
 export type Kinds = ReturnType<typeof useKinds>;
 export const kindItems = (kinds: Pick<Kinds, "all">, run: (id: string) => void, now?: string): MenuItem[] =>
@@ -772,11 +756,7 @@ export function AttachmentsDialog({
             void add(f);
           }}
         />
-        {problem && (
-          <p role="alert" className="problem">
-            {problem}
-          </p>
-        )}
+        <InlineError text={problem} />
       </div>
     </Dialog>
   );
@@ -845,11 +825,7 @@ export function BookmarkSettings() {
           {T("Add", "追加")}
         </button>
       </h2>
-      {kinds.problem && (
-        <p role="alert" className="problem">
-          {kinds.problem}
-        </p>
-      )}
+      <InlineError text={kinds.problem} onRetry={kinds.reload} />
       <ul>
         {kinds.custom.map((k) => (
           <li key={k.id}>
@@ -899,16 +875,7 @@ function KindDialog({
           onSave({ name: name.trim(), color });
         }
       }}
-      actions={
-        <>
-          <button type="button" className="button" onClick={() => show(null)}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className="button primary" disabled={!name.trim()}>
-            {T("Save", "保存")}
-          </button>
-        </>
-      }
+      submit={{ label: T("Save", "保存"), disabled: !name.trim() }}
     >
       <label className="field">
         <span>{T("Name", "名前")}</span>

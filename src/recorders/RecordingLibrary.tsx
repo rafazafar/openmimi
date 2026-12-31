@@ -8,6 +8,7 @@ import { useApp } from "../store";
 import { Checkbox, Icon, Link } from "../ui";
 import { Device } from "./icons";
 import { RecordingRow, type RecordingDetails } from "./RecordingRow";
+import { InlineError } from "../AsyncState";
 
 type Filter = "all" | "new" | "imported";
 type Heading = {
@@ -265,11 +266,7 @@ export function RecordingLibrary<File>(props: LibraryProps<File>) {
         }}
       />
       {props.description}
-      {error && (
-        <p className="problem" role="alert">
-          {error}
-        </p>
-      )}
+      <InlineError text={error} />
       {!history && (
         <p className="problem" role="alert">
           {T(

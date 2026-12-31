@@ -1,3 +1,5 @@
+import { useTitle } from "./useTitle";
+import { InlineError, Loading } from "./AsyncState";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   type AskEvent,
@@ -278,13 +280,7 @@ export function Conversation({
           stuck.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60;
         }}
       >
-        {!messages && !problem && (
-          <div className="skeleton lines" role="status" aria-label={T("Loading", "読み込み中")}>
-            <i />
-            <i />
-            <i />
-          </div>
-        )}
+        {!messages && !problem && <Loading lines={3} />}
         {empty && (
           <div className="chat-start">
             <h3>
@@ -508,11 +504,7 @@ export function History({
     );
   return (
     <div className="history">
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
+      <InlineError text={problem} />
       {list?.length === 0 && (
         <p className="hint">
           {T(
@@ -553,9 +545,7 @@ export function AskPage({ id, project }: { id: string | null; project: string | 
       setOpen(false);
       go(x ? `/ask/${x}` : "/ask");
     };
-  useEffect(() => {
-    document.title = `${T("Ask AI", "AIに質問")} · OpenMimi`;
-  });
+  useTitle(T("Ask AI", "AIに質問"));
   return (
     <div className="card ask-page">
       <aside className={open ? "open" : ""}>

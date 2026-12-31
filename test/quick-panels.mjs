@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { devices } from "playwright-core";
-import { homeFixtures } from "./fixtures/home.mjs";
+import { homeFixtures, origin, serveWorkspace } from "./fixtures/home.mjs";
 import { withBrowser } from "./helpers/browser.mjs";
 
-const origin = "https://workspace.test";
 const focused = (locator) => locator.evaluate((el) => el === document.activeElement);
 const folder = (id, name, parentId = null, level = 2) => ({ id, name, root: !parentId, parentId, level });
 
@@ -34,26 +33,22 @@ await withBrowser(async (browser) => {
         folder("nested", "Editable", "view"),
       );
     let refresh = "";
-    await page.route("**/*", async (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + path });
+    await serveWorkspace(page, data, (request, path) => {
       if (path === "/api/folders") {
-        if (route.request().method() === "POST") {
-          const body = route.request().postDataJSON();
+        if (request.method() === "POST") {
+          const body = request.postDataJSON();
           writes.push(body);
           const id = "new-" + writes.length;
           folders.unshift(folder(id, body.name));
-          return route.fulfill({ status: 201, json: { id } });
+          return { status: 201, json: { id } };
         }
-        if (refresh === "offline") return route.fulfill({ status: 503, json: { error: "Offline" } });
-        if (refresh === "stale") return route.fulfill({ json: folders.slice(1) });
+        if (refresh === "offline") return { status: 503, json: { error: "Offline" } };
+        if (refresh === "stale") return { json: folders.slice(1) };
       }
       if (path === "/api/links") {
-        links.push(route.request().postDataJSON());
-        return route.fulfill({ status: 400, json: { error: "Test complete" } });
+        links.push(request.postDataJSON());
+        return { status: 400, json: { error: "Test complete" } };
       }
-      if (path.startsWith("/api/")) return route.fulfill({ json: data[path] ?? [] });
-      return route.fulfill({ path: "dist/index.html" });
     });
     await page.goto(origin);
     const press = (el) => (mobile ? el.tap() : el.click());

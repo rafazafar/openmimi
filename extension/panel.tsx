@@ -1,6 +1,7 @@
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { clock } from "../shared/transcript";
+import { LiveTranscript } from "../src/LiveTranscript";
 import type { Live } from "../src/live";
 import { setPref, T } from "../src/prefs";
 import { Icon } from "../src/ui";
@@ -13,20 +14,27 @@ import "./style.css";
 function Panel() {
   const [now, setNow] = useState<State>({ at: "idle" }),
     [live, setLive] = useState<Live | null>(null),
-    [elevenlabs, setElevenlabs] = useState(false),
+    [liveAvailable, setLiveAvailable] = useState(false),
     [problem, setProblem] = useState(""),
-    feed = useRef<HTMLDivElement>(null),
-    stuck = useRef(true),
     recording = now.at === "recording";
   useEffect(() => {
     const server = savedServer();
-    if (recording && server)
-      void mayReach(server)
-        .then((may) => (may ? look(server) : null))
-        .then(
-          (f) => setElevenlabs(f?.is === "ready" && f.elevenlabs),
-          () => undefined,
-        );
+    if (!recording || !server) return;
+    let stale = false;
+    void mayReach(server)
+      .then((may) => (may ? look(server) : null))
+      .then(
+        (f) => {
+          if (!stale) setLiveAvailable(f?.is === "ready" && f.live);
+        },
+        () => {
+          if (!stale) setLiveAvailable(false);
+        },
+      );
+    return () => {
+      stale = true;
+      setLiveAvailable(false);
+    };
   }, [recording]);
   useEffect(() => {
     const ask = async () => {
@@ -41,9 +49,6 @@ function Panel() {
     const t = setInterval(() => void ask(), 400);
     return () => clearInterval(t);
   }, []);
-  useEffect(() => {
-    if (stuck.current && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-  }, [live]);
   if (now.at === "uploading")
     return (
       <p className="hint">
@@ -81,7 +86,7 @@ function Panel() {
         </p>
       </header>
       {!live ? (
-        elevenlabs ? (
+        liveAvailable ? (
           <button
             type="button"
             className="button primary"
@@ -101,58 +106,14 @@ function Panel() {
           </p>
         )
       ) : (
-        <div
-          className="live-feed"
-          role="log"
-          tabIndex={0}
-          aria-label={T("Live transcript", "リアルタイム文字起こし")}
-          ref={feed}
-          onScroll={(e) => {
-            const b = e.currentTarget;
-            stuck.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40;
-          }}
-        >
-          {live.lines.map((l, i) => (
-            <p key={i}>
-              <time>{clock(l.at)}</time>
-              <span>{l.text}</span>
-            </p>
-          ))}
-          {live.partial && (
-            <p className="partial">
-              <time>{clock(now.seconds)}</time>
-              <span>{live.partial}</span>
-            </p>
-          )}
-          {live.state === "failed" ? (
-            <p className="problem" role="alert">
-              {T(
-                `The live transcript stopped. ${live.problem} The recording continues and is transcribed in full afterwards.`,
-                `リアルタイム文字起こしが停止しました。${live.problem} 録音は続いており、終了後にすべて文字起こしされます。`,
-              )}
-            </p>
-          ) : live.state === "connecting" ? (
-            <p className="hint">{T("Connecting…", "接続しています…")}</p>
-          ) : (
-            !live.lines.length &&
-            !live.partial &&
-            live.state === "on" && (
-              <p className="hint">
-                {T(
-                  "Listening. Words appear here as people speak.",
-                  "聞き取り中です。話した内容がここに表示されます。",
-                )}
-              </p>
-            )
-          )}
-        </div>
+        <LiveTranscript live={live} seconds={now.seconds} />
       )}
       {problem && (
         <p className="problem" role="alert">
           {problem}
         </p>
       )}
-      {(live || elevenlabs) && (
+      {(live || liveAvailable) && (
         <p className="hint">
           {T(
             "While this is on, the sound also goes to ElevenLabs. It stops when the recording ends.",

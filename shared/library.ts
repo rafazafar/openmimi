@@ -31,6 +31,28 @@ export function folderPath<F extends Nested>(folders: F[], id: string | null): F
     out.unshift(f);
   return out;
 }
+/** Keep each folder with its project. Sort only the top level when requested. */
+export function foldersInOrder<F extends Nested & { starred?: boolean }>(
+  folders: readonly F[],
+  { starredFirst = false } = {},
+) {
+  const children = new Map<string | null, F[]>();
+  for (const folder of folders) {
+    const group = children.get(folder.parentId);
+    if (group) group.push(folder);
+    else children.set(folder.parentId, [folder]);
+  }
+  const roots = children.get(null) ?? [];
+  if (starredFirst) roots.sort((a, b) => Number(!!b.starred) - Number(!!a.starred));
+  const result: { folder: F; path: F[]; depth: number }[] = [];
+  function visit(folder: F, parents: F[]) {
+    const path = [...parents, folder];
+    result.push({ folder, path, depth: parents.length });
+    for (const child of children.get(folder.id) ?? []) visit(child, path);
+  }
+  for (const root of roots) visit(root, []);
+  return result;
+}
 /** Levels a folder takes up, counting its deepest subfolder. */
 export const folderHeight = (folders: Nested[], id: string): number =>
   1 + Math.max(0, ...folders.filter((f) => f.parentId === id).map((f) => folderHeight(folders, f.id)));

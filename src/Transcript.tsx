@@ -1,3 +1,4 @@
+import { useTranscriptFollow } from "./useTranscriptFollow";
 import { memo, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Bookmark, type Color, type Highlight, lineAt } from "../shared/notes";
@@ -73,21 +74,9 @@ export function Transcript({
   ...rest
 }: Props) {
   const list = useRef<HTMLOListElement>(null),
-    lastScroll = useRef(0),
     [tool, setTool] = useState<Tool | null>(null),
     { notes, segments } = m;
-  useEffect(() => {
-    if (following !== undefined) return;
-    const touched = () => {
-      lastScroll.current = Date.now();
-    };
-    addEventListener("wheel", touched, { passive: true });
-    addEventListener("touchmove", touched, { passive: true });
-    return () => {
-      removeEventListener("wheel", touched);
-      removeEventListener("touchmove", touched);
-    };
-  }, [following]);
+  useTranscriptFollow(audio, list, current, following === undefined);
   useEffect(() => {
     const pane = list.current;
     const line = pane?.children[current];
@@ -111,20 +100,6 @@ export function Transcript({
     resize.observe(pane);
     return () => resize.disconnect();
   }, [current, following, seeking]);
-  useEffect(() => {
-    if (following !== undefined) return;
-    // Follow playback, but leave the page alone while someone is reading elsewhere or editing.
-    if (
-      audio.current?.paused !== false ||
-      Date.now() - lastScroll.current < 5000 ||
-      list.current?.querySelector("textarea")
-    )
-      return;
-    list.current?.children[current]?.scrollIntoView({
-      block: "center",
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    });
-  }, [current, audio, following]);
   useEffect(() => {
     const i =
       jump.idx !== undefined

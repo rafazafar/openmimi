@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
-import type { Owned, Resources as Data } from "../shared/resources";
+import { useState } from "react";
+import type { Owned } from "../shared/resources";
 import type { Person } from "../shared/accounts";
 import { reportsApi } from "./api/reports";
-import { Avatar } from "./people";
+import { Avatar, matchesPerson, MemberSearch } from "./people";
 import { message, size, T } from "./prefs";
+import { useResource } from "./useResource";
 import { useApp } from "./store";
-import { Dialog, Icon, Select } from "./ui";
+import { Dialog, Select } from "./ui";
+import { InlineError } from "./AsyncState";
 
 export const recordCount = (n: number) => T(`${n} ${n === 1 ? "record" : "records"}`, `記録${n}件`);
 export const folderCount = (n: number) =>
@@ -43,16 +45,7 @@ function TransferDialog({ from, owned }: { from: Person; owned: Owned }) {
       title={T(`Transfer everything ${from.name} owns`, `${from.name}さんの記録とフォルダを移管`)}
       onClose={() => show(null)}
       onSubmit={() => void send()}
-      actions={
-        <>
-          <button type="button" className="button" onClick={() => show(null)}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className="button primary" disabled={!heir || busy}>
-            {T("Transfer", "移管")}
-          </button>
-        </>
-      }
+      submit={{ label: T("Transfer", "移管"), disabled: !heir || busy }}
     >
       <p>
         {T(
@@ -82,11 +75,7 @@ function TransferDialog({ from, owned }: { from: Person; owned: Owned }) {
           "新しいオーナーは、すべての記録を開けるようになります。移管は一括で元に戻せず、操作ログに記録されます。自分への移管は、ほかの管理者に依頼してください。",
         )}
       </p>
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
+      <InlineError text={problem} />
     </Dialog>
   );
 }
@@ -94,31 +83,13 @@ function TransferDialog({ from, owned }: { from: Person; owned: Owned }) {
 /** How much everyone owns, and a way to hand it on when somebody leaves. */
 export function Resources() {
   const { version, session, person, show } = useApp(),
-    [data, setData] = useState<Data | null>(null),
-    [problem, setProblem] = useState(""),
+    { data, error: problem, reload } = useResource(reportsApi.resources, { version }),
     [find, setFind] = useState("");
-  useEffect(() => {
-    let stale = false;
-    reportsApi.resources().then(
-      (d) => {
-        if (!stale) {
-          setData(d);
-          setProblem("");
-        }
-      },
-      (e) => {
-        if (!stale) setProblem(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version]);
   const words = find.trim().toLowerCase(),
     rows =
       data?.people.flatMap((x) => {
         const p = person(x.id);
-        return p && `${p.name} ${p.email}`.toLowerCase().includes(words) ? [{ ...x, p }] : [];
+        return p && matchesPerson(p, words) ? [{ ...x, p }] : [];
       }) ?? [],
     none = data?.unowned;
   const cells = (x: Owned) => (
@@ -139,21 +110,8 @@ export function Resources() {
           "各ユーザーが所有する記録とフォルダの合計です。退職などの際に、まとめて別のユーザーに移管できます。表示されるのは合計だけで、非公開の内容は表示されません。",
         )}
       </p>
-      <label className="search">
-        <Icon n="search" />
-        <input
-          type="search"
-          value={find}
-          onChange={(e) => setFind(e.target.value)}
-          placeholder={T("Search by name or email", "名前またはメールアドレスで検索")}
-          aria-label={T("Search members", "メンバーを検索")}
-        />
-      </label>
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
+      <MemberSearch value={find} onChange={setFind} />
+      <InlineError text={problem} onRetry={reload} />
       {data && (
         <table>
           <thead>

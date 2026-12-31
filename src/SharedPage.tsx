@@ -1,7 +1,8 @@
+import { useTranscriptFollow } from "./useTranscriptFollow";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lineOf } from "../shared/notes";
 import { summaryText } from "../shared/minutes";
-import { speakerName } from "../shared/transcript";
+import { speakerIds, speakerName } from "../shared/transcript";
 import type { SharedRecord } from "../shared/sharing";
 import type { Media } from "./embed";
 import { MindMap } from "./MindMap";
@@ -10,6 +11,7 @@ import { Player } from "./Player";
 import { length, said, T, usePrefs, when, words } from "./prefs";
 import { Logo } from "./Logo";
 import { Empty, Face, IconButton, Tabs, useWide } from "./ui";
+import { InlineError } from "./AsyncState";
 
 type Shared = Extract<SharedRecord, { locked: false }>;
 type State =
@@ -124,11 +126,7 @@ function Locked({ token, onOpen }: { token: string; onOpen: () => void }) {
         <button className="button primary" disabled={busy}>
           {T("View", "表示")}
         </button>
-        {problem && (
-          <p role="alert" className="problem">
-            {problem}
-          </p>
-        )}
+        <InlineError text={problem} />
       </form>
     </main>
   );
@@ -137,7 +135,6 @@ function Locked({ token, onOpen }: { token: string; onOpen: () => void }) {
 function Opened({ r, token }: { r: Shared; token: string }) {
   const audio = useRef<Media>(null),
     list = useRef<HTMLOListElement>(null),
-    scrolled = useRef(0),
     [time, setTime] = useState(0),
     [stage, setStage] = useState<HTMLElement | null>(null),
     [flat, setFlat] = useState(false),
@@ -151,13 +148,7 @@ function Opened({ r, token }: { r: Shared; token: string }) {
     both = r.notes && r.transcript,
     notes = r.notes && (wide ? !(folded && both) : tab === "notes"),
     script = r.transcript && (wide || tab === "transcript");
-  const speakers = useMemo(
-      () =>
-        [...new Set(r.segments.map((s) => s.speaker))].sort((a, b) =>
-          a.localeCompare(b, "en", { numeric: true }),
-        ),
-      [r],
-    ),
+  const speakers = useMemo(() => speakerIds(r.segments), [r.segments]),
     now = r.timed === false ? -1 : r.segments.findLastIndex((s) => s.start <= time + 0.05);
   const seek = useCallback((t: number) => {
     setTime(t);
@@ -167,25 +158,7 @@ function Opened({ r, token }: { r: Shared; token: string }) {
       void a.play().catch(() => undefined);
     }
   }, []);
-  useEffect(() => {
-    const touched = () => {
-      scrolled.current = Date.now();
-    };
-    addEventListener("wheel", touched, { passive: true });
-    addEventListener("touchmove", touched, { passive: true });
-    return () => {
-      removeEventListener("wheel", touched);
-      removeEventListener("touchmove", touched);
-    };
-  }, []);
-  // Follows the recording, unless someone is reading elsewhere.
-  useEffect(() => {
-    if (audio.current?.paused === false && Date.now() - scrolled.current > 5000)
-      list.current?.children[now]?.scrollIntoView({
-        block: "center",
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      });
-  }, [now]);
+  useTranscriptFollow(audio, list, now);
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(false), 2000);

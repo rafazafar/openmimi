@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { SearchInput } from "./SearchInput";
+import { type ReactNode, useState } from "react";
 import {
   BUILT_IN,
   type CustomTemplate,
@@ -8,43 +9,13 @@ import {
   type TemplateSection,
 } from "../shared/templates";
 import { minutesApi } from "./api/minutes";
-import { accountApi } from "./api/account";
 import { Confirm } from "./Confirm";
 import { needsAccounts } from "./people";
-import { message, T, TT } from "./prefs";
+import { T, TT } from "./prefs";
 import { useApp } from "./store";
 import { Dialog, Empty, Icon, IconButton, type IconName, Select, Star } from "./ui";
-
-/** Custom templates and favourites, asked again whenever something changed. */
-export function useTemplates() {
-  const { version, session, attempt, refresh } = useApp(),
-    [custom, setCustom] = useState<CustomTemplate[]>([]),
-    [problem, setProblem] = useState(""),
-    favorites = session.me?.settings.favorites ?? [];
-  useEffect(() => {
-    let stale = false;
-    minutesApi.templates().then(
-      (t) => {
-        if (!stale) {
-          setCustom(t);
-          setProblem("");
-        }
-      },
-      (e) => {
-        if (!stale) setProblem(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version]);
-  const favor = (id: string, on: boolean) =>
-    void attempt(async () => {
-      await accountApi.changeMe({ favorites: on ? [...favorites, id] : favorites.filter((x) => x !== id) });
-      await refresh();
-    });
-  return { custom, favorites, favor, problem };
-}
+import { useTemplates } from "./useTemplates";
+import { InlineError } from "./AsyncState";
 
 type Shown = { id: string; name: string; sections: TemplateSection[]; custom?: CustomTemplate };
 const builtIn = (b: (typeof BUILT_IN)[number]): Shown => ({
@@ -65,7 +36,7 @@ type Shelf = "favorites" | "private" | "workspace" | GroupId;
 
 export function TemplateLibrary() {
   const { show, session, attempt } = useApp(),
-    { custom, favorites, favor, problem } = useTemplates(),
+    { custom, favorites, favor, problem, reload } = useTemplates(),
     [shelf, setShelf] = useState<Shelf>("basic"),
     [find, setFind] = useState("");
   const mine = (t: CustomTemplate) => t.ownerId === (session.accounts ? session.me!.id : null),
@@ -204,16 +175,12 @@ export function TemplateLibrary() {
               }}
             />
           </span>
-          <label className="search">
-            <Icon n="search" />
-            <input
-              type="search"
-              placeholder={T("Search", "検索")}
-              aria-label={T("Search templates", "テンプレートを検索")}
-              value={find}
-              onChange={(e) => setFind(e.target.value)}
-            />
-          </label>
+          <SearchInput
+            placeholder={T("Search", "検索")}
+            label={T("Search templates", "テンプレートを検索")}
+            value={find}
+            onChange={setFind}
+          />
           <button type="button" className="button primary" onClick={() => edit()}>
             <Icon n="plus" size={14} />
             {T("Create template", "テンプレートを作成")}
@@ -221,11 +188,7 @@ export function TemplateLibrary() {
         </div>
         <h2>{title}</h2>
         {hint && <p className="hint">{hint}</p>}
-        {problem && (
-          <p role="alert" className="problem">
-            {problem}
-          </p>
-        )}
+        <InlineError text={problem} onRetry={reload} />
         {shown.length ? (
           <ul className="template-cards">
             {shown.map((t) => (
@@ -374,16 +337,7 @@ function TemplateEditor({
           onSave({ name: name.trim(), sections, shared });
         }
       }}
-      actions={
-        <>
-          <button type="button" className="button" onClick={() => show(null)}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className="button primary" disabled={!ok}>
-            {T("Save", "保存")}
-          </button>
-        </>
-      }
+      submit={{ label: T("Save", "保存"), disabled: !ok }}
     >
       <div className="pair">
         <label className="field">

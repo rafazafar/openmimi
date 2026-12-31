@@ -281,14 +281,7 @@ function TranslateDialog({
         show(null);
         onRun(choice);
       }}
-      actions={
-        <>
-          <button type="button" className="button" onClick={() => show(null)}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className="button primary">{T("Translate", "翻訳")}</button>
-        </>
-      }
+      submit={{ label: T("Translate", "翻訳") }}
     >
       <label className="field transcript-language">
         <span>{T("Translate to", "翻訳先の言語")}</span>

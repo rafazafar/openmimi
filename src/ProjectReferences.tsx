@@ -1,3 +1,4 @@
+import { SearchInput } from "./SearchInput";
 import { useState } from "react";
 import type { Command, Entry, Fact, Knowledge } from "../shared/knowledge";
 import { knowledgeApi } from "./api/knowledge";
@@ -7,6 +8,7 @@ import { T, message } from "./prefs";
 import { ReferenceFields } from "./ReferenceFields";
 import { useApp } from "./store";
 import { Dialog, Icon, IconButton, Link } from "./ui";
+import { InlineError } from "./AsyncState";
 
 type Category = "person" | "term";
 type Editing = { kind: Category; entry?: Entry; rev: number };
@@ -117,11 +119,7 @@ function Editor({
           "手動で編集した内容は会議からの更新より優先されます。",
         )}
       </p>
-      {error && (
-        <p role="alert" className="problem">
-          {error}
-        </p>
-      )}
+      <InlineError text={error} />
     </Dialog>
   );
 }
@@ -172,12 +170,13 @@ export function ProjectReferences({
   return (
     <>
       {(entries.length > 12 || query) && (
-        <input
-          type="search"
-          aria-label={T("Find people or terms", "関係者・用語を検索")}
-          placeholder={T("Find people or terms", "関係者・用語を検索")}
+        <SearchInput
+          plain
+
+          label={T("Find people or terms", "関係者・用語を検索")}
+
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={setQuery}
         />
       )}
       {(["person", "term"] as const).map((kind) => {

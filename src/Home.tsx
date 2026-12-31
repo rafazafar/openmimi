@@ -1,36 +1,40 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Failed, Loading } from "./AsyncState";
+import { memo, useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon as Solar } from "@iconify/react/offline";
 import arrow from "@iconify-icons/solar/arrow-down-linear";
 import sortDown from "@iconify-icons/solar/sort-from-top-to-bottom-linear";
 import sortUp from "@iconify-icons/solar/sort-from-bottom-to-top-linear";
 import chevron from "@iconify-icons/solar/alt-arrow-down-linear";
 import star from "@iconify-icons/solar/star-bold";
-import { type Folder, type Usage, type View, folderPath } from "../shared/library";
+import { type Folder, type View, folderPath } from "../shared/library";
 import type { MeetingListItem } from "../shared/meetings";
-import { reportsApi } from "./api/reports";
-import { TodaysEvents } from "./Calendar";
-import {
-  drag,
-  Failed,
-  folderItems,
-  foldersIn,
-  kind,
-  type Kind,
-  Loading,
-  MeetingMenu,
-  Private,
-  Rescued,
-  SelectionActions,
-  useActions,
-  useTitle,
-  views,
-} from "./Library";
-import { length, noProject, size, stateName, T, when } from "./prefs";
+import { TodaysEvents } from "./calendar/TodaysEvents";
+import { drag } from "./library/drag";
+import { folderItems, MeetingMenu } from "./library/Menus";
+import { foldersIn, visibleMeetings, type Kind, views } from "./library/views";
+import { Rescued } from "./library/Rescued";
+import { SelectionActions } from "./library/SelectionActions";
+import { useLibraryActions } from "./library/useLibraryActions";
+import { WorkspaceUsage } from "./WorkspaceUsage";
+import { useSelection } from "./useSelection";
+import { useTitle } from "./useTitle";
+import { length, noProject, stateName, T, when } from "./prefs";
 import { RecordingControls } from "./RecordingControls";
 import { RecorderPromo } from "./recorders/RecorderPromo";
 import { botPhase } from "./Runners";
 import { useApp, useMeetings } from "./store";
-import { Checkbox, Empty, IconButton, Link, Menu, PlaceIcon, SharedTag, useEscape, useWide } from "./ui";
+import {
+  Checkbox,
+  Empty,
+  IconButton,
+  Link,
+  Menu,
+  PlaceIcon,
+  PrivateTag,
+  SharedTag,
+  useEscape,
+  useWide,
+} from "./ui";
 import { ProjectFilter, projectsFirst, RecordingIcon, useListWheel } from "./WorkspaceList";
 
 type Media = Exclude<Kind, "folder">;
@@ -111,7 +115,7 @@ const RecordingRow = memo(function RecordingRow({
           {m.starred && (
             <Solar icon={star} width={14} className="record-star" aria-label={T("Starred", "スター付き")} />
           )}
-          {m.everyone === 0 && <Private />}
+          {m.everyone === 0 && <PrivateTag />}
           {m.isPublic && !status && <SharedTag />}
           {status && (
             <span className={`pill ${m.status}`} title={status}>
@@ -179,7 +183,7 @@ const RecordingRow = memo(function RecordingRow({
 });
 
 function Places({ items }: { items: Folder[] }) {
-  const actions = useActions();
+  const actions = useLibraryActions();
   return (
     <ul className="home-places">
       {items.map((f) => (
@@ -187,7 +191,7 @@ function Places({ items }: { items: Folder[] }) {
           <Link to={`/folders/${f.id}`} title={f.name}>
             <PlaceIcon project={f.root} />
             <span>{f.name}</span>
-            {f.everyone === 0 && <Private />}
+            {f.everyone === 0 && <PrivateTag />}
           </Link>
           <Menu items={folderItems(f, actions)} label={f.name}>
             <IconButton icon="more" label={T(`More for ${f.name}`, `${f.name} のメニュー`)} />
@@ -207,7 +211,6 @@ export function Home() {
     [project, setProject] = useState(""),
     [only, setOnly] = useState<Media>("all"),
     [oldest, setOldest] = useState(false),
-    [picked, setPicked] = useState(new Set<string>()),
     [explicit, setExplicit] = useState(false);
   const wide = useWide(),
     dayLabel = useDayLabels(),
@@ -225,13 +228,12 @@ export function Home() {
           (f) => !project || folderPath(all, f.id)[0]?.id === project,
         )
       : [];
-  const shown = (list ?? []).filter((m) => only === "all" || kind(m.contentType) === only);
-  if (oldest) shown.reverse();
-  const chosen = shown.filter((m) => picked.has(m.id)),
-    selecting = chosen.length > 0 || (!wide && explicit && shown.length > 0);
+  const shown = useMemo(() => visibleMeetings(list ?? [], only, oldest), [list, only, oldest]);
+  const { picked, chosen, clear: clearPicked, pick: toggle, selectAll: allRows } = useSelection(shown);
+  const selecting = chosen.length > 0 || (!wide && explicit && shown.length > 0);
   const clear = () => {
     setExplicit(false);
-    setPicked(new Set());
+    clearPicked();
   };
   useEscape(selecting, clear);
   useLayoutEffect(() => {
@@ -250,25 +252,9 @@ export function Home() {
     scroller.current?.scrollTo(0, 0);
   };
   const sortLabel = oldest ? T("Newest first", "新しい順") : T("Oldest first", "古い順");
-  const toggle = useCallback(
-    (id: string) =>
-      setPicked((prev) => {
-        const items = new Set(prev);
-        if (items.has(id)) items.delete(id);
-        else items.add(id);
-        return items;
-      }),
-    [],
-  );
   const selectAll = (
     <span className="tick">
-      <Checkbox
-        label={T("Select all", "すべて選択")}
-        disabled={!shown.length}
-        on={!!shown.length && chosen.length === shown.length}
-        some={chosen.length > 0 && chosen.length < shown.length}
-        onChange={(on) => setPicked(new Set(on ? shown.map((m) => m.id) : []))}
-      />
+      <Checkbox {...allRows} />
     </span>
   );
   const types = {
@@ -413,38 +399,11 @@ export function Home() {
 
 /** Keep the calendar mounted so that meeting reminders still run with this panel closed. */
 function Overview() {
-  const { version } = useApp(),
-    [usage, setUsage] = useState<Usage | null>(null);
-  useEffect(() => {
-    let stale = false;
-    reportsApi.usage().then(
-      (u) => {
-        if (!stale) setUsage(u);
-      },
-      () => undefined,
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version]);
   return (
     <aside id="home-overview" popover="auto" aria-label={T("Workspace overview", "ワークスペースの概要")}>
       <section className="usage">
         <h2>{T("Workspace usage", "ワークスペースの利用状況")}</h2>
-        <dl>
-          <div>
-            <dt>{T("Transcribed", "文字起こし")}</dt>
-            <dd>{usage ? length(usage.seconds) : "--"}</dd>
-          </div>
-          <div>
-            <dt>{T("Records", "記録")}</dt>
-            <dd>{usage?.meetings ?? "--"}</dd>
-          </div>
-          <div>
-            <dt>{T("Storage used", "使用容量")}</dt>
-            <dd>{usage ? size(usage.bytes) : "--"}</dd>
-          </div>
-        </dl>
+        <WorkspaceUsage />
       </section>
       <TodaysEvents />
       <RecorderPromo placement="sidebar" />

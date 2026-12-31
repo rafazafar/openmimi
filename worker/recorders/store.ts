@@ -17,6 +17,31 @@ export async function digest(value: unknown) {
 export type Reservation = IngestResult & { claim?: string; partSize?: number };
 export const identity = "user_id = ? AND provider = ? AND source_id = ? AND kind = ? AND external_id = ?";
 export const fingerprint = (r: Manifest, folderId?: string) => digest([folderId, r]);
+
+type UploadClaim = { id: string; uploadId: string; claim: string };
+const activeUpload = `id=? AND upload_id=? AND status='uploading'
+  AND EXISTS (SELECT 1 FROM recorder_items WHERE meeting_id=meetings.id AND claim_id=? AND state='reserved')`;
+
+export function releaseUpload(db: D1Database, { id, uploadId, claim }: UploadClaim) {
+  return db.prepare(`DELETE FROM meetings WHERE ${activeUpload}`).bind(id, uploadId, claim).run();
+}
+
+/** Record the measured size and the matching manifest in one transaction. */
+export async function saveUploadSize(
+  db: D1Database,
+  { id, uploadId, claim }: UploadClaim,
+  size: number,
+  hash: string,
+) {
+  const [, item] = await db.batch([
+    db.prepare(`UPDATE meetings SET size=? WHERE ${activeUpload}`).bind(size, id, uploadId, claim),
+    db
+      .prepare("UPDATE recorder_items SET manifest_hash=? WHERE meeting_id=? AND claim_id=? AND changes()=1")
+      .bind(hash, id, claim),
+  ]);
+  if (!item?.meta.changes) throw changed();
+}
+
 export async function accessible(db: D1Database, user: User, id: string) {
   const m = await oneMeeting(db, await reach(db, user), id);
   return m && !m.deletedAt && m.level === 2 && m.ownerId === ownerOf(user) ? m : null;

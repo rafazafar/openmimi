@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { withBrowser } from "./helpers/browser.mjs";
-import { homeFixtures } from "./fixtures/home.mjs";
+import { homeFixtures, origin, serveWorkspace } from "./fixtures/home.mjs";
 
-const origin = "https://workspace.test";
 const path = "/api/ai-settings";
 const demoKey = "fixture-only-not-a-real-api-key";
 const language = ["minutes", "ask", "insights", "translate", "knowledge"];
@@ -63,32 +62,29 @@ async function fixture(page, sessionOptions = {}, options = {}) {
         ? Promise.resolve(Object.assign(new EventTarget(), { state: "granted" }))
         : original(descriptor);
   });
-  await page.route("**/*", (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (pathname.startsWith("/p/assets/")) return route.fulfill({ path: "dist" + pathname });
+  await serveWorkspace(page, fixtures, (request, pathname) => {
     if (pathname === "/api/session") {
       refreshes++;
-      return route.fulfill({ json: session });
+      return { json: session };
     }
-    if (pathname === "/api/workspace" && route.request().method() === "PATCH") {
-      Object.assign(session.workspace, route.request().postDataJSON());
-      return route.fulfill({ status: 204 });
+    if (pathname === "/api/workspace" && request.method() === "PATCH") {
+      Object.assign(session.workspace, request.postDataJSON());
+      return { status: 204 };
     }
     if (pathname === path) {
-      const request = route.request();
       if (request.method() === "GET") {
         reading++;
-        return route.fulfill({ json: state });
+        return { json: state };
       }
       const { rev, ...change } = request.postDataJSON();
       if (rev !== state.rev)
-        return route.fulfill({
+        return {
           status: 409,
           json: { error: "AI settings changed. Reload the page and try again." },
-        });
+        };
       if (change.op === "test") {
         tests.push(change);
-        return route.fulfill({ json: { ms: 215 } });
+        return { json: { ms: 215 } };
       }
       writes.push(change);
       if (change.op === "routes") {
@@ -104,10 +100,8 @@ async function fixture(page, sessionOptions = {}, options = {}) {
       }
       if (change.op === "remove") state.connections = state.connections.filter(({ id }) => id !== change.id);
       state.rev++;
-      return route.fulfill({ json: state });
+      return { json: state };
     }
-    if (pathname.startsWith("/api/")) return route.fulfill({ json: fixtures[pathname] ?? [] });
-    return route.fulfill({ path: "dist/index.html" });
   });
   return { state, writes, tests, reads: () => reading, refreshes: () => refreshes };
 }

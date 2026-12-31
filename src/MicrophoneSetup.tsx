@@ -4,6 +4,7 @@ import { T } from "./prefs";
 import { mobile } from "./recorder";
 import { useApp } from "./store";
 import { Icon } from "./ui";
+import { InlineError } from "./AsyncState";
 
 const desktop = matchMedia("(min-width: 821px) and (pointer: fine)");
 const subscribe = (update: () => void) => {
@@ -191,11 +192,7 @@ function Reminder() {
         <Icon n="lock" size={15} />
         {T("This won’t start a recording.", "録音は開始しません。")}
       </small>
-      {problem && (
-        <p className="problem" role="alert">
-          {problem}
-        </p>
-      )}
+      <InlineError text={problem} />
       <button type="button" className="button primary" disabled={waiting} onClick={allow}>
         <Icon n="mic" size={19} />
         {waiting

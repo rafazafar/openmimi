@@ -1,3 +1,4 @@
+import { SearchInput } from "./SearchInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Meeting } from "../shared/meetings";
 import { meetingsApi } from "./api/meetings";
@@ -128,14 +129,15 @@ export function FindPanel({
       }}
     >
       <div>
-        <input
+        <SearchInput
+          plain
           ref={first}
-          type="search"
+
           value={q}
-          aria-label={T("Find", "検索")}
+          label={T("Find", "検索")}
           placeholder={T("Find in transcript", "文字起こしを検索")}
-          onChange={(e) => {
-            setQ(e.target.value);
+          onChange={(value) => {
+            setQ(value);
             setAt(0);
           }}
         />

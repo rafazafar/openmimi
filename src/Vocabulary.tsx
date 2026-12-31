@@ -1,41 +1,26 @@
-import { speechCapabilities } from "../shared/speech";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { SearchInput } from "./SearchInput";
+import { sessionSpeech } from "../shared/speech";
+import { type ReactNode, useRef, useState } from "react";
 import { isWord, MANY_WORDS, MAX_WORD, MAX_WORDS, parseWords, type VocabularyWord } from "../shared/words";
 import { translationApi } from "./api/translation";
 import { Confirm } from "./Confirm";
-import { saveTable } from "./Library";
-import { message, N, T, when } from "./prefs";
+import { saveTable } from "./download";
+import { N, T, when } from "./prefs";
+import { useSelection } from "./useSelection";
+import { useResource } from "./useResource";
 import { useApp } from "./store";
 import { Checkbox, Dialog, Empty, Icon, IconButton, Menu } from "./ui";
+import { InlineError } from "./AsyncState";
 
 /** Names and terms the speech recognition listens for. */
 export function Vocabulary() {
   const { version, show, attempt, say, session } = useApp(),
-    [list, setList] = useState<VocabularyWord[] | null>(null),
-    [problem, setProblem] = useState(""),
+    { data: list, error: problem, reload } = useResource(translationApi.words, { version }),
     [find, setFind] = useState(""),
-    [picked, setPicked] = useState<ReadonlySet<string>>(new Set()),
     file = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    let stale = false;
-    translationApi.words().then(
-      (w) => {
-        if (!stale) {
-          setList(w);
-          setProblem("");
-        }
-      },
-      (e) => {
-        if (!stale) setProblem(message(e));
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [version]);
   const q = find.trim().toLowerCase(),
-    shown = list?.filter((w) => w.word.toLowerCase().includes(q)) ?? [],
-    chosen = shown.filter((w) => picked.has(w.id));
+    shown = list?.filter((w) => w.word.toLowerCase().includes(q)) ?? [];
+  const { picked, chosen, pick, clear, selectAll } = useSelection(shown, { keepHidden: true });
   const add = async (words: string[]) => {
     const good = words.filter(isWord),
       skipped = words.length - good.length;
@@ -70,20 +55,12 @@ export function Vocabulary() {
           void attempt(
             () => Promise.all(words.map((w) => translationApi.removeWord(w.id))),
             T("Deleted.", "削除しました。"),
-          ).then(() => setPicked(new Set()))
+          ).then(clear)
         }
       >
         {T("Transcripts you already have stay as they are.", "作成済みの文字起こしはそのまま残ります。")}
       </Confirm>,
     );
-  const pick = (ids: string[], on: boolean) =>
-    setPicked((p) => {
-      const n = new Set(p);
-      for (const id of ids)
-        if (on) n.add(id);
-        else n.delete(id);
-      return n;
-    });
   return (
     <div className="vocabulary">
       <p className="hint">
@@ -91,7 +68,7 @@ export function Vocabulary() {
           "Add names, products and special terms so that they are recognized correctly. They apply to new transcripts of the whole workspace.",
           "人名、製品名、専門用語を登録すると、正しく認識されやすくなります。ワークスペース全体の新しい文字起こしに適用されます。",
         )}{" "}
-        {speechCapabilities[session.speech].vocabularySurcharge
+        {sessionSpeech(session).vocabularySurcharge
           ? T(
               "ElevenLabs charges about 20% more per recording while the list has words.",
               "用語が登録されている間、ElevenLabs の文字起こし料金は約20%高くなります。",
@@ -102,16 +79,12 @@ export function Vocabulary() {
             )}
       </p>
       <div className="library-bar">
-        <label className="search">
-          <Icon n="search" />
-          <input
-            type="search"
-            placeholder={T("Search", "検索")}
-            aria-label={T("Search words", "単語を検索")}
-            value={find}
-            onChange={(e) => setFind(e.target.value)}
-          />
-        </label>
+        <SearchInput
+          placeholder={T("Search", "検索")}
+          label={T("Search words", "単語を検索")}
+          value={find}
+          onChange={setFind}
+        />
         {chosen.length > 0 && (
           <button type="button" className="button danger" onClick={() => remove(chosen)}>
             <Icon n="trash" />
@@ -160,28 +133,14 @@ export function Vocabulary() {
           }}
         />
       </div>
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
+      <InlineError text={problem} onRetry={reload} />
       {list &&
         (shown.length ? (
           <table>
             <thead>
               <tr>
                 <th className="tick">
-                  <Checkbox
-                    on={chosen.length === shown.length}
-                    some={chosen.length > 0 && chosen.length < shown.length}
-                    label={T("Select all", "すべて選択")}
-                    onChange={(on) =>
-                      pick(
-                        shown.map((w) => w.id),
-                        on,
-                      )
-                    }
-                  />
+                  <Checkbox {...selectAll} />
                 </th>
                 <th>
                   {T("Word", "単語")}{" "}
@@ -199,7 +158,7 @@ export function Vocabulary() {
               {shown.map((w) => (
                 <tr key={w.id} className={picked.has(w.id) ? "on" : ""}>
                   <td className="tick">
-                    <Checkbox on={picked.has(w.id)} label={w.word} onChange={(on) => pick([w.id], on)} />
+                    <Checkbox on={picked.has(w.id)} label={w.word} onChange={(on) => pick(w.id, on)} />
                   </td>
                   <td>
                     {w.word}
@@ -272,16 +231,10 @@ function AddDialog({ value, onAdd }: { value: string; onAdd: (words: string[]) =
           onAdd(words);
         }
       }}
-      actions={
-        <>
-          <button type="button" className="button" onClick={() => show(null)}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className="button primary" disabled={!good}>
-            {good > 1 ? T(`Add ${good} words`, `${good}語を追加`) : T("Add", "追加")}
-          </button>
-        </>
-      }
+      submit={{
+        label: good > 1 ? T(`Add ${good} words`, `${good}語を追加`) : T("Add", "追加"),
+        disabled: !good,
+      }}
     >
       <label className="field">
         <span>{T("One word or name per line", "1行に1つずつ入力")}</span>
@@ -327,16 +280,7 @@ function EditDialog({ w, onSave }: { w: VocabularyWord; onSave: (word: string) =
           onSave(word.trim());
         }
       }}
-      actions={
-        <>
-          <button type="button" className="button" onClick={() => show(null)}>
-            {T("Cancel", "キャンセル")}
-          </button>
-          <button className="button primary" disabled={!ok}>
-            {T("Save", "保存")}
-          </button>
-        </>
-      }
+      submit={{ label: T("Save", "保存"), disabled: !ok }}
     >
       <label className="field">
         <span>{T("Word", "単語")}</span>
