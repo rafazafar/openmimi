@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { folderPath } from "../../shared/library";
+import { ProjectPicker } from "../ProjectPicker";
+import { useDestinations } from "../projectChoices";
 import type { Summary } from "../../shared/recorders/connections";
 import { DowayError } from "../../shared/recorders/protocols/doway";
 import type { IngestResult, NormalizedRecording } from "../../shared/recorders/types";
 import { sendRecording } from "../api/recorders";
-import { inOrder } from "../New";
 import { length, T } from "../prefs";
 import { useApp } from "../store";
-import { Link, Select } from "../ui";
+import { Link } from "../ui";
 import { chooseDoway } from "./dowayGatt";
 import { BluetoothIcon, DowayList, RecorderHeader } from "./DowayList";
 import { browserHint, bytesLabel, explanation, uploadError } from "./dowayMessages";
@@ -29,7 +29,7 @@ type Phase = "idle" | "connecting" | "select" | "refreshing" | "live" | "review"
 type Props = { sources: Summary[]; disabled: boolean; lock(value: boolean): void; activate(): void };
 
 export default function DowayImport({ disabled, sources, lock, activate }: Props) {
-  const { session, changed, folders, loadFolders } = useApp();
+  const { session, changed, loadFolders } = useApp();
   const [offerAll, setOfferAll] = useState(false),
     [error, setError] = useState("");
   const current = useRef<Session | null>(null);
@@ -41,18 +41,8 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
   const { previous, checking, remember } = useDowayDevice(session);
   const [review, setReview] = useState<NormalizedRecording>();
   const [liveBytes, setLiveBytes] = useState(0);
-  const projects = inOrder(folders ?? [])
-    .filter(({ f }) => f.level === 2)
-    .map(
-      ({ f }) =>
-        [
-          f.id,
-          folderPath(folders!, f.id)
-            .map((p) => p.name)
-            .join(" / "),
-        ] as const,
-    );
-  const unavailable = !!folder && !projects.some(([id]) => id === folder);
+  const projects = useDestinations();
+  const unavailable = !!folder && !projects.has(folder);
   const busy = phase === "saving" || phase === "retry" || phase === "live" || phase === "review";
   useLayoutEffect(() => {
     if (!busy) return;
@@ -414,20 +404,13 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
             <span role="status">
               {T("Live audio", "コピーした音声")} · {length(review.duration)}
             </span>
-            {(projects.length > 0 || unavailable) && (
-              <label className="field">
-                <span>{T("Project", "プロジェクト")}</span>
-                <Select
-                  value={folder}
-                  onChange={setFolder}
-                  options={[
-                    ["", T("Unassigned", "未分類")],
-                    ...(unavailable ? [[folder, T("Choose a project", "プロジェクトを選択")] as const] : []),
-                    ...projects,
-                  ]}
-                />
-              </label>
-            )}
+            <ProjectPicker
+              projects={projects}
+              label={T("Project", "プロジェクト")}
+              value={folder}
+              onChange={setFolder}
+              disabled={disabled}
+            />
             <small>
               {T("Transcription may cost extra.", "文字起こしには料金が発生する場合があります。")}
             </small>

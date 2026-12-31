@@ -346,9 +346,18 @@ await withBrowser(async (browser) => {
     await phase("idle");
   };
   const file = (time) => page.getByRole("checkbox", { name: new RegExp(time) });
-  const project = (time) => page.getByRole("combobox", { name: new RegExp(time) });
+  const project = (time) => page.getByRole("button", { name: new RegExp("Project for .*" + time) });
   const master = page.getByRole("checkbox", { name: /select all/i });
-  const bulk = page.getByRole("combobox", { name: "Assign project to selected recordings" });
+  const bulk = page.getByRole("button", { name: /^Assign project to selected recordings/ });
+  const assign = async (trigger, name) => {
+    await trigger.click();
+    const menu = page.locator(".destination-panel");
+    await menu.waitFor();
+    assert.equal(await menu.getByRole("option", { name: "View only" }).count(), 0);
+    assert.equal(await menu.getByRole("option").count(), 4);
+    await menu.getByRole("option", { name, exact: true }).click();
+    await menu.waitFor({ state: "detached" });
+  };
   const setup = async (grants = "") => {
     await page.goto("https://mimi.test/recorders" + (grants ? "?grants=" + grants : ""));
     await page.locator("#choice-plaud + #choice-doway + #choice-comu").waitFor();
@@ -490,9 +499,8 @@ await withBrowser(async (browser) => {
   await phase("select");
   assert(await button("Import recording").isDisabled());
   await master.check();
-  await project("18:52:52").selectOption("release");
-  assert.equal(await page.locator('.doway option[value="readonly"]').count(), 0);
-  assert.equal(await page.locator('.doway option[value="release"]').count(), 3);
+  await assign(project("18:52:52"), "Product launch");
+  assert.equal(await page.locator(".doway .destination-trigger").count(), 3);
   await snapshot("pair");
   await back();
   historyFailed = true;
@@ -510,16 +518,16 @@ await withBrowser(async (browser) => {
   await checkSelectionTarget(file("18:52:52"));
   await master.check();
   assert.equal(await page.locator(".doway-row input:checked").count(), 4);
-  await bulk.selectOption("design");
+  await assign(bulk, "Design review");
   await master.uncheck();
   assert.equal(await page.locator(".doway-row input:checked").count(), 0);
   await page.locator(".doway-row").first().locator(".doway-name").click();
   assert(await file("18:52:52").isChecked());
   assert(await master.evaluate((el) => el.indeterminate));
   await file("18:34:07").check();
-  await project("18:52:52").selectOption("release");
-  await project("09:16:28").selectOption("");
-  await project("10:52:49").selectOption("long");
+  await assign(project("18:52:52"), "Product launch");
+  await assign(project("09:16:28"), "Unassigned");
+  await assign(project("10:52:49"), "Research and interviews with development partners");
   await page.locator(".doway-tabs button").last().click();
   assert.equal(await page.locator(".doway-row").count(), 2);
   assert.equal(await master.count(), 1);
@@ -541,8 +549,8 @@ await withBrowser(async (browser) => {
   await page.locator(".doway-tabs button").first().click();
   await button("Refresh recordings").click();
   await phase("select");
-  assert.equal(await project("18:52:52").inputValue(), "release");
-  assert.equal(await project("18:34:07").inputValue(), "design");
+  assert.equal(await project("18:52:52").innerText(), "Product launch");
+  assert.equal(await project("18:34:07").innerText(), "Design review");
   assert.equal(await page.locator(".doway-row input:checked").count(), 2);
   await fit();
   await snapshot("list");
@@ -571,8 +579,8 @@ await withBrowser(async (browser) => {
   assert.equal((await state()).opens, beforeLoss.opens);
   assert.deepEqual((await state()).reads, beforeLoss.reads);
   assert.equal(await page.locator(".doway-row input:checked").count(), 2);
-  assert.equal(await project("18:52:52").inputValue(), "release");
-  assert.equal(await project("18:34:07").inputValue(), "design");
+  assert.equal(await project("18:52:52").innerText(), "Product launch");
+  assert.equal(await project("18:34:07").innerText(), "Design review");
   await page.setViewportSize({ width: 1280, height: 760 });
   failAt = payloads.length + 2;
   await choose("library", reconnect);
@@ -639,11 +647,11 @@ await withBrowser(async (browser) => {
   await master.focus();
   await page.keyboard.press("Space");
   await button("Import 56 recordings").waitFor();
-  await bulk.selectOption("release");
+  await assign(bulk, "Product launch");
   await button("Show more").click();
   assert.equal(await page.locator(".doway-row").count(), 56);
   assert(await file("10:26:00").isChecked());
-  assert.equal(await project("10:26:00").inputValue(), "release");
+  assert.equal(await project("10:26:00").innerText(), "Product launch");
   await page.locator(".recorders").evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
   await snapshot("many");
   for (const control of [master, button("Import 56 recordings")])

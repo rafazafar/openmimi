@@ -31,6 +31,8 @@ Record a meeting, get the transcript and minutes, find anything later, and share
 
 **Record or import.** Record the microphone, a browser tab, your screen or your camera, with or without video. Upload a file up to 4 GB, or paste a link to a file, a YouTube video or a TikTok video.
 
+Select **Save to** to find a project or folder. To create a project, select **New project**, enter its name and select **Create and select**. With a personal account, only you can edit the new project unless you select **Workspace**.
+
 **Read the transcript.** Transcribed lines have a speaker and a time, in Japanese, English, or both in the same meeting. You can also read along while you record. Correct lines, find and replace, merge lines, and translate the transcript into any of 18 languages. Teach the speech recognition your names and terms.
 
 **Get the minutes.** Decisions and action items link to the moment they were said. Pick a template or write your own, edit the result, or view it as a mind map. Select **+** beside the summary language to generate another version. Select a saved language to read or edit it without another AI request. The browser remembers your selection for each meeting. A public link shows the latest generated version.
@@ -361,4 +363,4 @@ The interface uses [Solar icons by 480 Design](https://www.figma.com/community/f
 via [Iconify](https://icon-sets.iconify.design/solar/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The app uses [GSAP](https://gsap.com/standard-license/) for transitions
 and [Lenis](https://github.com/darkroomengineering/lenis) for mouse wheel scrolling in navigation and lists.
-Home and Quick Find use [Public Sans](https://public-sans.digital.gov/) under the [SIL Open Font License](public/p/assets/public-sans-OFL.txt).
+The interface uses [Public Sans](https://public-sans.digital.gov/) under the [SIL Open Font License](public/p/assets/public-sans-OFL.txt).

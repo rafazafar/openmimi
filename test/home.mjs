@@ -65,7 +65,7 @@ async function checkPins(page, mobile) {
   await page.locator(".home > .project-filter select").selectOption("project");
   await press(page.getByRole("button", { name: "Transcribe from a URL", exact: true }));
   const dialog = page.getByRole("dialog", { name: "Transcribe from URL" });
-  assert.equal(await dialog.getByRole("combobox", { name: "Save to" }).inputValue(), "project");
+  assert.equal(await dialog.getByRole("button", { name: "Save to" }).innerText(), "Design");
   await page.keyboard.press("Escape");
 
   fail = true;
@@ -191,12 +191,12 @@ await withBrowser(async (browser) => {
     await page.locator(".record-sort").click();
     await project.selectOption("project");
     await toolbar.getByRole("button", { name: "Upload a file" }).click();
-    assert.equal(await page.getByRole("combobox", { name: "Save to" }).inputValue(), "project");
+    assert.equal(await page.getByRole("button", { name: "Save to" }).innerText(), "Design");
     await page.keyboard.press("Escape");
     if (!mobile) {
       await toolbar.getByRole("button", { name: "Record tab audio" }).click();
       await page.getByRole("dialog", { name: "Record tab audio" }).waitFor();
-      assert.equal(await page.getByRole("combobox", { name: "Save to" }).inputValue(), "project");
+      assert.equal(await page.getByRole("button", { name: "Save to" }).innerText(), "Design");
       await page.keyboard.press("Escape");
     }
     await tabs.getByText(mobile ? "Shared" : "Shared with me", { exact: true }).click();

@@ -3,9 +3,9 @@ import { lazy, Suspense, useLayoutEffect, useState, type ComponentProps } from "
 import { catalog, manifests } from "../../shared/recorders/catalog";
 import { toolFields, type Connection, type Options } from "../../shared/recorders/connections";
 import type { Provider, NormalizedRecording } from "../../shared/recorders/types";
-import { folderPath } from "../../shared/library";
+import { ProjectPicker } from "../ProjectPicker";
+import { useDestinations } from "../projectChoices";
 import { createConnection, editConnection, sendRecording, startPlaudOAuth } from "../api/recorders";
-import { inOrder } from "../New";
 import { T } from "../prefs";
 import { Row } from "../SettingsControls";
 import { useApp } from "../store";
@@ -48,7 +48,7 @@ function Frame({ inline, ...props }: ComponentProps<typeof Dialog> & { inline: b
 }
 
 export function ConnectionDialog({ provider, old, method, onCreated, back, onLock }: Props) {
-  const { session, folders, show, changed, say } = useApp();
+  const { session, show, changed, say } = useApp();
   const [draft, set] = useState(() =>
       method ? { ...initial(provider), paths: [method] } : initial(provider, old),
     ),
@@ -69,10 +69,8 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
   const paths = catalog.filter(
     (p) => p.provider === provider && p.state !== "stub" && (available(p.id) || old?.paths.includes(p.id)),
   );
-  const targets = inOrder(folders ?? []).filter(
-    ({ f }) => f.level === 2 && f.ownerId === (session.accounts ? session.me!.id : null),
-  );
-  const unavailable = !!o.folderId && !targets.some(({ f }) => f.id === o.folderId);
+  const targets = useDestinations("owned");
+  const unavailable = !!o.folderId && !targets.has(o.folderId);
   const valid = !busy && complete(draft) && !unavailable;
   const oauthReady = !busy && !!draft.label.trim() && !unavailable;
   const begin = useProofLifetime();
@@ -303,33 +301,12 @@ export function ConnectionDialog({ provider, old, method, onCreated, back, onLoc
                   onChange={(e) => update({ label: e.target.value })}
                 />
               </label>
-              <label className="field">
-                <span>{T("Save to", "保存先")}</span>
-                <Select
-                  value={o.folderId ?? ""}
-                  onChange={(id) => option({ folderId: id || null })}
-                  options={[
-                    ["", T("Unassigned", "未分類")],
-                    ...(unavailable
-                      ? [
-                          [
-                            o.folderId!,
-                            T("Unavailable · choose again", "利用不可・選び直してください"),
-                          ] as const,
-                        ]
-                      : []),
-                    ...targets.map(
-                      ({ f }) =>
-                        [
-                          f.id,
-                          folderPath(folders!, f.id)
-                            .map((p) => p.name)
-                            .join(" / "),
-                        ] as const,
-                    ),
-                  ]}
-                />
-              </label>
+              <ProjectPicker
+                projects={targets}
+                value={o.folderId ?? ""}
+                onChange={(id) => option({ folderId: id || null })}
+                disabled={busy}
+              />
             </div>
           )}
           <small>

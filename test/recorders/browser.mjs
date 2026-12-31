@@ -50,7 +50,10 @@ await withBrowser(async (browser) => {
     if (path === "/api/session") return route.fulfill({ json: session });
     if (path === "/api/folders")
       return route.fulfill({
-        json: [{ id: "shared", name: "Shared project", parentId: null, ownerId: null, level: 2 }],
+        json: [
+          { id: "shared", name: "Shared project", parentId: null, ownerId: null, level: 2, root: true },
+          { id: "other", name: "Other owner", parentId: null, ownerId: "2", level: 2, root: true },
+        ],
       });
     if (path === "/api/recorders")
       return failed ? route.fulfill({ status: 503 }) : route.fulfill({ json: { adapters: [], sources } });
@@ -454,7 +457,9 @@ await withBrowser(async (browser) => {
   assert.equal(uploads.length, 0);
   assert(await choices.first().isDisabled());
   await form.getByLabel("Connection name").fill("Pendant");
-  await form.locator("select").selectOption("shared");
+  await form.getByRole("button", { name: /^Save to/ }).click();
+  assert.equal(await page.getByRole("option", { name: "Other owner" }).count(), 0);
+  await page.getByRole("option", { name: "Shared project" }).click();
   await snap("review");
   await button(form, "Import recording").click();
   await button(form, "Retry import").click();
