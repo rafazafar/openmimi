@@ -9,6 +9,7 @@ import { Icon, IconButton, Menu } from "./ui";
 import type { Meeting, Segment } from "../shared/meetings";
 import type { Summary } from "../shared/minutes";
 import { VideoControls, speeds } from "./VideoControls";
+import { VideoToggle, type VideoView } from "./RecordingVideo";
 import { Timeline } from "./Timeline";
 
 export function Player({
@@ -19,6 +20,7 @@ export function Player({
   src,
   embed,
   stage,
+  videoView,
   onNoPicture,
   duration,
   start,
@@ -42,6 +44,7 @@ export function Player({
     video: string;
   } | null;
   /** Where a picture goes. null: there is none. */ stage: HTMLElement | null;
+  videoView?: VideoView;
   onNoPicture: () => void;
   duration: number | null;
   time: number;
@@ -62,9 +65,12 @@ export function Player({
       setKind(k);
       onBookmark?.(audio.current?.currentTime ?? time, k);
     };
+  const seek = (t: number) => {
+    if (audio.current) audio.current.currentTime = t;
+    onTime(t);
+  };
   const skip = (by: number) => {
-    const a = audio.current;
-    if (a) a.currentTime = Math.max(0, a.currentTime + by);
+    if (audio.current) seek(Math.min(total || Infinity, Math.max(0, audio.current.currentTime + by)));
   };
   const toggle = useCallback(() => {
     const a = audio.current;
@@ -138,6 +144,7 @@ export function Player({
                 media={audio}
                 segments={segments}
                 source={captionSource}
+                videoView={videoView}
                 playing={playing}
                 time={time}
                 total={total}
@@ -147,30 +154,22 @@ export function Player({
                 bookmark={onBookmark ? mark : undefined}
                 kinds={kinds.all}
                 marks={marks}
+                seek={seek}
                 skip={skip}
               >
-                <video ref={hold} src={src} playsInline onClick={toggle} {...heard} />
+                <video ref={hold} src={src} playsInline {...heard} />
               </VideoControls>,
               stage,
             )
           ) : (
             <audio ref={hold} src={src} {...heard} />
           ))}
+      {videoView && <VideoToggle {...videoView} />}
       {broken ? (
         <p>{T("This browser cannot play the recording.", "このブラウザでは録音を再生できません。")}</p>
       ) : (
         <>
-          <Timeline
-            src={src}
-            segments={segments}
-            summary={summary}
-            time={time}
-            total={total}
-            seek={(t) => {
-              if (audio.current) audio.current.currentTime = t;
-              onTime(t);
-            }}
-          />
+          <Timeline src={src} segments={segments} summary={summary} time={time} total={total} seek={seek} />
           {total > 0 && marks.length > 0 && (
             <div className="ticks">
               {marks.map((b) => (
@@ -181,10 +180,7 @@ export function Player({
                   style={{ left: `${Math.min(1, b.at / total) * 100}%` }}
                   title={[clock(b.at), kinds.of(b.kind).name, b.note].filter(Boolean).join(" · ")}
                   aria-label={T(`Go to bookmark at ${clock(b.at)}`, `${clock(b.at)} のブックマークへ移動`)}
-                  onClick={() => {
-                    if (audio.current) audio.current.currentTime = b.at;
-                    onTime(b.at);
-                  }}
+                  onClick={() => seek(b.at)}
                 />
               ))}
             </div>

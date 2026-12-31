@@ -458,7 +458,9 @@ export function Menu({
       if (!panel.current?.contains(t) && !anchor.current?.contains(t)) setOpen(false);
     };
     const moved = (e: Event) => {
-      if (!(e.target instanceof Node) || !panel.current?.contains(e.target)) setOpen(false);
+      // Scrolling a separate pane (for example, the transcript) does not move the menu button.
+      if (e.target instanceof Element && !e.target.contains(anchor.current)) return;
+      setOpen(false);
     };
     document.addEventListener("pointerdown", away);
     addEventListener("scroll", moved, true);

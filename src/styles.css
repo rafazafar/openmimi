@@ -1183,6 +1183,7 @@ dialog:has(.transcript-language) :is(.button, select) { border-radius: 10px; min
 .shared .stage:has(.cinema) > div { height: clamp(200px, 38dvh, 480px); }
 .cinema { position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; color: white; background: #080a0e; container-type: inline-size; }
 .cinema .transport { position: absolute; inset: auto 0 0; padding: 28px 14px 5px; background: linear-gradient(transparent, rgb(0 0 0 / .82)); }
+.video-track { min-width: 0; flex: 1; }
 .transport > div { display: flex; align-items: center; gap: 5px; }
 .transport button, .transport select { display: grid; place-items: center; border: none; background: none; color: white; height: 34px; min-width: 34px; border-radius: 5px; font-size: 13px; cursor: pointer; }
 .transport button:hover, .transport select:hover { background: #ffffff26; }
@@ -1198,15 +1199,15 @@ dialog:has(.transcript-language) :is(.button, select) { border-radius: 10px; min
 .subtitles { pointer-events: none; position: absolute; inset: auto 5% 64px; text-align: center; font-size: clamp(14px, 2.4cqw, 36px); line-height: 1.55; overflow-wrap: anywhere; }
 .subtitles span { background: #000c; padding: 2px 6px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 @media (hover: hover) {
-  .stage:not(:hover):not(:has(:focus-visible)) .transport { opacity: 0; pointer-events: none; }
-  .stage:not(:hover):not(:has(:focus-visible)) .subtitles { bottom: 6%; }
+  .stage:not(:hover):not(:has(:focus-visible)) .cinema:not(.inline-video) .transport { opacity: 0; pointer-events: none; }
+  .stage:not(:hover):not(:has(:focus-visible)) .cinema:not(.inline-video) .subtitles { bottom: 6%; }
   .cinema:is(:fullscreen, .expanded).idle:not(:has(:focus-visible)) .transport { opacity: 0; pointer-events: none; }
   .cinema:is(:fullscreen, .expanded).idle:not(:has(:focus-visible)) .subtitles { bottom: 6%; }
   .cinema:is(:fullscreen, .expanded).idle:not(:has(:focus-visible)) video { cursor: none; }
 }
 @media (hover: none) {
-  .cinema.idle:not(:has(:focus-visible)) .transport { opacity: 0; pointer-events: none; }
-  .cinema.idle:not(:has(:focus-visible)) .subtitles { bottom: 6%; }
+  .cinema:not(.inline-video).idle:not(:has(:focus-visible)) .transport { opacity: 0; pointer-events: none; }
+  .cinema:not(.inline-video).idle:not(:has(:focus-visible)) .subtitles { bottom: 6%; }
 }
 @container (max-width: 450px) {
   .transport > div { gap: 1px; }

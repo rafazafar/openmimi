@@ -5,18 +5,27 @@ import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { T } from "./prefs";
 import { Menu } from "./ui";
 
-export function VideoToggle({ hidden, toggle }: { hidden: boolean; toggle: () => void }) {
+export type VideoView = { hidden: boolean; toggle: () => void };
+
+export function VideoToggle({ hidden, toggle, overlay }: VideoView & { overlay?: boolean }) {
+  const label = hidden ? T("Show video", "動画を表示") : T("Hide video", "動画を隠す");
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    // Keep keyboard focus when the controls and the resize handle disappear.
+    if (hidden && !overlay) button.current?.focus({ preventScroll: true });
+  }, [hidden, overlay]);
   return (
     <button
       type="button"
-      id="video-toggle"
-      className="video-toggle"
+      ref={button}
+      className={overlay ? "video-hide" : "video-toggle"}
+      title={label}
+      aria-label={label}
       aria-expanded={!hidden}
       aria-controls="recording-video"
       onClick={toggle}
     >
-      <Icon icon={hidden ? camera : cameraOff} width={17} />
-      {hidden ? T("Show video", "動画を表示") : T("Hide video", "動画を隠す")}
+      <Icon className="icon" icon={hidden ? camera : cameraOff} width={20} />
     </button>
   );
 }
@@ -82,10 +91,6 @@ export function RecordingVideo({
 
   const clamp = (px: number) => Math.max(sizes.min, Math.min(sizes.large, Math.round(px)));
   const height = clamp(preview ?? (typeof size === "number" ? size * sizes.large : sizes[size]));
-  const collapse = () => {
-    hide();
-    document.getElementById("video-toggle")?.focus({ preventScroll: true });
-  };
   const cancel = () => {
     drag.current = null;
     setPreview(null);
@@ -105,7 +110,7 @@ export function RecordingVideo({
     cancel();
     if (!d.moved) return;
     const aim = d.height + e.clientY - d.y;
-    if (aim < sizes.min - 28) return collapse();
+    if (aim < sizes.min - 28) return hide();
     const px = clamp(aim);
     const snap = (["compact", "standard", "large"] as const).find((key) => Math.abs(px - sizes[key]) <= 10);
     setSize(snap ?? px / sizes.large);
@@ -139,7 +144,7 @@ export function RecordingVideo({
           },
           { label: T("Compact", "コンパクト"), on: height === sizes.compact, run: () => setSize("compact") },
           null,
-          { label: T("Hide video", "動画を隠す"), run: collapse },
+          { label: T("Hide video", "動画を隠す"), run: hide },
         ]}
       >
         <div
@@ -186,7 +191,7 @@ export function RecordingVideo({
                 setSize(clamp(height + delta) / sizes.large);
                 break;
               case "Home":
-                collapse();
+                hide();
                 break;
               case "End":
                 setSize("large");

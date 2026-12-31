@@ -29,7 +29,7 @@ import { MinutesPane } from "./minutes";
 import { languageChoices, RetryMeet } from "./New";
 import { AttachmentsDialog, BookmarksPanel, CommentsPanel, type Target, useKinds } from "./Notes";
 import { Player } from "./Player";
-import { RecordingVideo, VideoToggle } from "./RecordingVideo";
+import { RecordingVideo } from "./RecordingVideo";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { length, message, said, spokenName, T, usePrefs, when, words } from "./prefs";
 import { Corner, NavigationDrawer } from "./Shell";
@@ -529,7 +529,6 @@ export function MeetingPage({ id }: { id: string }) {
             {m?.isPublic && <SharedTag />}
           </div>
         </div>
-        {picture && <VideoToggle hidden={videoHidden} toggle={() => setVideoHidden(!videoHidden)} />}
         {m && (
           <div className="toolbar" role="toolbar" aria-label={T("Record actions", "記録の操作")}>
             <IconButton
@@ -976,6 +975,9 @@ export function MeetingPage({ id }: { id: string }) {
                   src={m.stored ? `/api/meetings/${id}/audio` : null}
                   embed={embed}
                   stage={picture ? stage : null}
+                  videoView={
+                    picture ? { hidden: videoHidden, toggle: () => setVideoHidden(!videoHidden) } : undefined
+                  }
                   onNoPicture={() => setFlat(true)}
                   duration={m.duration}
                   start={start.current}

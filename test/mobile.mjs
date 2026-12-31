@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { withBrowser, checkSelectionTarget } from "./helpers/browser.mjs";
 import { homeFixtures } from "./fixtures/home.mjs";
 import { wav } from "./factories/recording.mjs";
@@ -630,9 +631,19 @@ async function checkVideo(browser, mobile) {
   const { page, errors, meeting } = await workspace(browser, mobile);
   // A 30-second, 160 × 90 solid frame. Use the actual media element so a remount or pause fails this test.
   Object.assign(meeting, { contentType: "video/webm", duration: 30 });
-  await page.route("**/api/meetings/0/audio", (route) =>
-    route.fulfill({ path: "test/fixtures/landscape.webm", contentType: "video/webm" }),
-  );
+  // Let the browser seek in the fixture before the first play.
+  const file = await readFile("test/fixtures/landscape.webm");
+  await page.route("**/api/meetings/0/audio", (route) => {
+    const range = route.request().headers().range;
+    if (!range) return route.fulfill({ body: file, contentType: "video/webm" });
+    const start = Number.parseInt(range.slice(6), 10);
+    return route.fulfill({
+      status: 206,
+      headers: { "Content-Range": `bytes ${start}-${file.length - 1}/${file.length}` },
+      body: file.subarray(start),
+      contentType: "video/webm",
+    });
+  });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(origin + "/m/0");
   await page.waitForFunction(() => document.querySelector("video")?.videoWidth === 160);
@@ -640,7 +651,12 @@ async function checkVideo(browser, mobile) {
     video = page.locator(".recording-stage video"),
     original = await video.elementHandle(),
     grip = page.getByRole("separator", { name: "Video height" }),
-    toggle = page.locator(".video-toggle"),
+    toggle = player.locator(".video-toggle"),
+    controls = page.locator(".cinema .transport"),
+    videoPosition = controls.getByRole("slider", { name: "Video position" }),
+    position = player.getByRole("slider", { name: "Position" }),
+    videoPlay = controls.getByRole("button", { name: "Play (K)" }),
+    hide = controls.getByRole("button", { name: "Hide video" }),
     list = page.locator(".transcript"),
     height = () => video.evaluate((el) => el.clientHeight),
     press = (button) => (mobile ? button.tap() : button.click());
@@ -648,6 +664,10 @@ async function checkVideo(browser, mobile) {
   const full = await height(),
     dock = await player.boundingBox(),
     reading = (await list.boundingBox()).height;
+  assert.equal(await page.locator("header .video-toggle").count(), 0);
+  assert.equal(await controls.evaluate((el) => getComputedStyle(el).opacity), "1");
+  assert(await videoPlay.isVisible());
+  assert(await hide.isVisible());
   if (mobile) {
     const bounds = await video.boundingBox();
     assert.equal(bounds.x, 0);
@@ -655,7 +675,31 @@ async function checkVideo(browser, mobile) {
     assert.equal(full, 219);
     assert(await page.locator(".spoken-picker").isVisible());
     assert(await page.locator(".display-mode").isVisible());
+    await video.tap();
+    assert.equal(await controls.evaluate((el) => getComputedStyle(el).opacity), "0");
+    await video.tap();
+    assert.equal(await controls.evaluate((el) => getComputedStyle(el).opacity), "1");
+    assert(await original.evaluate((el) => el.paused));
   }
+  // Both sets of controls use one clock, speed and playback state.
+  await videoPosition.fill("7");
+  await page.waitForFunction(() => document.querySelector(".timeline input").value === "7");
+  await position.fill("0");
+  assert.equal(await videoPosition.inputValue(), "0");
+  const speed = controls.getByRole("combobox", { name: "Playback speed" });
+  await speed.selectOption("1.25");
+  assert.equal(await player.locator(".speed").innerText(), "1.25x");
+  await press(player.locator(".speed"));
+  await list.evaluate((el) => el.scrollBy(0, 8));
+  await press(page.getByRole("menuitemradio", { name: "1.5x", exact: true }));
+  assert.equal(await speed.inputValue(), "1.5");
+  assert.equal(await player.locator(".speed").innerText(), "1.5x");
+  await press(videoPlay);
+  await page.waitForFunction(() => document.querySelector("video").currentTime > 0);
+  await player.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await press(player.locator(".play"));
+  await videoPlay.waitFor();
+  assert(await original.evaluate((el) => el.paused && el.playbackRate === 1.5));
   assert((await grip.boundingBox()).height >= 44);
   await press(grip);
   await press(page.getByRole("menuitemradio", { name: "Compact" }));
@@ -665,10 +709,11 @@ async function checkVideo(browser, mobile) {
   await press(player.locator(".play"));
   await page.waitForFunction(() => document.querySelector("video").currentTime > 0);
   const started = await original.evaluate((el) => el.currentTime);
-  await press(toggle);
+  await press(hide);
   assert.equal(await height(), 0);
   assert.equal(await grip.count(), 0);
-  assert.equal(await toggle.innerText(), "Show video");
+  assert.equal(await toggle.getAttribute("aria-label"), "Show video");
+  assert(await toggle.evaluate((el) => el === document.activeElement));
   assert.deepEqual(await player.boundingBox(), dock);
   assert((await list.boundingBox()).height >= reading + full);
   if (mobile) {
@@ -679,8 +724,9 @@ async function checkVideo(browser, mobile) {
   await page.waitForFunction((t) => document.querySelector("video").currentTime > t + 0.1, started);
   await press(toggle);
   assert.equal(await height(), compact);
-  assert(await original.evaluate((el) => el.isConnected && !el.paused));
-  await press(player.locator(".play"));
+  assert(await original.evaluate((el) => el.isConnected && !el.paused && el.playbackRate === 1.5));
+  await press(controls.getByRole("button", { name: "Pause (K)" }));
+  await player.getByRole("button", { name: "Play", exact: true }).waitFor();
 
   await grip.press("ArrowDown");
   assert.equal(await height(), compact + 12);
