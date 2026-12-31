@@ -13,7 +13,17 @@ import {
 } from "../shared/accounts";
 import { isFirstAdmin } from "./auth";
 import { log } from "./events";
-import { adminOnly, type App, bad, changedOne, json, sendPicture, storePicture, text } from "./http";
+import {
+  adminOnly,
+  type App,
+  bad,
+  changedOne,
+  firstAdminSet,
+  json,
+  sendPicture,
+  storePicture,
+  text,
+} from "./http";
 
 /** What each personal choice may be. */
 const SETTINGS: { [K in keyof Required<UserSettings>]: (v: unknown) => boolean } = {
@@ -44,6 +54,21 @@ export const people = new Hono<App>()
         return { ...m, role: fixed ? "admin" : m.role, fixed };
       }),
     );
+  })
+  .delete("/members/:id", adminOnly, firstAdminSet, async (c) => {
+    const id = c.req.param("id"),
+      me = c.var.user,
+      { DB, FILES } = c.env;
+    if (!me.personal || me.id === id) throw bad("You cannot delete your own account.", 403);
+    const email = await queries.email(DB, id).first<string>("email");
+    if (!email) throw bad("Not found.", 404);
+    if (isFirstAdmin(c.env, email)) throw bad("This admin is set on the server.", 403);
+    const [, , deleted] = await queries.deleteMember(DB, id, me.id);
+    if (!deleted!.meta.changes)
+      throw bad("Wait for uploads to finish. Transfer all records and folders in Settings > Resources.", 409);
+    await log(DB, me, { action: "deleteMember" }, { kind: "person", id });
+    await FILES.delete(pictureKey(id));
+    return c.body(null, 204);
   })
   .put("/members/:id/role", adminOnly, async (c) => {
     const { role } = await json(c),

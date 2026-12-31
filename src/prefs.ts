@@ -122,6 +122,8 @@ export const size = (bytes: number) =>
     : `${bytes < 1e7 ? Math.ceil(bytes / 1e5) / 10 : Math.round(bytes / 1e6)} MB`;
 /** Server messages are written in English, so the Japanese ones are looked up here. What a provider says is shown as it came. */
 const JA: Record<string, string> = {
+  "Wait for uploads to finish. Transfer all records and folders in Settings > Resources.":
+    "アップロードの完了後、「設定」の「リソース」ですべての記録とフォルダを移管してください。",
   "Could not reach the server. Check your connection.": "サーバーに接続できません。接続を確認してください。",
   "Your sign-in has expired.": "サインインの有効期限が切れました。",
   "Sign in first.": "先にサインインしてください。",

@@ -19,6 +19,7 @@ export const routes = {
     "/meetings/:id/public",
     "/meetings/:id/star",
     "/meetings/:id/translations/:language",
+    "/members/:id",
     "/recorders/connections/:id",
     "/recorders/connections/:id/bridge-token",
     "/rules/:id",

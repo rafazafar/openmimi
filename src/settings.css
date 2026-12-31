@@ -141,6 +141,9 @@ label.settings-photo:hover { background: var(--blue-wash); }
 .settings-content :is(.member-list, .vocabulary) th:last-child { border-radius: 0 9px 9px 0; }
 .settings-content :is(.member-list, .vocabulary) tbody tr + tr > td { border-top: 1px solid var(--line); }
 .settings-content .member-list .member > span:last-child { min-width: 0; white-space: normal; padding-block: 9px; }
+.member-actions { display: flex; align-items: center; gap: 4px; }
+.member-actions .icon-button { flex-shrink: 0; }
+.settings-content .member-list.accounts :is(td, th):last-child { width: 206px; }
 .settings-content .member-list .member b { font-weight: 570; }
 .settings-content .member-list :is(td, th):first-child { width: 38%; }
 .settings-content .vocabulary td { height: 52px; white-space: normal; }
@@ -159,6 +162,7 @@ label.settings-photo:hover { background: var(--blue-wash); }
   .settings-content .member-list .wide-only { display: none; }
   .settings-content .member-list :is(td, th):first-child { width: auto; }
   .settings-content .member-list :is(td, th):last-child { width: 122px; }
+  .settings-content .member-list.accounts :is(td, th):last-child { width: 148px; }
   .settings-content .resources :is(td, th).num { width: 80px; }
 }
 @container (max-width: 490px) {

@@ -22,6 +22,7 @@ export const accountApi = {
   renameSpeakerPerson: (id: string, name: string) => call(`/speaker-people/${id}`, "PATCH", { name }),
   removeSpeakerPerson: (id: string) => call(`/speaker-people/${id}`, "DELETE"),
   members: () => read<Member[]>("/members"),
+  deleteMember: (id: string) => call(`/members/${id}`, "DELETE"),
   setRole: (id: string, role: Role) => call(`/members/${id}/role`, "PUT", { role }),
   /** null puts a choice back to its default. */
   changeMe: (change: { name?: string } & { [K in keyof UserSettings]: UserSettings[K] | null }) =>

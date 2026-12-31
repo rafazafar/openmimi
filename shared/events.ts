@@ -15,6 +15,7 @@ export type Happening =
       /** Kept only when the whole workspace could see it. */ name: string | null;
       /** The folder was a project. */ project?: true;
     }
+  | { action: "deleteMember" }
   | { action: "role"; role: Role }
   | { action: "transfer"; to: string; records: number; folders: number; kept: boolean }
   | { action: "assistant"; enabled: boolean }
@@ -37,7 +38,7 @@ export const GROUPS = {
   export: ["export"],
   share: ["share", "link"],
   delete: ["trash", "restore", "delete"],
-  admin: ["role", "transfer", "setting", "assistant"],
+  admin: ["role", "deleteMember", "transfer", "setting", "assistant"],
 } as const satisfies Record<string, readonly Action[]>;
 export type Group = keyof typeof GROUPS;
 export const isGroup = (v: unknown): v is Group => typeof v === "string" && Object.hasOwn(GROUPS, v);

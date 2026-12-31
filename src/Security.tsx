@@ -69,6 +69,8 @@ function what({ what: w, target }: Event, name: Named): string {
         : folder
           ? T("Deleted the folder", "フォルダを削除")
           : T("Deleted permanently", "完全に削除");
+    case "deleteMember":
+      return T("Deleted a member account", "メンバーのアカウントを削除");
     case "role":
       return w.role === "admin" ? T("Made an admin", "管理者に変更") : T("Made a member", "メンバーに変更");
     case "transfer":

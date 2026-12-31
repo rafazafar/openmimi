@@ -27,6 +27,12 @@ async function settings(browser, mobile = false) {
     summaries: true,
   });
   s.me.email = "alex@example.test";
+  const member = { joined: Date.now(), records: 0, role: "member", fixed: false };
+  data["/api/members"] = [
+    { ...member, ...s.me, role: "admin" },
+    { ...member, id: "boss", name: "Boss", email: "boss@example.test", role: "admin", fixed: true },
+    { ...member, id: "sam", name: "Sam", email: "sam@example.test" },
+  ];
   const changes = [];
   await page.route("**/*", (route) => {
     const request = route.request(),
@@ -39,6 +45,10 @@ async function settings(browser, mobile = false) {
       if (path === "/api/workspace") Object.assign(s.workspace, change);
       else if (change.name) s.me.name = change.name;
       else Object.assign(s.me.settings, change);
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/api/members/sam" && request.method() === "DELETE") {
+      data["/api/members"].pop();
       return route.fulfill({ status: 204 });
     }
     if (path.startsWith("/api/")) return route.fulfill({ json: data[path] ?? [] });
@@ -98,6 +108,16 @@ await withBrowser(async (browser) => {
     { path: "/api/workspace", change: { name: "Design team" } },
     { path: "/api/me", change: { mailLanguage: "ja" } },
   ]);
+  await page.getByRole("link", { name: "Members", exact: true }).click();
+  const remove = page.getByRole("button", { name: /Delete account for/ });
+  await remove.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await remove.click();
+  await dialog.getByRole("button", { name: "Delete account" }).click();
+  await page.getByText("Account deleted.").waitFor();
+  await remove.waitFor({ state: "detached" });
   await page.close();
 
   const { page: phone, changes: memberChanges } = await settings(browser, true);

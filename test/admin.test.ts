@@ -355,3 +355,54 @@ test("the log says when a record is in the trash, and when somebody takes an att
   await ann(`/meetings/${id}`, "DELETE");
   expect((await about(id)).map((e) => e.target!.state)).toEqual(["trashed", "trashed"]);
 });
+
+test("only a configured admin can delete another account and the server admin is protected", async () => {
+  const member = someone("departing"),
+    other = someone("other-admin"),
+    id = await idOf(member),
+    path = `/members/${id}`,
+    first = await idOf(boss);
+  expect(await status(member, path, "DELETE")).toBe(403);
+  expect(await status(person("unconfigured@example.com"), path, "DELETE")).toBe(503);
+  await boss(`/members/${await idOf(other)}/role`, "PUT", { role: "admin" });
+  expect(await status(other, `/members/${first}`, "DELETE")).toBe(403);
+  expect(await status(other, `/members/${await idOf(other)}`, "DELETE")).toBe(403);
+  expect(await status(other, "/members/everyone", "DELETE")).toBe(404);
+  await boss(`${path}/role`, "PUT", { role: "admin" });
+  await env.FILES.put(`users/${id}/picture`, "picture");
+  expect(await status(other, path, "DELETE")).toBe(204);
+  expect(await env.FILES.head(`users/${id}/picture`)).toBeNull();
+  expect(await status(other, path, "DELETE")).toBe(404);
+  expect(await did(id)).toContain("deleteMember");
+  expect(await (await boss("/members")).text()).not.toContain(id);
+  expect(await idOf(member)).not.toBe(id);
+  expect(await status(member, "/members")).toBe(403);
+});
+
+test("deletion requires transfer of folders and records, including trash, and waits for uploads", async () => {
+  const owner = someone("leaving"),
+    next = someone("successor"),
+    id = await idOf(owner),
+    path = `/members/${id}`;
+  await folder(owner);
+  expect(await status(boss, path, "DELETE")).toBe(409);
+  expect((await transfer(boss, owner, next)).status).toBe(200);
+  const meeting = await record(owner, { deletedAt: Date.now() });
+  expect(await status(boss, path, "DELETE")).toBe(409);
+  expect((await transfer(boss, owner, next)).status).toBe(200);
+  await env.DB.prepare(
+    "INSERT INTO public_links (token, meeting_id, media, created_by, created_at) VALUES (?, ?, 0, ?, 1)",
+  )
+    .bind("shared-link", meeting, id)
+    .run();
+  expect(await status(boss, path, "DELETE")).toBe(204);
+  expect(
+    await env.DB.prepare("SELECT owner_id FROM meetings WHERE id = ?").bind(meeting).first("owner_id"),
+  ).toBe(await idOf(next));
+  expect(
+    await env.DB.prepare("SELECT created_by FROM public_links WHERE meeting_id = ?").bind(meeting).first(),
+  ).toEqual({ created_by: null });
+  const uploader = someone("uploading");
+  await record(uploader, { state: "uploading" });
+  expect(await status(boss, `/members/${await idOf(uploader)}`, "DELETE")).toBe(409);
+});
