@@ -178,14 +178,6 @@ export function useTranslation(m: Meeting | null, edits: boolean, reload: () => 
       edits &&
       !working && { label: T("Delete translation", "翻訳を削除"), icon: "trash", danger: true, run: remove },
   ];
-  /** Opens the language picker at once when there is nothing else to choose from. */
-  const button = m?.translations.length ? (
-    <Menu label={T("Translate", "翻訳")} items={items}>
-      <IconButton icon="translate" label={T("Translate", "翻訳")} />
-    </Menu>
-  ) : (
-    <IconButton icon="translate" label={T("Translate", "翻訳")} disabled={!may} onClick={ask} />
-  );
   const bar = state && language && (
     <div className="translation-bar">
       <Icon n="translate" size={14} />
@@ -224,62 +216,36 @@ export function useTranslation(m: Meeting | null, edits: boolean, reload: () => 
       />
     </div>
   );
-  const displayName = !language ? T("Original", "原文") : only ? nameOf(language) : T("Bilingual", "対訳");
-  const display = near && (
-    <Menu label={T("Transcript display", "文字起こしの表示")} items={items}>
-      <button
-        type="button"
-        className="display-mode"
-        aria-label={displayName}
-        title={T("Transcript display", "文字起こしの表示")}
-      >
-        <Icon n="translate" size={14} />
-        <span>{displayName}</span>
-        <Icon n="down" size={12} />
-      </button>
-    </Menu>
-  );
-  // The same space opens the picker for a first translation and the view menu for saved ones.
+  // Open the picker directly for the first translation. Saved translations share one view menu.
   const label = T("Translate", "翻訳");
-  const mobileLabel = language
-    ? [label, nameOf(language), ...(!only ? [displayName] : [])].join(", ")
+  const accessibleLabel = language
+    ? [label, nameOf(language), ...(!only ? [T("Bilingual", "対訳")] : [])].join(", ")
     : label;
-  const mobileButton = (
+  const hasMenu = !!near || (edits && !!m?.segments.length && !may);
+  const button = (
     <button
       type="button"
       className="display-mode"
       data-active={!!language}
-      aria-label={mobileLabel}
-      aria-haspopup="dialog"
-      onClick={may && !near ? ask : undefined}
+      aria-label={accessibleLabel}
+      aria-haspopup={hasMenu ? "menu" : "dialog"}
+      disabled={!hasMenu && !may}
+      title={!may && !near ? why : accessibleLabel}
+      onClick={hasMenu ? undefined : ask}
     >
       <Icon n="translate" size={18} />
       <span>{language ? nameOf(language) : label}</span>
-      {near && <Icon n="down" size={12} />}
+      {hasMenu && <Icon n="down" size={12} />}
     </button>
   );
-  const mobile =
-    near || (edits && m?.segments.length && !may) ? (
-      <Menu label={T("Translation", "翻訳")} items={items}>
-        {mobileButton}
-      </Menu>
-    ) : may ? (
-      mobileButton
-    ) : null;
-  const menu: MenuItem =
-    near && !language
-      ? {
-          label: T("Show translation", "翻訳を表示"),
-          icon: "translate",
-          run: () => setLanguage(near),
-        }
-      : {
-          label,
-          icon: "translate",
-          run: may && canAdd ? ask : undefined,
-          why: canAdd ? why : T("All languages are available.", "すべての言語に翻訳済みです。"),
-        };
-  return { shown, display, mobile, button, bar, menu };
+  const control = hasMenu ? (
+    <Menu label={T("Translation", "翻訳")} items={items}>
+      {button}
+    </Menu>
+  ) : (
+    button
+  );
+  return { shown, control, bar };
 }
 /** The record as it is on screen, for downloading and copying. */
 export const withTranslation = (m: Meeting, t: Shown | null): Meeting =>

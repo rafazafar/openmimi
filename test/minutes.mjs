@@ -88,8 +88,10 @@ await withBrowser(async (browser) => {
   session.speech = "elevenlabs";
   meeting.status = "summarizing";
   await page.reload();
-  const translate = page.getByRole("button", { name: "Translate", exact: true });
-  await translate.click();
+  const translate = page.locator(".by").getByRole("button", { name: "Translate", exact: true });
+  await translate.waitFor();
+  assert.equal(await page.getByRole("button", { name: "Translate", exact: true }).count(), 1);
+  await translate.press("Enter");
   await page.getByRole("dialog", { name: "Translate transcript" }).waitFor();
   const started = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/translations/ja"));
   await page

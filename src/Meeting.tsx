@@ -545,7 +545,6 @@ export function MeetingPage({ id }: { id: string }) {
                 onClick={() => actions.askMove([m])}
               />
             )}
-            {wide && translation.button}
             <Menu
               label={T("More", "その他")}
               footer={
@@ -595,7 +594,6 @@ export function MeetingPage({ id }: { id: string }) {
                     icon: "merge",
                     run: mergeAll,
                   },
-                translation.menu,
               ]}
             >
               <IconButton icon="more" label={T("More", "その他")} />
@@ -730,7 +728,7 @@ export function MeetingPage({ id }: { id: string }) {
                         : spokenName(m.language)}
                     </small>
                   )}
-                  {translation.mobile}
+                  {translation.control}
                 </div>
               )}
             </div>
@@ -800,7 +798,7 @@ export function MeetingPage({ id }: { id: string }) {
                       </small>
                     )
                   )}
-                  {translation.display}
+                  {translation.control}
                 </div>
               )}
               {translation.bar}
