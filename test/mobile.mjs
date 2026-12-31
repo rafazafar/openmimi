@@ -626,6 +626,115 @@ async function sidebarLayout(page) {
   assert.deepEqual(await geometry(), expanded);
 }
 
+async function checkVideo(browser, mobile) {
+  const { page, errors, meeting } = await workspace(browser, mobile);
+  // A 30-second, 160 × 90 solid frame. Use the actual media element so a remount or pause fails this test.
+  Object.assign(meeting, { contentType: "video/webm", duration: 30 });
+  await page.route("**/api/meetings/0/audio", (route) =>
+    route.fulfill({ path: "test/fixtures/landscape.webm", contentType: "video/webm" }),
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(origin + "/m/0");
+  await page.waitForFunction(() => document.querySelector("video")?.videoWidth === 160);
+  const player = page.locator(".player"),
+    video = page.locator(".recording-stage video"),
+    original = await video.elementHandle(),
+    grip = page.getByRole("separator", { name: "Video height" }),
+    toggle = page.locator(".video-toggle"),
+    list = page.locator(".transcript"),
+    height = () => video.evaluate((el) => el.clientHeight),
+    press = (button) => (mobile ? button.tap() : button.click());
+
+  const full = await height(),
+    dock = await player.boundingBox(),
+    reading = (await list.boundingBox()).height;
+  if (mobile) {
+    const bounds = await video.boundingBox();
+    assert.equal(bounds.x, 0);
+    assert.equal(bounds.width, 390);
+    assert.equal(full, 219);
+    assert(await page.locator(".spoken-picker").isVisible());
+    assert(await page.locator(".display-mode").isVisible());
+  }
+  assert((await grip.boundingBox()).height >= 44);
+  await press(grip);
+  await press(page.getByRole("menuitemradio", { name: "Compact" }));
+  const compact = await height();
+  assert.equal(compact, Math.round(full / 2));
+  assert((await list.boundingBox()).height > reading);
+  await press(player.locator(".play"));
+  await page.waitForFunction(() => document.querySelector("video").currentTime > 0);
+  const started = await original.evaluate((el) => el.currentTime);
+  await press(toggle);
+  assert.equal(await height(), 0);
+  assert.equal(await grip.count(), 0);
+  assert.equal(await toggle.innerText(), "Show video");
+  assert.deepEqual(await player.boundingBox(), dock);
+  assert((await list.boundingBox()).height >= reading + full);
+  if (mobile) {
+    await press(page.locator(".tabs button").last());
+    await page.locator(".script .minutes").waitFor();
+    await press(page.locator(".tabs button").first());
+  }
+  await page.waitForFunction((t) => document.querySelector("video").currentTime > t + 0.1, started);
+  await press(toggle);
+  assert.equal(await height(), compact);
+  assert(await original.evaluate((el) => el.isConnected && !el.paused));
+  await press(player.locator(".play"));
+
+  await grip.press("ArrowDown");
+  assert.equal(await height(), compact + 12);
+  await grip.press("End");
+  const largest = await height(),
+    rect = await grip.boundingBox();
+  const x = rect.x + rect.width / 2,
+    y = rect.y + rect.height / 2;
+  if (mobile) {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - 36 }] });
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await session.detach();
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 36, { steps: 5 });
+    await page.mouse.up();
+  }
+  await page.waitForFunction((px) => document.querySelector("video").clientHeight === px, largest - 36);
+  assert.equal(await page.getByRole("menu").count(), 0);
+  await grip.press("Home");
+  assert.equal(await height(), 0);
+  assert(await toggle.evaluate((el) => el === document.activeElement));
+  await toggle.press("Enter");
+  assert.equal(await height(), largest - 36);
+  await grip.press("Enter");
+  await page.getByRole("menu", { name: "Video height" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert(await grip.evaluate((el) => el === document.activeElement));
+
+  await list.hover();
+  await page.mouse.wheel(0, 350);
+  const follow = page.getByRole("button", { name: "Follow playback" });
+  await follow.waitFor();
+  await page.waitForFunction(() => document.querySelector(".transcript").scrollTop > 200);
+  const offset = await list.evaluate((el) => el.scrollTop);
+  await press(toggle);
+  assert.equal(await list.evaluate((el) => el.scrollTop), offset);
+  await press(follow);
+  await page.waitForFunction(() => document.querySelector(".transcript").scrollTop < 100);
+  await press(toggle);
+  if (mobile) {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => document.querySelector("video").clientWidth === 844);
+    assert((await list.boundingBox()).height > 50);
+    assert(await page.locator(".script-tabs").isVisible());
+  }
+  assert(await original.evaluate((el) => el.isConnected));
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 await withBrowser(async (browser) => {
   const noScript = await browser.newPage({ javaScriptEnabled: false });
   await noScript.route("**/*", (route) => route.fulfill({ path: "dist/index.html" }));
@@ -651,8 +760,9 @@ await withBrowser(async (browser) => {
     await recordingActions(ctx, mobile);
     assert.deepEqual(errors, []);
     await page.close();
+    await checkVideo(browser, mobile);
   }
 });
 console.log(
-  "Quick Find, meeting selection, navigation, transcription, translation, deletion, and playback passed.",
+  "Quick Find, meeting selection, navigation, transcription, translation, deletion, video sizing, and playback passed.",
 );

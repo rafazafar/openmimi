@@ -32,6 +32,9 @@ type Props = LineActions & {
   suggestions?: SpeakerSuggestion[];
   current: number;
   jump: Jump;
+  /** The video view has its own scroll area and an explicit control to resume following. */
+  following?: boolean;
+  onRead: () => void;
   audio: RefObject<Media | null>;
   locked: boolean;
   lang: string;
@@ -59,6 +62,8 @@ export function Transcript({
   speakers,
   current,
   jump,
+  following,
+  onRead,
   audio,
   seeking,
   translation,
@@ -72,6 +77,7 @@ export function Transcript({
     [tool, setTool] = useState<Tool | null>(null),
     { notes, segments } = m;
   useEffect(() => {
+    if (following !== undefined) return;
     const touched = () => {
       lastScroll.current = Date.now();
     };
@@ -81,8 +87,32 @@ export function Transcript({
       removeEventListener("wheel", touched);
       removeEventListener("touchmove", touched);
     };
-  }, []);
+  }, [following]);
   useEffect(() => {
+    const pane = list.current;
+    const line = pane?.children[current];
+    if (!following || !pane || !line || seeking) return;
+    const reveal = (animate: boolean) => {
+      if (pane.querySelector("textarea, input") || document.querySelector("[role=menu]")) return;
+      const view = pane.getBoundingClientRect(),
+        row = line.getBoundingClientRect();
+      if (row.top >= view.top && row.bottom <= view.bottom) return;
+      pane.scrollBy({
+        top: row.top - view.top - Math.max(0, (view.height - row.height) / 2),
+        behavior: animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant",
+      });
+    };
+    reveal(true);
+    let previous = pane.clientHeight;
+    const resize = new ResizeObserver(() => {
+      if (pane.clientHeight < previous) reveal(false);
+      previous = pane.clientHeight;
+    });
+    resize.observe(pane);
+    return () => resize.disconnect();
+  }, [current, following, seeking]);
+  useEffect(() => {
+    if (following !== undefined) return;
     // Follow playback, but leave the page alone while someone is reading elsewhere or editing.
     if (
       audio.current?.paused !== false ||
@@ -94,7 +124,7 @@ export function Transcript({
       block: "center",
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
-  }, [current, audio]);
+  }, [current, audio, following]);
   useEffect(() => {
     const i =
       jump.idx !== undefined
@@ -224,9 +254,31 @@ export function Transcript({
         ),
       [notes, segments],
     );
+  const read = () => {
+    const pane = list.current;
+    if (following && m.timed !== false && pane && pane.scrollHeight > pane.clientHeight) onRead();
+  };
   return (
     <>
-      <ol className="transcript" ref={list}>
+      <ol
+        className="transcript"
+        ref={list}
+        onWheel={(event) => {
+          if (event.deltaY) read();
+        }}
+        onTouchMove={read}
+        onPointerDown={(event) => {
+          if (
+            event.target === event.currentTarget &&
+            event.nativeEvent.offsetX >= event.currentTarget.clientWidth
+          )
+            read();
+        }}
+        onKeyDown={(event) => {
+          if (event.target instanceof Element && event.target.closest("input, textarea, select")) return;
+          if (["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) read();
+        }}
+      >
         {segments.map((s, i) => (
           <Line
             timed={m.timed !== false}

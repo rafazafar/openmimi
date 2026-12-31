@@ -419,13 +419,15 @@ export function Menu({
   footer,
   label,
   align = "end",
+  panelClass,
   children,
 }: {
   items: MenuItem[];
   /** Keep one action in view while the rest of a long menu scrolls. */
   footer?: Extract<MenuItem, { label: string }> | false;
   label: string;
-  align?: "start" | "end";
+  align?: "start" | "center" | "end";
+  panelClass?: string;
   children: ReactElement<ButtonProps>;
 }) {
   const [open, setOpen] = useState(false),
@@ -433,16 +435,15 @@ export function Menu({
     panel = useRef<HTMLDivElement>(null);
   const close = (focus: boolean) => {
     setOpen(false);
-    if (focus) anchor.current?.querySelector("button")?.focus();
+    if (focus) anchor.current?.querySelector<HTMLElement>("button, [role=separator]")?.focus();
   };
   useLayoutEffect(() => {
     if (!open || !panel.current || !anchor.current) return;
     const a = anchor.current.getBoundingClientRect(),
       p = panel.current.getBoundingClientRect();
-    const left = Math.max(
-        8,
-        Math.min(align === "end" ? a.right - p.width : a.left, innerWidth - p.width - 8),
-      ),
+    const start =
+        align === "center" ? (a.left + a.right - p.width) / 2 : align === "end" ? a.right - p.width : a.left,
+      left = Math.max(8, Math.min(start, innerWidth - p.width - 8)),
       below = a.bottom + 4;
     Object.assign(panel.current.style, {
       left: `${left}px`,
@@ -511,7 +512,7 @@ export function Menu({
     <span className="menu-anchor" ref={anchor}>
       {cloneElement(children, {
         "aria-haspopup": "menu",
-        "aria-expanded": open,
+        "aria-expanded": children.props.role === "separator" ? undefined : open,
         onClick: (e: MouseEvent<HTMLButtonElement>) => {
           e.preventDefault();
           e.stopPropagation();
@@ -521,7 +522,7 @@ export function Menu({
       {open &&
         createPortal(
           <div
-            className="menu"
+            className={panelClass ? `menu ${panelClass}` : "menu"}
             role="menu"
             aria-label={label}
             ref={panel}

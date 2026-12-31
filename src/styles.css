@@ -155,7 +155,7 @@ dialog footer .button { min-width: 80px; }
   src: url("./fonts/public-sans.woff2") format("woff2");
 }
 
-:is(.shell, .nav-drawer, .record-chooser, .finder, .quick-panel, .settings, dialog:has(.capture-place, .transcript-language)) {
+:is(.shell, .meeting.with-video, .nav-drawer, .record-chooser, .finder, .quick-panel, .settings, dialog:has(.capture-place, .transcript-language)) {
   --ink: light-dark(#141d2e, #f1f4fb);
   --body: light-dark(#374861, #c1cde0);
   --muted: light-dark(#596981, #a5b4cb);
@@ -169,7 +169,7 @@ dialog footer .button { min-width: 80px; }
   font-family: "Public Sans", -apple-system, system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
   color: var(--ink);
 }
-:is(.shell, .settings, .quick-panel, dialog:has(.capture-place, .transcript-language)) {
+:is(.shell, .meeting.with-video, .settings, .quick-panel, dialog:has(.capture-place, .transcript-language)) {
   --blue-fill: light-dark(#155bdd, #266bd5);
   --blue-hover: light-dark(#1054cb, #2f73d5);
 }
@@ -907,8 +907,8 @@ input.speaker { min-height: 28px !important; width: 200px; }
 .countdown { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; border-radius: inherit; background: color-mix(in srgb, var(--raised) 88%, transparent); } .countdown b { font-size: 88px; line-height: 1; font-weight: 500; color: var(--blue); animation: count 1s ease-out; } @keyframes count { from { opacity: 0; scale: 1.250; } 25% { opacity: 1; scale: 1; } }
 
 /* video */
-.script { display: flex; flex-direction: column; } .script > * { order: 3; flex: none; } .script > .script-tabs { order: 0; } .script > .by { order: 1; } .script > .minutes { flex: 1 0 auto; } .script:has(> .stage) { scroll-padding-top: 260px; }
-.stage { order: 2 !important; position: sticky; top: 48px; z-index: 2; padding: 12px 24px; background: var(--card); } .script > .script-tabs ~ .stage { top: 88px; } .showing-minutes > .stage { top: 41px !important; } .stage > div { display: grid; grid-template-rows: minmax(0, 1fr); justify-items: center; height: clamp(150px, 26dvh, 260px); border-radius: 8px; background: var(--fill); overflow: hidden; } .stage video, .stage iframe { display: block; width: 100%; height: 100%; border: 0; object-fit: contain; } .stage video { cursor: pointer; } .stage iframe.youtube { width: auto; max-width: 100%; aspect-ratio: 16 / 9; } .stage iframe.tiktok { width: auto; aspect-ratio: 9 / 16; } .stage > .icon-button { position: absolute; top: 20px; right: 32px; width: 28px; height: 28px; background: rgb(0 0 0 / .55) !important; color: #fff !important; } .stage.small { padding: 6px 24px; } .stage.small > div { height: 28px; visibility: hidden; } .stage.small > .icon-button { top: 6px; background: var(--fill) !important; color: var(--body) !important; }
+.script { display: flex; flex-direction: column; } .script > * { order: 3; flex: none; } .script > .script-tabs { order: 0; } .script > .by { order: 1; } .script > .minutes { flex: 1 0 auto; }
+.shared .stage { z-index: 2; background: var(--card); } .shared .stage > div { display: grid; grid-template-rows: minmax(0, 1fr); justify-items: center; height: clamp(150px, 26dvh, 260px); border-radius: 8px; background: var(--fill); overflow: hidden; } .stage video, .stage iframe { display: block; width: 100%; height: 100%; border: 0; object-fit: contain; } .stage video { cursor: pointer; } .stage iframe.youtube { width: auto; max-width: 100%; aspect-ratio: 16 / 9; } .stage iframe.tiktok { width: auto; aspect-ratio: 9 / 16; }
 .elsewhere { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .check { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 6px; cursor: pointer; } .check:has(:checked) { border-color: var(--blue); background: var(--blue-pale); } .check small { display: block; } .url-box { width: 100%; padding: 8px 12px; resize: none; overflow-wrap: anywhere; }
 .preview { width: min(560px, 100%); max-height: 34dvh; border: 1px solid var(--line); border-radius: 8px; background: #0b0d10; } .recording:has(.preview) canvas { height: 40px; } .recording.with-live { display: flex; flex-direction: column; align-items: center; gap: 14px; } .with-live > * { flex: none; } .with-live .timer { font-size: 40px; } .with-live canvas { height: 32px; } .with-live .preview { max-height: 22dvh; }
@@ -1017,7 +1017,7 @@ dialog footer:has(.ai-reset-route) { flex-wrap: wrap; }
   .meeting { padding: 0; } .meeting > header { padding: 8px; gap: 4px; align-items: start; } .wide-only { display: none !important; } .toolbar { gap: 0; }
   .resources td:first-child { overflow: hidden; } .resources :is(th, td):nth-child(2) { width: 84px; } .resources :is(th, td):last-child { width: 104px !important; }
   .members :is(th, td):nth-child(n + 4) { display: none; } .members :is(th, td):nth-child(2) { width: 96px; } .members :is(th, td):nth-child(3) { width: 56px; } .members .num { white-space: normal; }
-  .script > .script-tabs ~ .stage { top: 40px; padding: 12px 16px; } .stage > .icon-button { right: 24px; } .phone-only { display: inline-grid !important; } td .private { display: none; } .desk, .no-side .desk { grid-template-columns: minmax(0, 1fr); gap: 0; } .script > .script-tabs { padding: 0 12px 0 16px; } .script .minutes { padding: 0 16px; } .minutes-bar .template span { display: none; } .script { border-radius: 0; box-shadow: none; } .transcript { padding: 4px; } .meeting > .notice { margin: 0 8px 8px; }
+  .phone-only { display: inline-grid !important; } td .private { display: none; } .desk, .no-side .desk { grid-template-columns: minmax(0, 1fr); gap: 0; } .script > .script-tabs { padding: 0 12px 0 16px; } .script .minutes { padding: 0 16px; } .minutes-bar .template span { display: none; } .script { border-radius: 0; box-shadow: none; } .transcript { padding: 4px; } .meeting > .notice { margin: 0 8px 8px; }
   .vocabulary td .icon-button { opacity: 1; } .vocabulary .library-bar .search { max-width: none; flex-basis: 100%; }
   .find-panel .icon-button { width: 32px; } .rail { display: none; } .desk { position: relative; } .side-panel { position: absolute; inset: 0; z-index: 12; border-radius: 0; } .meeting:has(.side-panel) .player { display: none; } .history .icon-button { opacity: 1; } .ask-page { grid-template-columns: minmax(0, 1fr); } .ask-page > aside { display: none; position: absolute; z-index: 5; inset: 56px 0 0; border: 0; background: var(--card); } .ask-page > aside.open { display: flex; } .ask-page > section { height: 100%; } .ask-page header { min-height: 52px; padding: 0 8px 0 16px; }
   .player { width: 100%; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
@@ -1106,7 +1106,6 @@ dialog:has(.transcript-language) :is(.button, select) { border-radius: 10px; min
   .script > .script-tabs { min-height: 45px; gap: 6px; padding-inline: 16px 12px; }
   .script-tabs .tabs { gap: 20px; }
   .script-tabs .tabs button { min-width: 44px; min-height: 44px; text-align: center; }
-  .script > .script-tabs ~ .stage { top: 45px !important; }
   .script-actions { gap: 6px; }
   .script-actions > .menu-anchor { flex: none; }
   .script-actions .spoken-picker, .script-actions .display-mode { min-width: 44px; min-height: 44px; font-size: 13px; line-height: 18px; }
@@ -1181,7 +1180,7 @@ dialog:has(.transcript-language) :is(.button, select) { border-radius: 10px; min
 .timeline:has(svg) + .ticks button { top: -34px; }
 
 /* Keep captions and controls inside the element that enters full screen. */
-.stage:has(.cinema):not(.small) > div { height: clamp(200px, 38dvh, 480px); }
+.shared .stage:has(.cinema) > div { height: clamp(200px, 38dvh, 480px); }
 .cinema { position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; color: white; background: #080a0e; container-type: inline-size; }
 .cinema .transport { position: absolute; inset: auto 0 0; padding: 28px 14px 5px; background: linear-gradient(transparent, rgb(0 0 0 / .82)); }
 .transport > div { display: flex; align-items: center; gap: 5px; }
@@ -1199,8 +1198,7 @@ dialog:has(.transcript-language) :is(.button, select) { border-radius: 10px; min
 .subtitles { pointer-events: none; position: absolute; inset: auto 5% 64px; text-align: center; font-size: clamp(14px, 2.4cqw, 36px); line-height: 1.55; overflow-wrap: anywhere; }
 .subtitles span { background: #000c; padding: 2px 6px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 @media (hover: hover) {
-  .stage:not(:hover):not(:has(:focus-visible)) .transport,
-  .stage:not(.small):has(.cinema):not(:hover):not(:has(:focus-visible)) > .icon-button { opacity: 0; pointer-events: none; }
+  .stage:not(:hover):not(:has(:focus-visible)) .transport { opacity: 0; pointer-events: none; }
   .stage:not(:hover):not(:has(:focus-visible)) .subtitles { bottom: 6%; }
   .cinema:is(:fullscreen, .expanded).idle:not(:has(:focus-visible)) .transport { opacity: 0; pointer-events: none; }
   .cinema:is(:fullscreen, .expanded).idle:not(:has(:focus-visible)) .subtitles { bottom: 6%; }
@@ -1224,9 +1222,6 @@ dialog:has(.transcript-language) :is(.button, select) { border-radius: 10px; min
 .stage:has(.cinema.theater) > div { height: var(--theater-height) !important; border-radius: 0; }
 .meeting:has(.cinema.theater) > header, .shared:has(.cinema.theater) > header { display: none; }
 .stage:has(.cinema.expanded) > div { height: 100dvh !important; border-radius: 0; }
-.stage:has(.cinema:is(.expanded,.theater)) > button { display: none; }
-.script:has(.stage:not(.small) .cinema) { scroll-padding-bottom: 140px; scroll-padding-top: calc(38dvh + 72px); }
-.script:has(.stage:not(.small) .cinema.theater) { scroll-padding-top: 60px; }
 .transport .video-marks { position: relative; height: 0; }
 .transport .video-marks button { position: absolute; top: 2px; min-width: 8px; height: 10px; transform: translateX(-50%); background: #ffb257; }
 .video-bookmark { position: relative; width: 30px; height: 32px; display: grid; place-items: center; flex: none; }
@@ -1240,9 +1235,7 @@ dialog:has(.transcript-language) :is(.button, select) { border-radius: 10px; min
 @container (max-width: 320px) { .transport select { max-width: 50px; } .transport button { min-width: 26px; } }
 .shared:has(.cinema.theater) { height: calc(100dvh - var(--theater-height) - 10px); }
 @media (max-width: 820px) {
-  .stage:has(.cinema):not(.small) > div { height: min(36dvh, 56.25vw); }
-  .script:has(.stage:not(.small) .cinema):not(:has(.theater)) .minutes-bar { top: calc(64px + min(36dvh, 56.25vw)); }
-  .script:has(.cinema.theater) .minutes-bar { top: 40px; }
+  .shared .stage:has(.cinema) > div { height: min(36dvh, 56.25vw); }
 }
 
 /* Microphone setup */

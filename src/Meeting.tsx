@@ -1,6 +1,7 @@
 import { botError, StopBot } from "./Runners";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon as Solar } from "@iconify/react/offline";
+import targetIcon from "@iconify-icons/solar/target-linear";
 import globe from "@iconify-icons/solar/global-linear";
 import arrow from "@iconify-icons/solar/alt-arrow-down-linear";
 import { saveVersion, selectVersion } from "../shared/summaryVersions";
@@ -28,6 +29,7 @@ import { MinutesPane } from "./minutes";
 import { languageChoices, RetryMeet } from "./New";
 import { AttachmentsDialog, BookmarksPanel, CommentsPanel, type Target, useKinds } from "./Notes";
 import { Player } from "./Player";
+import { RecordingVideo, VideoToggle } from "./RecordingVideo";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { length, message, said, spokenName, T, usePrefs, when, words } from "./prefs";
 import { Corner, NavigationDrawer } from "./Shell";
@@ -49,6 +51,7 @@ import {
   SharedTag,
   Star,
   Tabs,
+  useMedia,
   useWide,
 } from "./ui";
 
@@ -104,6 +107,7 @@ export function MeetingPage({ id }: { id: string }) {
   const audio = useRef<Media>(null),
     start = useRef(Number(/^#t=([\d.]+)$/.exec(location.hash)?.[1] ?? 0)),
     [time, setTime] = useState(start.current),
+    [following, setFollowing] = useState(true),
     [jump, setJump] = useState<Jump>({ t: start.current, n: start.current ? 1 : 0 });
 
   const asked = useRef(0);
@@ -167,8 +171,28 @@ export function MeetingPage({ id }: { id: string }) {
     [load, changed, say],
   );
 
-  const wide = useWide();
+  const link = m?.link ? readLink(m.link) : null,
+    embed = useMemo(
+      () =>
+        m && !m.stored && link && link.kind !== "file" && link.video
+          ? { site: link.kind, video: link.video }
+          : null,
+      [m?.stored, m?.link],
+    );
+  const [stage, setStage] = useState<HTMLElement | null>(null),
+    [flat, setFlat] = useState(false),
+    [videoHidden, setVideoHidden] = useState(false),
+    picture =
+      m !== null &&
+      m.status !== "uploading" &&
+      !flat &&
+      (embed !== null || (m.stored && m.contentType.startsWith("video/")));
+  const narrow = useMedia("(max-width: 599px)"),
+    compactTools = picture && narrow;
+  const videoColumns = useMedia("(min-width: 961px)");
+  const wide = useWide() && (!picture || videoColumns);
   const seek = useCallback((t: number) => {
+    setFollowing(true);
     const a = audio.current;
     if (a) {
       a.currentTime = t;
@@ -391,22 +415,34 @@ export function MeetingPage({ id }: { id: string }) {
     );
   const translation = useTranslation(m, settled || (edits && m?.status === "summarizing" && !m.bot), load),
     asShown = () => withTranslation(m!, translation.shown);
-  const link = m?.link ? readLink(m.link) : null,
-    embed = useMemo(
-      () =>
-        m && !m.stored && link && link.kind !== "file" && link.video
-          ? { site: link.kind, video: link.video }
-          : null,
-      [m?.stored, m?.link],
-    );
-  const [stage, setStage] = useState<HTMLElement | null>(null),
-    [flat, setFlat] = useState(false),
-    [small, setSmall] = useState(false),
-    picture =
-      m !== null &&
-      m.status !== "uploading" &&
-      !flat &&
-      (embed !== null || (m.stored && m.contentType.startsWith("video/")));
+  const downloads: MenuItem[] =
+    m && (hasText || m.summary || kept)
+      ? [
+          ...(hasText || m.summary
+            ? exportItems((f) => {
+                save(m.name, f, exportMeeting(asShown(), f, words()));
+                reportsApi.exported(id, f);
+              }, m)
+            : []),
+          kept && mediaItem(m),
+        ]
+      : [];
+  const followLabel = T("Follow playback", "再生位置に戻る");
+  const followButton = picture && hasText && !following && (
+    <button
+      type="button"
+      className="follow-playback"
+      aria-label={followLabel}
+      title={followLabel}
+      onClick={() => {
+        setFollowing(true);
+        setJump((j) => ({ t: time, n: j.n + 1 }));
+      }}
+    >
+      <Solar icon={targetIcon} width={18} />
+      <span>{followLabel}</span>
+    </button>
+  );
   const beside = side === "minutes",
     minutes = m && (
       <MinutesPane
@@ -435,7 +471,7 @@ export function MeetingPage({ id }: { id: string }) {
     </header>
   );
   return (
-    <div className={`meeting ${side ? "" : "no-side"}`}>
+    <div className={`meeting ${side ? "" : "no-side"}${picture ? " with-video" : ""}`}>
       {nav && <NavigationDrawer close={() => setNav(false)} />}
       <header>
         <IconButton
@@ -472,15 +508,28 @@ export function MeetingPage({ id }: { id: string }) {
             )}
             {m && (
               <p className="meta">
-                <FileIcon type={m.contentType} />
-                <span>{when(m.createdAt)}</span>
-                {m.duration !== null && <span>{length(m.duration)}</span>}
-                {wide && <span>{spokenName(m.language)}</span>}
+                {compactTools ? (
+                  <time dateTime={new Date(m.createdAt).toISOString()} title={when(m.createdAt)}>
+                    {new Date(m.createdAt).toLocaleDateString(lang, {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </time>
+                ) : (
+                  <>
+                    <FileIcon type={m.contentType} />
+                    <span>{when(m.createdAt)}</span>
+                    {m.duration !== null && <span>{length(m.duration)}</span>}
+                    {wide && <span>{spokenName(m.language)}</span>}
+                  </>
+                )}
               </p>
             )}
             {m?.isPublic && <SharedTag />}
           </div>
         </div>
+        {picture && <VideoToggle hidden={videoHidden} toggle={() => setVideoHidden(!videoHidden)} />}
         {m && (
           <div className="toolbar" role="toolbar" aria-label={T("Record actions", "記録の操作")}>
             <IconButton
@@ -522,23 +571,12 @@ export function MeetingPage({ id }: { id: string }) {
               <IconButton icon="clip" label={T("Attachments", "添付ファイル")} onClick={attach} />
               {m.notes.attachments.length > 0 && <i>{m.notes.attachments.length}</i>}
             </span>
-            {(hasText || !!m.summary || kept) && (
-              <Menu
-                label={T("Download", "ダウンロード")}
-                items={[
-                  ...(hasText || m.summary
-                    ? exportItems((f) => {
-                        save(m.name, f, exportMeeting(asShown(), f, words()));
-                        reportsApi.exported(id, f);
-                      }, m)
-                    : []),
-                  kept && mediaItem(m),
-                ]}
-              >
+            {!compactTools && downloads.length > 0 && (
+              <Menu label={T("Download", "ダウンロード")} items={downloads}>
                 <IconButton icon="download" label={T("Download", "ダウンロード")} />
               </Menu>
             )}
-            {edits && (
+            {edits && !compactTools && (
               <IconButton
                 icon="folderMove"
                 label={T("Move to project or folder", "プロジェクト・フォルダに移動")}
@@ -565,6 +603,9 @@ export function MeetingPage({ id }: { id: string }) {
                   icon: "star",
                   run: () => void change(sharingApi.star("meetings", id, !m.starred)),
                 },
+                ...(compactTools && downloads.length
+                  ? [null, { head: T("Download", "ダウンロード") }, ...downloads, null]
+                  : []),
                 ...PANELS().map(([k, icon, label]): MenuItem => ({ label, icon, run: () => setSide(k) })),
                 null,
                 m.link !== null && {
@@ -706,6 +747,14 @@ export function MeetingPage({ id }: { id: string }) {
           className={`card script ${together && tab === "minutes" ? "showing-minutes" : ""}`}
           aria-label={together && tab === "minutes" ? T("Minutes", "議事録") : T("Transcript", "文字起こし")}
         >
+          {picture && (
+            <RecordingVideo
+              mount={setStage}
+              hidden={videoHidden}
+              hide={() => setVideoHidden(true)}
+              portrait={embed?.site === "tiktok"}
+            />
+          )}
           {together && (
             <div className="script-tabs">
               <Tabs
@@ -717,8 +766,9 @@ export function MeetingPage({ id }: { id: string }) {
                   ["minutes", T("Minutes", "議事録")],
                 ]}
               />
-              {!wide && tab === "transcript" && m && (
+              {(!wide || picture) && tab === "transcript" && m && (
                 <div className="script-actions">
+                  {followButton}
                   {canTranscribe ? (
                     <SpokenPicker language={m.language} choose={transcribeWith} />
                   ) : (
@@ -733,18 +783,6 @@ export function MeetingPage({ id }: { id: string }) {
               )}
             </div>
           )}
-          {/* One place for both tabs, so that switching does not load the video again. */}
-          {picture && (
-            <div className={`stage ${small ? "small" : ""}`}>
-              <div ref={setStage} />
-              <IconButton
-                icon={small ? "down" : "up"}
-                size={14}
-                label={small ? T("Show video", "動画を表示") : T("Hide video", "動画を隠す")}
-                onClick={() => setSmall(!small)}
-              />
-            </div>
-          )}
           {together && tab === "minutes" ? (
             <div className="minutes">{minutes}</div>
           ) : !m ? (
@@ -757,8 +795,9 @@ export function MeetingPage({ id }: { id: string }) {
             )
           ) : (
             <>
-              {wide && (
+              {wide && !(picture && together) && (
                 <div className="by">
+                  {followButton}
                   {hasText && (
                     <span>
                       {m.importedTranscript ? (
@@ -852,6 +891,8 @@ export function MeetingPage({ id }: { id: string }) {
                   current={current}
                   audio={audio}
                   jump={jump}
+                  following={picture ? following : undefined}
+                  onRead={() => setFollowing(false)}
                   locked={working || !edits}
                   lang={lang}
                   seeking={seeking}

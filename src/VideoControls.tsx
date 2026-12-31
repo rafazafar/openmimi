@@ -51,8 +51,11 @@ export function VideoControls({
   const [cc, setCC] = useState(false),
     [language, setLanguage] = useState(""),
     [translation, setTranslation] = useState<Translation | null>(null);
+  const large = full || expanded,
+    inline = !!source && !large && !theater;
   const [muted, setMuted] = useState(false),
-    [idle, setIdle] = useState(false),
+    [idle, setIdle] = useState(inline),
+    [hasFrame, setHasFrame] = useState(false),
     [failed, setFailed] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const wake = () => {
@@ -61,9 +64,9 @@ export function VideoControls({
     timer.current = window.setTimeout(() => setIdle(true), 2600);
   };
   useEffect(() => {
-    wake();
-    return () => clearTimeout(timer.current);
-  }, [playing, theater, full]);
+    if (!inline) wake();
+  }, [playing, theater, full, inline]);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const translations = source?.translations.filter((t) => t.status === "ready") ?? [];
   const saved = translations.find((t) => t.language === language);
   useEffect(() => {
@@ -110,10 +113,10 @@ export function VideoControls({
     document.addEventListener("fullscreenchange", changed);
     return () => document.removeEventListener("fullscreenchange", changed);
   }, []);
-  // The sticky video changes the space available for the transcript.
+  // Shared links scroll the video and transcript in one pane.
   useEffect(() => {
     if (full || expanded) return;
-    const pane = box.current?.closest(".script, .shared-script");
+    const pane = box.current?.closest(".shared-script");
     if (!pane) return;
     const center = () => {
       const line = pane.querySelector("li.now");
@@ -142,7 +145,7 @@ export function VideoControls({
         e.repeat ||
         document.querySelector("dialog[open], [role=menu]") ||
         !box.current?.getClientRects().length ||
-        box.current.closest(".stage.small") ||
+        (box.current.closest(".stage[inert]") && !["j", "k", "l", "m"].includes(e.key.toLowerCase())) ||
         (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable=true]"))
       )
         return;
@@ -191,7 +194,6 @@ export function VideoControls({
           (time - line.start) / (line.end - line.start),
         )
       : "";
-  const large = full || expanded;
   const button = (label: string, click: () => void, content: ReactNode, pressed?: boolean) => (
     <button type="button" title={label} aria-label={label} aria-pressed={pressed} onClick={click}>
       {content}
@@ -199,20 +201,31 @@ export function VideoControls({
   );
   return (
     <div
-      className={`cinema${theater ? " theater" : ""}${expanded ? " expanded" : ""}${playing && idle ? " idle" : ""}`}
+      className={`cinema${theater ? " theater" : ""}${expanded ? " expanded" : ""}${inline ? " inline-video" : ""}${(playing || inline) && idle ? " idle" : ""}`}
       ref={box}
+      onLoadedDataCapture={() => setHasFrame(true)}
       onPointerMove={wake}
       onPointerDown={wake}
       onFocus={wake}
     >
       {children}
+      {inline && !playing && !hasFrame && (
+        <button
+          className="video-start"
+          type="button"
+          aria-label={T("Play video", "動画を再生")}
+          onClick={toggle}
+        >
+          <Icon n="play" size={19} />
+        </button>
+      )}
       {text && (
         <div className="subtitles">
           <span>{text}</span>
         </div>
       )}
       <div className="transport">
-        {total > 0 && (
+        {!inline && total > 0 && (
           <div className="video-marks">
             {marks.map((mark) => (
               <button
@@ -231,43 +244,48 @@ export function VideoControls({
             ))}
           </div>
         )}
-        <input
-          type="range"
-          min={0}
-          max={total || 1}
-          step={0.1}
-          value={Math.min(time, total || 1)}
-          aria-label={T("Video position", "動画の再生位置")}
-          aria-valuetext={clock(time)}
-          style={{ "--done": (time / (total || 1)) * 100 + "%" } as React.CSSProperties}
-          onChange={(e) => {
-            if (media.current) media.current.currentTime = Number(e.target.value);
-          }}
-        />
+        {!inline && (
+          <input
+            type="range"
+            min={0}
+            max={total || 1}
+            step={0.1}
+            value={Math.min(time, total || 1)}
+            aria-label={T("Video position", "動画の再生位置")}
+            aria-valuetext={clock(time)}
+            style={{ "--done": (time / (total || 1)) * 100 + "%" } as React.CSSProperties}
+            onChange={(e) => {
+              if (media.current) media.current.currentTime = Number(e.target.value);
+            }}
+          />
+        )}
         <div>
-          {button(
-            playing ? T("Pause (K)", "一時停止 (K)") : T("Play (K)", "再生 (K)"),
-            toggle,
-            <Icon n={playing ? "pause" : "play"} size={16} />,
+          {!inline &&
+            button(
+              playing ? T("Pause (K)", "一時停止 (K)") : T("Play (K)", "再生 (K)"),
+              toggle,
+              <Icon n={playing ? "pause" : "play"} size={16} />,
+            )}
+          {!inline && (
+            <span className="video-skip">
+              {button(
+                T("Back 3 seconds", "3秒戻る"),
+                () => skip(-3),
+                <>
+                  <Icon n="back3" size={23} />
+                  <i>3</i>
+                </>,
+              )}
+              {button(
+                T("Forward 3 seconds", "3秒進む"),
+                () => skip(3),
+                <>
+                  <Icon n="fwd3" size={23} />
+                  <i>3</i>
+                </>,
+              )}
+            </span>
           )}
-          <span className="video-skip">
-            {button(
-              T("Back 3 seconds", "3秒戻る"),
-              () => skip(-3),
-              <>
-                <Icon n="back3" size={23} />
-                <i>3</i>
-              </>,
-            )}
-            {button(
-              T("Forward 3 seconds", "3秒進む"),
-              () => skip(3),
-              <>
-                <Icon n="fwd3" size={23} />
-                <i>3</i>
-              </>,
-            )}
-          </span>
           {button(
             muted ? T("Unmute (M)", "消音を解除 (M)") : T("Mute (M)", "消音 (M)"),
             mute,
@@ -276,12 +294,14 @@ export function VideoControls({
               <path d={muted ? "m16 9 6 6m0-6-6 6" : "M16 8q4 4 0 8M19 5q7 7 0 14"} />
             </svg>,
           )}
-          <span className="elapsed">
-            {clock(time)}
-            <span> / {clock(total)}</span>
-          </span>
-          <span className="grow" />
-          {bookmark && (
+          {!inline && (
+            <span className="elapsed">
+              {clock(time)}
+              <span> / {clock(total)}</span>
+            </span>
+          )}
+          {!inline && <span className="grow" />}
+          {!inline && bookmark && (
             <label className="video-bookmark">
               <Icon n="mark" size={17} />
               <select
@@ -321,20 +341,22 @@ export function VideoControls({
               ))}
             </select>
           )}
-          <select
-            aria-label={T("Playback speed", "再生速度")}
-            value={speed}
-            onChange={(e) => {
-              onSpeed(Number(e.target.value));
-              e.currentTarget.blur();
-            }}
-          >
-            {speeds.map((n) => (
-              <option key={n} value={n}>
-                {n}×
-              </option>
-            ))}
-          </select>
+          {!inline && (
+            <select
+              aria-label={T("Playback speed", "再生速度")}
+              value={speed}
+              onChange={(e) => {
+                onSpeed(Number(e.target.value));
+                e.currentTarget.blur();
+              }}
+            >
+              {speeds.map((n) => (
+                <option key={n} value={n}>
+                  {n}×
+                </option>
+              ))}
+            </select>
+          )}
           {!large &&
             button(
               T("Theater mode (T)", "シアターモード (T)"),
