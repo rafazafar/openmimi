@@ -6,15 +6,15 @@ import { gsap } from "gsap";
 import { clock } from "../shared/transcript";
 import { Drawer } from "./Drawer";
 import { Sidebar, useSidebar } from "./Sidebar";
-import { useInstall } from "./install";
+import { AccountPanel } from "./AccountPanel";
 import { Avatar } from "./people";
 import { Logo } from "./Logo";
 import { MicrophoneSetup } from "./MicrophoneSetup";
 import { QuickFind } from "./QuickFind";
-import { setPref, spokenName, T, usePrefs } from "./prefs";
+import { T } from "./prefs";
 import type { Recorder } from "./recorder";
 import { useApp } from "./store";
-import { Dialog, go, Icon, IconButton, Link, Menu, usePath } from "./ui";
+import { Dialog, Icon, IconButton, Link, usePath } from "./ui";
 
 export function NavigationDrawer({ close, children }: { close(): void; children?: ReactNode }) {
   const { show, session, dialog } = useApp();
@@ -112,10 +112,10 @@ export function WorkspaceLogo({ size }: { size: number }) {
 }
 export function AccountBar() {
   const path = usePath();
-  const { show, signOut, busy, session } = useApp(),
-    prefs = usePrefs(),
-    me = session.accounts ? session.me : null,
-    install = useInstall();
+  const { show, session } = useApp();
+  const me = session.accounts ? session.me : null;
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => setAnchor(null), [path]);
   return (
     <div className="account">
       {path === "/" && (
@@ -131,66 +131,29 @@ export function AccountBar() {
         label={T("Keyboard shortcuts", "キーボードショートカット")}
         onClick={() => show(<Shortcuts />)}
       />
-      <Menu
-        label={T("Account", "アカウント")}
-        items={[
-          me && {
-            node: (
-              <div className="whoami">
-                <Avatar person={me} size={40} />
-                <span>
-                  <b>{me.name}</b>
-                  <small>{me.email}</small>
-                </span>
-              </div>
-            ),
-          },
-          me && null,
-          { label: T("Settings", "設定"), icon: "gear", run: () => go("/settings") },
-          install && {
-            label: T("Install as an app", "アプリとしてインストール"),
-            icon: "download",
-            run: install,
-          },
-          { label: T("Meeting Bot", "会議ボット"), icon: "bot", run: () => go("/settings/bot") },
-          null,
-          { head: T("Display language", "表示言語") },
-          { label: "English", on: prefs.lang === "en", run: () => setPref({ lang: "en" }) },
-          { label: "日本語", on: prefs.lang === "ja", run: () => setPref({ lang: "ja" }) },
-          null,
-          {
-            label: T("Transcription language", "文字起こし言語"),
-            icon: "globe",
-            hint: spokenName(prefs.spoken),
-            run: () => go("/settings/preferences"),
-          },
-          null,
-          {
-            label: T("Sign out", "サインアウト"),
-            icon: "out",
-            hint: busy
-              ? T("Finish the recording or upload first", "録音またはアップロードの完了後")
-              : undefined,
-            why: T("Finish the recording or upload first", "録音またはアップロードの完了後"),
-            run: busy ? undefined : signOut,
-          },
-        ]}
+      <button
+        type="button"
+        className="workspace"
+        aria-haspopup="dialog"
+        aria-expanded={!!anchor}
+        onClick={(e) => setAnchor(e.currentTarget)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowDown") return;
+          e.preventDefault();
+          setAnchor(e.currentTarget);
+        }}
+        title={T("Workspace and account", "ワークスペースとアカウント")}
       >
-        <button
-          type="button"
-          className="workspace"
-          title={T("Workspace and account", "ワークスペースとアカウント")}
-        >
-          <i className="sr">{T("Workspace and account", "ワークスペースとアカウント")} </i>
-          <WorkspaceLogo size={28} />
-          <span className="workspace-name">
-            {session.workspace?.name ?? "OpenMimi"}
-            <small>{me ? me.name : T("Shared workspace", "共有ワークスペース")}</small>
-          </span>
-          <Icon n="down" size={14} />
-          {me && <Avatar person={me} size={28} />}
-        </button>
-      </Menu>
+        <i className="sr">{T("Workspace and account", "ワークスペースとアカウント")} </i>
+        <WorkspaceLogo size={28} />
+        <span className="workspace-name">
+          {session.workspace?.name ?? "OpenMimi"}
+          <small>{me ? me.name : T("Shared workspace", "共有ワークスペース")}</small>
+        </span>
+        <Icon n="down" size={14} />
+        {me && <Avatar person={me} size={28} />}
+      </button>
+      {anchor && <AccountPanel anchor={anchor} close={() => setAnchor(null)} />}
     </div>
   );
 }

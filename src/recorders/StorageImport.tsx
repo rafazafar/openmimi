@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { folderPath } from "../../shared/library";
+import { ProjectPicker } from "../ProjectPicker";
+import { useDestinations } from "../projectChoices";
 import { createConnection, editConnection, sendRecording } from "../api/recorders";
-import { inOrder, languageChoices } from "../New";
+import { languageChoices } from "../New";
 import { T, usePrefs } from "../prefs";
 import { useApp } from "../store";
 import { Icon, Link, Select } from "../ui";
@@ -108,7 +109,7 @@ function Guides() {
 
 type Props = { source?: Source; disabled: boolean; lock(value: boolean): void; activate(): void };
 export function StorageImport({ source, disabled, lock, activate }: Props) {
-  const { session, folders, changed } = useApp(),
+  const { session, changed } = useApp(),
     owner = session.me?.id ?? "everyone";
   const { spoken } = usePrefs();
   const [language, setLanguage] = useState(spoken),
@@ -127,10 +128,8 @@ export function StorageImport({ source, disabled, lock, activate }: Props) {
     current = useRef<Source | undefined>(undefined);
   const key = source && scope(owner, source.id);
   const canFolder = !!picker || "webkitdirectory" in document.createElement("input");
-  const targets = inOrder(folders ?? []).filter(
-    ({ f }) => f.level === 2 && f.ownerId === (session.accounts ? owner : null),
-  );
-  const unavailable = !!folder && !targets.some(({ f }) => f.id === folder);
+  const targets = useDestinations("owned");
+  const unavailable = !!folder && !targets.has(folder);
   useEffect(() => {
     let live = true;
     setSaved(undefined);
@@ -555,25 +554,7 @@ export function StorageImport({ source, disabled, lock, activate }: Props) {
             <span>{T("Spoken language", "話されている言語")}</span>
             <Select value={language} options={languageChoices()} onChange={setLanguage} />
           </label>
-          <label className="field">
-            <span>{T("Save to", "保存先")}</span>
-            <Select
-              value={folder}
-              onChange={setFolder}
-              options={[
-                ["", T("Unassigned", "未分類")],
-                ...targets.map(
-                  ({ f }) =>
-                    [
-                      f.id,
-                      folderPath(folders!, f.id)
-                        .map((p) => p.name)
-                        .join(" / "),
-                    ] as const,
-                ),
-              ]}
-            />
-          </label>
+          <ProjectPicker projects={targets} value={folder} onChange={setFolder} />
           {dir && (
             <label>
               <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />{" "}

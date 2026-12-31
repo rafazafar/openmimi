@@ -4,14 +4,16 @@ import { speechCapabilities } from "../shared/speech";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readLink } from "../shared/links";
 import { clock } from "../shared/transcript";
-import { type Folder, folderPath } from "../shared/library";
+import type { Folder } from "../shared/library";
 import { type Language, LANGUAGES } from "../shared/meetings";
 import { MAX_SIZE } from "../shared/uploads";
 import { meetingsApi } from "./api/meetings";
-import { noProject, message, size, spokenName, T, usePrefs } from "./prefs";
+import { message, size, spokenName, T, usePrefs } from "./prefs";
 import { canCombine, canShareSound, mobile, type Recorder } from "./recorder";
 import { RecorderPromo } from "./recorders/RecorderPromo";
 import { type Place, useApp } from "./store";
+import { ProjectPicker } from "./ProjectPicker";
+import { useDestinations } from "./projectChoices";
 import { Confirm } from "./Confirm";
 import { Dialog, go, Icon, type IconName, Select } from "./ui";
 
@@ -27,39 +29,30 @@ export function inOrder(
     .filter((f) => f.parentId === parent)
     .flatMap((f) => [{ f, depth }, ...inOrder(folders, f.id, depth + 1)]);
 }
-function Where({ place, onChange }: { place: Place; onChange: (p: Place) => void }) {
-  const { folders } = useApp();
-  return (
-    <div className="pair">
+function usePlace(language: Language, folder: string | null, disabled = false) {
+  const [place, setPlace] = useState<Place>({ language, folder });
+  const projects = useDestinations();
+  const validPlace = !place.folder || projects.has(place.folder);
+  const fields = (
+    <div className="pair capture-place">
       <label className="field">
         <span>{T("Spoken language", "話されている言語")}</span>
         <Select
           value={place.language}
+          disabled={disabled}
           options={languageChoices()}
-          onChange={(language) => onChange({ ...place, language })}
+          onChange={(language) => setPlace({ ...place, language })}
         />
       </label>
-      <label className="field">
-        <span>{T("Save to", "保存先")}</span>
-        <Select
-          value={place.folder ?? ""}
-          options={[
-            ["", noProject()],
-            ...inOrder(folders ?? []).map(
-              ({ f }) =>
-                [
-                  f.id,
-                  folderPath(folders!, f.id)
-                    .map((x) => x.name)
-                    .join(" / "),
-                ] as const,
-            ),
-          ]}
-          onChange={(id) => onChange({ ...place, folder: id || null })}
-        />
-      </label>
+      <ProjectPicker
+        projects={projects}
+        value={place.folder ?? ""}
+        disabled={disabled}
+        onChange={(id) => setPlace({ ...place, folder: id || null })}
+      />
     </div>
   );
+  return { place, validPlace, fields };
 }
 
 type Sound = "mic" | "both" | "tab";
@@ -76,10 +69,10 @@ export function RecordDialog({
   const { show, start, session } = useApp(),
     { spoken } = usePrefs(),
     [picture, setPicture] = useState(session.workspace?.recordVideo ?? false);
-  const [place, setPlace] = useState<Place>({ language: spoken, folder }),
-    [from, setFrom] = useState<Sound>(sound),
+  const [from, setFrom] = useState<Sound>(sound),
     [starting, setStarting] = useState(false),
     [problem, setProblem] = useState("");
+  const { place, validPlace, fields } = usePlace(spoken, folder, starting);
   const ways: [Sound, string, string][] = [
     ["mic", T("Microphone", "マイク"), T("For a meeting in the room", "対面の会議に")],
     ...(canShareSound
@@ -104,6 +97,7 @@ export function RecordDialog({
         if (!starting) show(null);
       }}
       onSubmit={async () => {
+        if (!validPlace || starting) return;
         setStarting(true);
         setProblem("");
         const bad = await start({
@@ -128,7 +122,7 @@ export function RecordDialog({
           <button type="button" className="button" disabled={starting} onClick={() => show(null)}>
             {T("Cancel", "キャンセル")}
           </button>
-          <button className="button primary" disabled={starting}>
+          <button className="button primary" disabled={starting || !validPlace}>
             {T("Start recording", "録音を開始")}
           </button>
         </>
@@ -179,7 +173,7 @@ export function RecordDialog({
           </span>
         </label>
       )}
-      <Where place={place} onChange={setPlace} />
+      {fields}
       {problem && (
         <p role="alert" className="problem">
           {problem}
@@ -252,7 +246,6 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
   const { show, start, session } = useApp(),
     { spoken } = usePrefs(),
     devices = useDevices(),
-    [place, setPlace] = useState<Place>({ language: spoken, folder }),
     [film, setFilm] = useState<Film>("screen"),
     [mic, setMic] = useState(DEFAULT),
     [camera, setCamera] = useState(DEFAULT),
@@ -261,6 +254,7 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
     [left, setLeft] = useState(0),
     [problem, setProblem] = useState(""),
     shares = film !== "camera";
+  const { place, validPlace, fields } = usePlace(spoken, folder, starting);
   const films: [Film, string][] = [
       ["screen", T("Screen only", "画面のみ")],
       ["camera", T("Camera only", "カメラのみ")],
@@ -275,6 +269,7 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
     setLeft(0);
   };
   const run = async () => {
+    if (!validPlace || starting) return;
     setStarting(true);
     setProblem("");
     const bad = await start({
@@ -310,7 +305,7 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
           <button type="button" className="button" disabled={starting} onClick={() => show(null)}>
             {T("Cancel", "キャンセル")}
           </button>
-          <button className="button primary" disabled={starting}>
+          <button className="button primary" disabled={starting || !validPlace}>
             {starting && !left && <span className="spin" aria-hidden="true" />}
             {T("Start recording", "録画を開始")}
           </button>
@@ -376,7 +371,7 @@ export function ScreenDialog({ folder = null }: { folder?: string | null }) {
           />
         </label>
       </div>
-      <Where place={place} onChange={setPlace} />
+      {fields}
       <label className="inline-check">
         <input
           type="checkbox"
@@ -470,13 +465,13 @@ export function LinkDialog({
   const { show, changed, session } = useApp(),
     { spoken } = usePrefs(),
     videos = speechCapabilities[session.speech].videoLinks,
-    [place, setPlace] = useState<Place>({ language: initial?.language ?? spoken, folder }),
     [url, setUrl] = useState(initial?.url ?? ""),
     [busy, setBusy] = useState(false),
     [problem, setProblem] = useState(""),
     meet = meetLink(url),
     link = bot || meet ? null : readLink(url),
-    valid = bot ? !!meet : !!link;
+    { place, validPlace, fields } = usePlace(initial?.language ?? spoken, folder, busy),
+    valid = validPlace && (bot ? !!meet : !!link);
   const what =
     link &&
     {
@@ -580,7 +575,7 @@ export function LinkDialog({
                   "サインインなしで誰でも開けるリンクが必要です。",
                 )}
       </p>
-      <Where place={place} onChange={setPlace} />
+      {fields}
       {problem && (
         <p role="alert" className="problem">
           {problem}
@@ -610,8 +605,8 @@ export function UploadDialog({
 }) {
   const { show, send } = useApp(),
     { spoken } = usePrefs(),
+    { place, validPlace, fields } = usePlace(spoken, folder),
     [file, setFile] = useState(first),
-    [place, setPlace] = useState<Place>({ language: spoken, folder }),
     [over, setOver] = useState(false);
   const problem =
     file &&
@@ -626,7 +621,7 @@ export function UploadDialog({
       wide
       onClose={() => show(null)}
       onSubmit={() => {
-        if (file && !problem) {
+        if (file && !problem && validPlace) {
           show(null);
           void send(file, place);
         }
@@ -636,7 +631,7 @@ export function UploadDialog({
           <button type="button" className="button" onClick={() => show(null)}>
             {T("Cancel", "キャンセル")}
           </button>
-          <button className="button primary" disabled={!file || Boolean(problem)}>
+          <button className="button primary" disabled={!file || Boolean(problem) || !validPlace}>
             {T("Transcribe", "文字起こしを開始")}
           </button>
         </>
@@ -688,7 +683,7 @@ export function UploadDialog({
           {problem}
         </p>
       )}
-      <Where place={place} onChange={setPlace} />
+      {fields}
     </Dialog>
   );
 }

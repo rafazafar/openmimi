@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { DowayInfo } from "../../shared/recorders/providers/doway/adapter";
 import { DOWAY, type DowayFile } from "../../shared/recorders/protocols/doway";
 import { T } from "../prefs";
+import { ProjectPicker } from "../ProjectPicker";
+import type { Destinations } from "../projectChoices";
 import { useApp } from "../store";
 import { Checkbox, Icon, Link } from "../ui";
 import { bytesLabel } from "./dowayMessages";
@@ -17,13 +19,12 @@ type Heading = {
   refresh(): void;
   close(): void;
 };
-type Projects = (readonly [string, string])[];
 type Props = Heading &
   Transfer & {
     items: DowayFile[];
     history?: Imported;
     error: string;
-    projects: Projects;
+    projects: Destinations;
     defaultProject: string;
     disabled: boolean;
   };
@@ -135,57 +136,6 @@ export function RecorderHeader({
   );
 }
 
-function ProjectField({
-  projects,
-  label,
-  value,
-  disabled,
-  change,
-}: {
-  projects: Projects;
-  label: string;
-  value?: string;
-  disabled: boolean;
-  change(id: string): void;
-}) {
-  const missing = value && !projects.some(([id]) => id === value);
-  const unassigned = T("Unassigned", "未分類");
-  const title =
-    value === undefined
-      ? T("Assign project", "一括で割り当て")
-      : value
-        ? projects.find(([id]) => id === value)?.[1]
-        : unassigned;
-  return (
-    <span className={"doway-project" + (missing ? " missing" : "")} title={title}>
-      <Icon n={value === undefined ? "folderMove" : "folder"} size={17} />
-      <select
-        aria-label={label}
-        value={value ?? "*"}
-        onChange={(e) => change(e.target.value)}
-        disabled={disabled}
-      >
-        {value === undefined && (
-          <option value="*" disabled>
-            {title}
-          </option>
-        )}
-        {missing && (
-          <option value={value} disabled>
-            {T("Choose a project", "プロジェクトを選択")}
-          </option>
-        )}
-        <option value="">{unassigned}</option>
-        {projects.map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-      <Icon n="down" size={14} />
-    </span>
-  );
-}
 function valid(f: DowayFile) {
   return f.size > 0 && f.size <= DOWAY.limit;
 }
@@ -271,9 +221,7 @@ export function DowayList(props: Props) {
   const bytes = totalBytes(checked);
   const all = count > 0 && count === candidates.length;
   const shown = filter === "new" ? fresh : filter === "imported" ? imported : items;
-  const titles = new Map(projects);
-  const missing = !cleanup && checked.some((f) => project(f) && !titles.has(project(f)));
-  const assignable = projects.length > 0 || !!defaultProject || Object.values(assignments).some(Boolean);
+  const missing = !cleanup && checked.some((f) => project(f) && !projects.has(project(f)));
   const master = all ? T("Deselect all", "すべて解除") : T("Select all", "すべて選択");
   const tabs: [Filter, string, number][] = [
     ["all", T("All", "すべて"), items.length],
@@ -391,12 +339,7 @@ export function DowayList(props: Props) {
         </div>
       )}
       {shown.length ? (
-        <div
-          className={
-            "doway-table" +
-            (assignable || imported.some((f) => history?.get(fileKey(f))?.folderId) ? "" : " no-projects")
-          }
-        >
+        <div className="doway-table">
           <div className="doway-grid doway-columns">
             {candidates.length ? (
               <label>
@@ -449,7 +392,7 @@ export function DowayList(props: Props) {
                 </span>
               );
               const saved = done?.folderId
-                ? (titles.get(done.folderId) ?? T("Project", "プロジェクト"))
+                ? (projects.get(done.folderId)?.path ?? T("Project", "プロジェクト"))
                 : T("Unassigned", "未分類");
               const open = T("Open meeting", "記録を開く") + " · " + title;
               return (
@@ -538,12 +481,13 @@ export function DowayList(props: Props) {
                     ) : blocked ? (
                       "—"
                     ) : (
-                      <ProjectField
+                      <ProjectPicker
+                        compact
                         projects={projects}
                         label={T("Project for ", "保存先 ") + title}
                         value={project(file)}
                         disabled={busy}
-                        change={(id) => setProject([file], id)}
+                        onChange={(id) => setProject([file], id)}
                       />
                     )}
                   </div>
@@ -633,12 +577,13 @@ export function DowayList(props: Props) {
                 <b>{selectedMessage}</b>
                 {count > 0 && <small>{bytesLabel(bytes)}</small>}
               </div>
-              {!cleanup && count > 1 && assignable && (
-                <ProjectField
+              {!cleanup && count > 1 && (
+                <ProjectPicker
+                  compact
                   projects={projects}
                   label={T("Assign project to selected recordings", "選択した録音の保存先")}
                   disabled={busy}
-                  change={(id) => setProject(checked, id)}
+                  onChange={(id) => setProject(checked, id)}
                 />
               )}
               {!cleanup && props.info.cleanup && (

@@ -20,7 +20,9 @@ import {
 import { folderPath } from "../shared/library";
 import { calendarApi } from "./api/calendar";
 import { Confirm } from "./Confirm";
-import { inOrder, RecordDialog } from "./New";
+import { RecordDialog } from "./New";
+import { ProjectPicker } from "./ProjectPicker";
+import { useDestinations } from "./projectChoices";
 import { needsAccounts } from "./people";
 import { message, noProject, T } from "./prefs";
 import { canShareSound } from "./recorder";
@@ -382,27 +384,14 @@ function RoutingRulesDialog({ initial }: { initial: CalendarRule[] }) {
     [mode, setMode] = useState<CalendarMode>("remind"),
     [busy, setBusy] = useState(false);
   const reload = () => calendarApi.rules().then(setRules, () => undefined);
-  const folderOptions = [
-    ["", noProject()],
-    ...inOrder(folders ?? [])
-      .filter(({ f }) => f.level === 2)
-      .map(
-        ({ f }) =>
-          [
-            f.id,
-            folderPath(folders!, f.id)
-              .map((x) => x.name)
-              .join(" / "),
-          ] as const,
-      ),
-  ] as (readonly [string, string])[];
+  const projects = useDestinations();
   const folderName = (id: string | null) =>
     id && folders
       ? folderPath(folders, id)
           .map((x) => x.name)
           .join(" / ") || T("Deleted folder", "削除されたフォルダ")
       : noProject();
-  const canAdd = Boolean(pattern.trim()) && (Boolean(folderId) || mode !== "none") && !busy;
+  const canAdd = !!pattern.trim() && (folderId ? projects.has(folderId) : mode !== "none") && !busy;
   const add = async () => {
     if (!canAdd) return;
     setBusy(true);
@@ -449,11 +438,14 @@ function RoutingRulesDialog({ initial }: { initial: CalendarRule[] }) {
               onChange={(e) => setPattern(e.target.value)}
             />
           </label>
-          <div className="pair">
-            <label className="field">
-              <span>{T("Project or folder", "プロジェクト・フォルダ")}</span>
-              <Select value={folderId} options={folderOptions} onChange={setFolderId} />
-            </label>
+          <div className="pair capture-place">
+            <ProjectPicker
+              projects={projects}
+              label={T("Project or folder", "プロジェクト・フォルダ")}
+              value={folderId}
+              onChange={setFolderId}
+              disabled={busy}
+            />
             <label className="field">
               <span>{T("When it starts", "開始時の動作")}</span>
               <Select<CalendarMode>

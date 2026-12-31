@@ -27,7 +27,7 @@ type Store = {
   folders: Folder[] | null;
   version: number;
   gone: ReadonlySet<string>;
-  loadFolders: () => Promise<void>;
+  loadFolders: () => Promise<Folder[]>;
   /** Something on the server changed, so every list on screen asks again. */
   changed: () => void;
   removeMeetings: (list: { id: string; name: string; folderId: string | null }[]) => Promise<void>;
@@ -77,7 +77,11 @@ export function Provider({
     opening = useRef(false),
     ended = useRef(() => {});
   const [people, setPeople] = useState<Person[]>([]);
-  const loadFolders = useCallback(() => libraryApi.folders().then(setFolders), []);
+  const loadFolders = useCallback(async () => {
+    const next = await libraryApi.folders();
+    setFolders(next);
+    return next;
+  }, []);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
   const say = useCallback(
       (text: string, problem = false, act?: Toast["act"]) => setToast({ text, problem, act }),
