@@ -3,6 +3,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import type { HttpTransport } from "../../shared/recorders/ports";
 import { createPlaudMcpClient, PlaudMcpError } from "../../shared/recorders/providers/plaud/client";
 import type { User } from "../../worker/auth";
+import { plaudOpus } from "../../worker/recorders/plaud-opus";
 import { audioKey } from "../../worker/db";
 import {
   completePlaudOAuth,
@@ -847,4 +848,70 @@ test("Plaud resumes a large import and resets progress when the account changes"
     last_sync_summary: null,
     plaud_progress: null,
   });
+});
+
+test("Plaud NotePin S imports raw mono Opus as playable Ogg with the stored size", async () => {
+  const audioBytes = new Uint8Array(67360);
+  for (let i = 0; i < audioBytes.length; i += 80) audioBytes[i] = 0xb8;
+  const { http } = makePlaudMock({
+    files: [
+      {
+        id: "notepin-raw",
+        name: "NotePin S",
+        created_at: "2026-12-28T09:00:00Z",
+        duration: 16840,
+        hasTranscript: false,
+        hasNote: false,
+        presignedUrl: "https://cdn.plaud.ai/raw",
+        contentType: "audio/opus",
+        audioBytes,
+      },
+    ],
+  });
+  const origin = "https://mimi.test";
+  const started = await startPlaudOAuth(env, testUser, origin, { label: "Pin" }, { http });
+  const state = new URL(started.authorizeUrl).searchParams.get("state")!;
+  const { connectionId } = await completePlaudOAuth(env, testUser, origin, { code: "pin", state }, { http });
+  const result = await syncPlaudOAuthConnection(env, connectionId, testUser.id, "pin-job", { http });
+  expect(result).toMatchObject({ imported: 1, failed: 0 });
+  const row = await env.DB.prepare(
+    "SELECT m.id,m.size,m.filename,m.run_id FROM meetings m JOIN recorder_items r ON r.meeting_id=m.id WHERE r.source_id=?",
+  )
+    .bind(connectionId)
+    .first<{ id: string; size: number; filename: string; run_id: string }>();
+  expect(row?.filename).toBe("recording.ogg");
+  expect(row?.run_id).toBeTruthy();
+  const stored = await env.FILES.get(audioKey(row!.id));
+  expect(stored?.size).toBe(row?.size);
+  const data = new Uint8Array(await stored!.arrayBuffer());
+  expect(new TextDecoder().decode(data.slice(0, 4))).toBe("OggS");
+  expect(new TextDecoder().decode(data.slice(28, 36))).toBe("OpusHead");
+  expect(data.slice(-80)).toEqual(audioBytes.slice(-80));
+});
+
+test("Plaud preserves Ogg and handles packet boundaries across network chunks", async () => {
+  function split(bytes: Uint8Array) {
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 2));
+        controller.enqueue(bytes.slice(2, 83));
+        controller.enqueue(bytes.slice(83));
+        controller.close();
+      },
+    });
+  }
+  const raw = new Uint8Array(160);
+  raw[0] = raw[80] = 0xb8;
+  raw[79] = 42;
+  const convert = (bytes: Uint8Array, duration = 0.04, expected?: number) =>
+    new Response(plaudOpus(split(bytes), duration, expected)).arrayBuffer();
+  const ogg = new Uint8Array(await convert(raw));
+  expect(ogg.slice(-188, -108)).toEqual(raw.slice(0, 80));
+  expect(ogg.slice(-80)).toEqual(raw.slice(80));
+  expect(new Uint8Array(await convert(ogg))).toEqual(ogg);
+  await expect(convert(raw.slice(0, 159))).rejects.toThrow();
+  await expect(convert(raw, 0.04, 240)).rejects.toThrow();
+  await expect(convert(raw, 2)).rejects.toThrow();
+  raw[80] = 0;
+  await expect(convert(raw)).rejects.toThrow();
 });

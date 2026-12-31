@@ -81,6 +81,8 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
   const oauth = s.authMode === "oauth";
   const rotate = T("Rotate secret", "シークレットを再発行"),
     remove = oauth ? T("Disconnect", "接続を解除") : T("Remove recorder", "登録を解除");
+  const syncing = oauth && s.status === "syncing";
+  const lastAttempt = s.lastSyncSummary?.at ?? s.lastSyncAt;
   const summaryText = s.lastSyncSummary
     ? T(
         `Imported ${s.lastSyncSummary.imported} · Already imported ${s.lastSyncSummary.existing}${s.lastSyncSummary.failed ? ` · Failed ${s.lastSyncSummary.failed}` : ""}`,
@@ -89,14 +91,14 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
     : null;
   return (
     <div className="recorder-actions">
-      {(s.lastSyncAt || summaryText) && (
+      {!syncing && (lastAttempt || summaryText) && (
         <small>
-          {s.lastSyncAt && (
+          {lastAttempt && (
             <>
-              {T("Last sync", "最終同期")} {when(s.lastSyncAt)}
+              {T("Last sync", "最終同期")} {when(lastAttempt)}
             </>
           )}
-          {s.lastSyncAt && summaryText && " · "}
+          {lastAttempt && summaryText && " · "}
           {summaryText}
         </small>
       )}
@@ -121,7 +123,7 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
           )}
         </p>
       )}
-      {(s.lastError || s.lastErrorDetail) && (
+      {!syncing && (s.lastError || s.lastErrorDetail) && (
         <p className="problem" role="status">
           {s.lastErrorDetail || feedback(s.lastError)}
         </p>

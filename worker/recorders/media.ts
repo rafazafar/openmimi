@@ -13,6 +13,7 @@ import { audioKey } from "../db";
 import { endingOf, typeByName, uploadStream } from "../links";
 import type { Source } from "./config";
 import { finish, openClaim, reserve } from "./import";
+import { plaudOpus } from "./plaud-opus";
 import { fingerprint } from "./store";
 
 const PRESIGNED_AUDIO_TYPES: Record<string, string> = {
@@ -195,13 +196,20 @@ export async function ingestPresignedAudio(
       : "recording." + endingOf("", contentType);
   const rawLength = res.headers.get("Content-Length");
   const headerSize = rawLength ? Number(rawLength) : NaN;
-  const knownSize = Number.isSafeInteger(headerSize) && headerSize > 0;
-  if (rawLength && (!knownSize || headerSize > MAX_SIZE)) {
+  const isPlaudOpus =
+    s.provider === "plaud" &&
+    res.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() === "audio/opus";
+  const validLength = Number.isSafeInteger(headerSize) && headerSize > 0;
+  // Ogg pages add headers. The output size is known only after conversion.
+  const knownSize = validLength && !isPlaudOpus;
+  if (rawLength && (!validLength || headerSize > MAX_SIZE)) {
     await res.body.cancel().catch(() => undefined);
     throw new InvalidRecording("Invalid provider audio size.");
   }
 
-  const body = res.body;
+  const body = isPlaudOpus
+    ? plaudOpus(res.body, record.duration, validLength ? headerSize : undefined)
+    : res.body;
   try {
     const provisional = normalizeRecording({
       ...record,
