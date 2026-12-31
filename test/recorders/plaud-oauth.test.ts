@@ -4,6 +4,13 @@ import type { HttpTransport } from "../../shared/recorders/ports";
 import { createPlaudMcpClient, PlaudMcpError } from "../../shared/recorders/providers/plaud/client";
 import type { User } from "../../worker/auth";
 import { plaudOpus } from "../../worker/recorders/plaud-opus";
+import {
+  listPlaudRecordings,
+  preparePlaudImport,
+  importPlaudRecording,
+} from "../../worker/recorders/plaud-library";
+import { enqueue, runJob } from "../../worker/recorders/sync";
+import { readJob } from "../../worker/recorders/store";
 import { audioKey } from "../../worker/db";
 import {
   completePlaudOAuth,
@@ -772,7 +779,7 @@ test("Plaud sync uses UTC 24h-overlap window, streams presigned audio to R2, tra
   expect((await env.FILES.head(audioKey(audioOnly.id)))?.size).toBe(minimalWav.byteLength);
 });
 
-test("HTTP /api/integrations/plaud routes start OAuth, handle callback errors, and enforce CSRF", async () => {
+async function signIn() {
   const loginRes = await exports.default.fetch(
     new Request("https://mimi.test/api/login", {
       method: "POST",
@@ -780,8 +787,11 @@ test("HTTP /api/integrations/plaud routes start OAuth, handle callback errors, a
       body: JSON.stringify({ password: "correct horse" }),
     }),
   );
-  const cookie = loginRes.headers.get("set-cookie")!.split(";")[0]!;
+  return loginRes.headers.get("set-cookie")!.split(";")[0]!;
+}
 
+test("HTTP /api/integrations/plaud routes start OAuth, handle callback errors, and enforce CSRF", async () => {
+  const cookie = await signIn();
   const noCsrf = await exports.default.fetch(
     new Request("https://mimi.test/api/integrations/plaud/start", {
       method: "POST",
@@ -810,6 +820,202 @@ test("HTTP /api/integrations/plaud routes start OAuth, handle callback errors, a
   expect(
     await (await finish(cookie + "; plaud_return=" + (await tokenHash("example")))).json(),
   ).toMatchObject({ reason: "oauth_denied" });
+});
+
+async function manualAccount(autoSync = true) {
+  const files = Array.from({ length: 21 }, (_, i) => ({
+    id: "manual-" + i,
+    name: "Weekly review " + i,
+    created_at: "2025-04-28T13:00:00Z",
+    duration: 60000,
+    hasTranscript: false,
+    hasNote: i === 1,
+    note: "## Decisions\n- Proceed with the pilot.",
+    presignedUrl: i === 1 ? "https://cdn.plaud.ai/private.mp3?sig=secret" : undefined,
+    contentType: "audio/mpeg",
+    audioBytes: minimalMp3,
+  }));
+  const mock = makePlaudMock({ files });
+  const deps = { http: mock.http };
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO folders(id,name,created_at) VALUES ('inbox','Inbox',0),('work','Work',0)",
+  ).run();
+  const started = await startPlaudOAuth(
+    env,
+    testUser,
+    "https://mimi.test",
+    { folderId: "inbox", autoSync },
+    deps,
+  );
+  const state = new URL(started.authorizeUrl).searchParams.get("state")!;
+  const { connectionId: id } = await completePlaudOAuth(
+    env,
+    testUser,
+    "https://mimi.test",
+    { code: "code-sync", state },
+    deps,
+  );
+  const row = () => owned(env, id, testUser.id);
+  const { revision } = await row();
+  const browse = (page = 1) => listPlaudRecordings(env, testUser, id, { revision, page }, deps);
+  const prepare = (folderId: string | null, fileId = "manual-1") =>
+    preparePlaudImport(env, testUser, id, { revision, fileId, folderId });
+  return { id, mock, deps, row, revision, browse, prepare };
+}
+
+test("Plaud browsing requires a session, protects metadata and keeps an expired Plaud login separate", async () => {
+  const { id, revision, mock, row } = await manualAccount();
+  const cookie = await signIn();
+  const post = (action: string, body: object, session = cookie, csrf = true) =>
+    exports.default.fetch(
+      new Request("https://mimi.test/api/integrations/plaud/" + id + "/" + action, {
+        method: "POST",
+        headers: {
+          cookie: session,
+          "content-type": "application/json",
+          ...(csrf ? { "x-requested-with": "test" } : {}),
+        },
+        body: JSON.stringify({ revision, ...body }),
+      }),
+    );
+  expect((await post("recordings", { page: 1 }, "")).status).toBe(401);
+  expect((await post("import", { fileId: "manual-1", folderId: null }, cookie, false)).status).toBe(400);
+  expect((await post("import", { fileId: "manual-1", folderId: "missing" })).status).toBe(403);
+  expect((await post("recordings", { page: 0 })).status).toBe(400);
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => mock.http(String(url), init ?? {}));
+  const list = await post("recordings", { page: 1 });
+  expect(list.status).toBe(200);
+  expect(list.headers.get("Cache-Control")).toContain("no-store");
+  expect(await list.json()).toMatchObject({ next: { page: 2 } });
+  expect(mock.stats.audioDownloads).toBe(0);
+  const tokens = mock.stats.tokenCalls;
+  mock.validTokens.clear();
+  const expired = await post("recordings", { page: 1 });
+  expect(expired.status).toBe(409);
+  expect(await expired.json()).toMatchObject({ code: "invalid_grant" });
+  expect(mock.stats.tokenCalls).toBe(tokens + 1);
+  expect(await row()).toMatchObject({ status: "needs_reconnect", auto_sync: 1, last_error: "invalid_grant" });
+  expect((await post("import", { fileId: "manual-1", folderId: null })).status).toBe(409);
+  expect(mock.stats.tokenCalls).toBe(tokens + 1);
+});
+
+test("the Plaud library pages through metadata only and imports exactly one file without advancing sync", async () => {
+  const { id, mock, row, browse, prepare, deps } = await manualAccount();
+  await env.DB.prepare(
+    "UPDATE recorder_connections SET last_sync_at=123, plaud_progress=?,last_sync_summary=? WHERE id=?",
+  )
+    .bind(
+      JSON.stringify({ page: 2, startedAt: 456, dateFrom: "2026-01-02", dateTo: "2026-02-02" }),
+      JSON.stringify({ imported: 5, existing: 0, skipped: 1, failed: 0, at: 456 }),
+      id,
+    )
+    .run();
+  const before = await row();
+  const first = await browse();
+  expect(first.items).toHaveLength(20);
+  expect(first.next).toEqual({ page: 2 });
+  expect(first.items[1]).toMatchObject({ id: "manual-1", name: "Weekly review 1", durationSeconds: 60 });
+  expect(JSON.stringify(first)).not.toMatch(/sig=|tok-initial|private\.mp3/);
+  const last = await browse(2);
+  expect(last.items.map((f) => f.id)).toEqual(["manual-20"]);
+  expect(last.next).toBeUndefined();
+  expect(mock.stats.listFilesArgs[0]).toEqual({ page: 1, page_size: 20 });
+  expect(mock.stats.audioDownloads).toBe(0);
+
+  const { source, selection } = await prepare("work");
+  const runner = { ...env, RECORDER_SYNC: { create: async () => ({}) } } as unknown as Env;
+  const job = await enqueue(runner, source, { operation: "plaud_import", selection });
+  await expect(enqueue(runner, source, { operation: "plaud_sync" })).rejects.toMatchObject({ status: 409 });
+  await expect(enqueue(runner, source, { operation: "plaud_import", selection })).rejects.toMatchObject({
+    status: 409,
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => mock.http(String(url), init ?? {}));
+  await runJob(env, job!);
+  const report = await readJob(env.DB, testUser, job!);
+  expect(report).toMatchObject({
+    state: "done",
+    result: { items: [{ status: "created", folderId: "work" }] },
+  });
+  const meeting = report!.result!.items![0]!.id!;
+  expect(
+    await env.DB.prepare("SELECT folder_id,title FROM meetings WHERE id=?").bind(meeting).first(),
+  ).toEqual({ folder_id: "work", title: "Weekly review 1" });
+  expect(
+    await env.DB.prepare("SELECT COUNT(*) AS n FROM recorder_items WHERE source_id=?").bind(id).first("n"),
+  ).toBe(1);
+  expect(await row()).toEqual(before);
+  expect(mock.stats.audioDownloads).toBe(1);
+  await env.DB.prepare("UPDATE meetings SET folder_id=NULL,title='Renamed' WHERE id=?").bind(meeting).run();
+  expect((await browse()).items[1]?.meeting).toEqual({ id: meeting, folderId: null });
+  const duplicate = await importPlaudRecording(env, source, "repeat", selection, deps);
+  expect(duplicate).toEqual({ status: "existing", id: meeting });
+  expect(mock.stats.audioDownloads).toBe(1);
+  await env.DB.prepare("UPDATE meetings SET deleted_at=123 WHERE id=?").bind(meeting).run();
+  expect((await browse()).items[1]?.meeting).toMatchObject({ id: meeting, inTrash: true });
+  expect((await readJob(env.DB, testUser, job!))?.result?.items?.[0]?.id).toBeUndefined();
+  await env.DB.prepare("DELETE FROM meetings WHERE id=?").bind(meeting).run();
+  expect((await browse()).items[1]?.meeting).toBeUndefined();
+  expect(
+    (await importPlaudRecording(env, source, "bring-back", { ...selection, folderId: null }, deps)).status,
+  ).toBe("created");
+  expect(await row()).toEqual(before);
+});
+
+test("a scheduled Plaud import wins a race without moving the existing meeting or downloading twice", async () => {
+  const { id, deps, prepare, browse, mock, row } = await manualAccount();
+  const { source, selection } = await prepare("work");
+  const runner = { ...env, RECORDER_SYNC: { create: async () => ({}) } } as unknown as Env;
+  const job = await enqueue(runner, source, { operation: "plaud_sync" });
+  await expect(enqueue(runner, source, { operation: "plaud_import", selection })).rejects.toMatchObject({
+    status: 409,
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => mock.http(String(url), init ?? {}));
+  await runJob(env, job!);
+  const afterSync = await row();
+  expect(afterSync.last_sync_at).toBeTruthy();
+  const result = await importPlaudRecording(env, source, "race", selection, deps);
+  expect(result.status).toBe("existing");
+  expect((await browse()).items[1]?.meeting).toEqual({ id: result.id, folderId: "inbox" });
+  expect(mock.stats.audioDownloads).toBe(1);
+  expect(await row()).toEqual(afterSync);
+  expect(afterSync.id).toBe(id);
+});
+
+test("Plaud manual selection requires a current account and a writable project even if auto-sync is off", async () => {
+  const { id, deps, row, revision, mock, prepare, browse } = await manualAccount(false);
+  expect((await row()).auto_sync).toBe(0);
+  await expect(prepare("missing")).rejects.toMatchObject({ status: 403 });
+  await expect(prepare(null, "../bad")).rejects.toThrow();
+  await expect(preparePlaudImport(env, testUser, id, { revision, fileId: "manual-1" })).rejects.toThrow();
+  await expect(
+    listPlaudRecordings(env, testUser, id, { revision: revision + 1, page: 1 }, deps),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    listPlaudRecordings(env, { ...testUser, id: "another-user" }, id, { revision, page: 1 }, deps),
+  ).rejects.toMatchObject({ status: 404 });
+  await expect(browse(0)).rejects.toThrow();
+  expect(mock.stats.listFilesArgs).toEqual([]);
+  const { source, selection } = await prepare("work");
+  await env.DB.prepare("DELETE FROM folders WHERE id='work'").run();
+  await expect(importPlaudRecording(env, source, "revoked", selection, deps)).rejects.toMatchObject({
+    status: 403,
+  });
+  expect(mock.stats.audioDownloads).toBe(0);
+  const result = await importPlaudRecording(
+    env,
+    source,
+    "unassigned",
+    { ...selection, folderId: null },
+    deps,
+  );
+  expect((await browse()).items[1]?.meeting).toEqual({ id: result.id, folderId: null });
+  expect(await row()).toMatchObject({ auto_sync: 0, folder_id: "inbox", last_sync_at: null });
+  await env.DB.prepare("UPDATE recorder_connections SET ingest_revision=ingest_revision+1 WHERE id=?")
+    .bind(id)
+    .run();
+  await expect(importPlaudRecording(env, source, "stale", selection, deps)).rejects.toMatchObject({
+    code: "configuration_changed",
+  });
 });
 
 test("Plaud resumes a large import and resets progress when the account changes", async () => {

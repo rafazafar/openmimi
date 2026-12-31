@@ -3,7 +3,7 @@ import type { IngestResult } from "../../../shared/recorders/types";
 
 export type Report = {
   state: "queued" | "running" | "done" | "failed";
-  result?: { items?: IngestResult[]; code?: string; next?: string } | null;
+  result?: { items?: (IngestResult & { folderId?: string | null })[]; code?: string; next?: string } | null;
 };
 export function syncRequest(
   source: Pick<Summary, "id" | "audio" | "folderId">,

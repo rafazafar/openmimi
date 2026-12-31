@@ -1,5 +1,5 @@
 import { manifests } from "../../shared/recorders/catalog";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { webhookAddress, type Connection } from "../../shared/recorders/connections";
 import { ApiError } from "../api/transport";
 import {
@@ -13,6 +13,7 @@ import {
 import { Confirm } from "../Confirm";
 import { T, when } from "../prefs";
 import { useApp } from "../store";
+import { Icon } from "../ui";
 import { forget, scope } from "./storage";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { Copy, feedback, Proof, useProofLifetime } from "./Proof";
@@ -23,7 +24,7 @@ function bridgeCommand(s: Connection) {
   return "node bridge/dist/main.js " + s.id + " " + args;
 }
 type Action = (active: () => boolean) => Promise<void>;
-export function ConnectionActions({ source: s }: { source: Connection }) {
+export function ConnectionActions({ source: s, children }: { source: Connection; children?: ReactNode }) {
   const { show, changed, say, session } = useApp(),
     [busy, setBusy] = useState(false);
   const begin = useProofLifetime();
@@ -79,19 +80,20 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
     "現在のブリッジトークンは直ちに無効になります。",
   );
   const oauth = s.authMode === "oauth";
+  const account = oauth && (s.accountId || s.accountLabel);
   const rotate = T("Rotate secret", "シークレットを再発行"),
     remove = oauth ? T("Disconnect", "接続を解除") : T("Remove recorder", "登録を解除");
-  const syncing = oauth && s.status === "syncing";
   const lastAttempt = s.lastSyncSummary?.at ?? s.lastSyncAt;
-  const summaryText = s.lastSyncSummary
-    ? T(
-        `Imported ${s.lastSyncSummary.imported} · Already imported ${s.lastSyncSummary.existing}${s.lastSyncSummary.failed ? ` · Failed ${s.lastSyncSummary.failed}` : ""}`,
-        `新規 ${s.lastSyncSummary.imported} 件・既存 ${s.lastSyncSummary.existing} 件${s.lastSyncSummary.failed ? `・失敗 ${s.lastSyncSummary.failed} 件` : ""}`,
-      )
-    : null;
+  const summaryText =
+    !oauth && s.lastSyncSummary
+      ? T(
+          `Imported ${s.lastSyncSummary.imported} · Already imported ${s.lastSyncSummary.existing}${s.lastSyncSummary.failed ? ` · Failed ${s.lastSyncSummary.failed}` : ""}`,
+          `新規 ${s.lastSyncSummary.imported} 件・既存 ${s.lastSyncSummary.existing} 件${s.lastSyncSummary.failed ? `・失敗 ${s.lastSyncSummary.failed} 件` : ""}`,
+        )
+      : null;
   return (
     <div className="recorder-actions">
-      {!syncing && (lastAttempt || summaryText) && (
+      {!oauth && (lastAttempt || summaryText) && (
         <small>
           {lastAttempt && (
             <>
@@ -102,19 +104,6 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
           {summaryText}
         </small>
       )}
-      {oauth &&
-        s.status === "active" &&
-        s.lastSyncSummary &&
-        !s.lastSyncSummary.imported &&
-        !s.lastSyncSummary.existing &&
-        !s.lastSyncSummary.failed && (
-          <small>
-            {T(
-              "No recordings in this sync. Check Plaud Cloud Sync in the Plaud app. After upload, select Sync now.",
-              "今回の同期では録音が見つかりませんでした。Plaud アプリでクラウド同期を確認し、アップロード後に「今すぐ同期」を選択してください。",
-            )}
-          </small>
-        )}
       {s.hasWebhookSecret && !s.webhookUrl && (
         <p className="problem" role="status">
           {T(
@@ -123,23 +112,29 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
           )}
         </p>
       )}
-      {!syncing && (s.lastError || s.lastErrorDetail) && (
+      {!oauth && (s.lastError || s.lastErrorDetail) && (
         <p className="problem" role="status">
           {s.lastErrorDetail || feedback(s.lastError)}
         </p>
       )}
       <details className="recorder-settings">
-        <summary>{T("Settings", "設定")}</summary>
+        <summary>
+          {oauth && <Icon n="gear" size={19} />}
+          {oauth ? T("Connection settings", "接続設定") : T("Settings", "設定")}
+          {oauth && <Icon n="down" size={16} />}
+        </summary>
         <div className="picture">
           <button
             className="button"
             disabled={busy}
             onClick={() => show(<ConnectionDialog provider={s.provider} old={s} />)}
           >
+            {oauth && <Icon n="edit" />}
             {T("Edit", "編集")}
           </button>
           {s.cloud && (
             <button className="button" disabled={busy} onClick={() => void run(test)}>
+              {oauth && <Icon n="link" />}
               {T("Test connection", "接続をテスト")}
             </button>
           )}
@@ -173,11 +168,14 @@ export function ConnectionActions({ source: s }: { source: Connection }) {
         </div>
         <details>
           <summary>
-            {T("Advanced", "詳細設定")}
+            {oauth ? T("Account details", "アカウントの詳細") : T("Advanced", "詳細設定")}
             {s.hasWebhookSecret && T(" & webhooks", "・ウェブフック")}
             {s.bridgeEligible && T(" & bridge", "・ブリッジ")}
+            {oauth && <Icon n="down" size={16} />}
           </summary>
           <div className="recorder-details">
+            {children}
+            {account && <Copy label={T("Plaud account", "Plaud アカウント")} value={account} />}
             <Copy label={T("Connection ID", "接続 ID")} value={s.id} />
             {s.webhookUrl && (
               <>

@@ -8,7 +8,7 @@ import { type App, bad } from "../http";
 import { attach } from "./attach";
 import { body, changed, recorderError } from "./body";
 import { authenticate } from "./bridge";
-import type { Source } from "./config";
+import { forProject, type Source } from "./config";
 import { finish, openClaim, reserve } from "./import";
 
 export const uploads = new Hono<App>().basePath("/recorders");
@@ -27,11 +27,7 @@ function uploadSource(c: Context<App>): Source {
   if (project === undefined) return source;
   if (!manifests[source.provider].bluetoothFiles || !source.ingestRevision || source.bridgeHash)
     throw bad("This recorder has a fixed destination.", 403);
-  return {
-    ...source,
-    configuredFolderId: source.folderId ?? null,
-    folderId: project === "" ? undefined : field(project, 80),
-  };
+  return forProject(source, project === "" ? null : field(project, 80));
 }
 function manifest(s: Source, b: Fields) {
   const paths = localPaths(s.paths, s.local);

@@ -370,7 +370,7 @@ await withBrowser(async (browser) => {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.mouse.move(0, 0);
     await page.waitForFunction(() => {
-      const buttons = [...document.querySelectorAll(".doway-tabs button")];
+      const buttons = [...document.querySelectorAll(".library-tabs button")];
       return (
         buttons.length === 3 &&
         buttons.every((button) => {
@@ -379,7 +379,7 @@ await withBrowser(async (browser) => {
         })
       );
     });
-    for (const selector of [".doway-state", ".doway-date span"])
+    for (const selector of [".library-state", ".library-date span"])
       assert(
         await page
           .locator(selector)
@@ -511,29 +511,29 @@ await withBrowser(async (browser) => {
   historyFailed = false;
   await button("Refresh recordings").click();
   await master.waitFor();
-  assert.equal(await page.locator(".doway-row").count(), 6);
-  assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 2);
+  assert.equal(await page.locator(".library-row").count(), 6);
+  assert.equal(await page.locator(".library-row[data-imported=true]").count(), 2);
   assert.equal(await page.locator('a[href="/m/prior"]').count(), 1);
   await checkSelectionTarget(master);
   await checkSelectionTarget(file("18:52:52"));
   await master.check();
-  assert.equal(await page.locator(".doway-row input:checked").count(), 4);
+  assert.equal(await page.locator(".library-row input:checked").count(), 4);
   await assign(bulk, "Design review");
   await master.uncheck();
-  assert.equal(await page.locator(".doway-row input:checked").count(), 0);
-  await page.locator(".doway-row").first().locator(".doway-name").click();
+  assert.equal(await page.locator(".library-row input:checked").count(), 0);
+  await page.locator(".library-row").first().locator(".library-name").click();
   assert(await file("18:52:52").isChecked());
   assert(await master.evaluate((el) => el.indeterminate));
   await file("18:34:07").check();
   await assign(project("18:52:52"), "Product launch");
   await assign(project("09:16:28"), "Unassigned");
   await assign(project("10:52:49"), "Research and interviews with development partners");
-  await page.locator(".doway-tabs button").last().click();
-  assert.equal(await page.locator(".doway-row").count(), 2);
+  await page.locator(".library-tabs button").last().click();
+  assert.equal(await page.locator(".library-row").count(), 2);
   assert.equal(await master.count(), 1);
   assert(await button("Free up space").isDisabled());
   await master.check();
-  assert.equal(await page.locator(".doway-row input:checked").count(), 2);
+  assert.equal(await page.locator(".library-row input:checked").count(), 2);
   await master.uncheck();
   await checkSelectionTarget(file("15:15:39"));
   await file("15:15:39").check();
@@ -544,14 +544,14 @@ await withBrowser(async (browser) => {
   await button("Cancel").click();
   assert.equal(verifications.length, 0);
   assert.equal((await state()).writes.includes(13), false);
-  await page.locator(".doway-tabs button").nth(1).click();
-  assert.equal(await page.locator(".doway-row").count(), 4);
-  await page.locator(".doway-tabs button").first().click();
+  await page.locator(".library-tabs button").nth(1).click();
+  assert.equal(await page.locator(".library-row").count(), 4);
+  await page.locator(".library-tabs button").first().click();
   await button("Refresh recordings").click();
   await phase("select");
   assert.equal(await project("18:52:52").innerText(), "Product launch");
   assert.equal(await project("18:34:07").innerText(), "Design review");
-  assert.equal(await page.locator(".doway-row input:checked").count(), 2);
+  assert.equal(await page.locator(".library-row input:checked").count(), 2);
   await fit();
   await snapshot("list");
   await page.setViewportSize({ width: 375, height: 810 });
@@ -578,7 +578,7 @@ await withBrowser(async (browser) => {
   await page.getByText("Choose the same recorder to continue.").waitFor();
   assert.equal((await state()).opens, beforeLoss.opens);
   assert.deepEqual((await state()).reads, beforeLoss.reads);
-  assert.equal(await page.locator(".doway-row input:checked").count(), 2);
+  assert.equal(await page.locator(".library-row input:checked").count(), 2);
   assert.equal(await project("18:52:52").innerText(), "Product launch");
   assert.equal(await project("18:34:07").innerText(), "Design review");
   await page.setViewportSize({ width: 1280, height: 760 });
@@ -593,7 +593,7 @@ await withBrowser(async (browser) => {
     .waitFor();
   const after = (await state()).reads;
   assert.deepEqual(after.slice(-2), ["20261230185252", "20261230183407"]);
-  assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 3);
+  assert.equal(await page.locator(".library-row[data-imported=true]").count(), 3);
   await button("Retry import").click();
   await page.locator('a[href="/m/meeting7"]').waitFor();
   assert.equal((await state()).choices.length, beforeLoss.choices.length + 3);
@@ -638,18 +638,18 @@ await withBrowser(async (browser) => {
   resolve();
   await phase("select");
   assert.equal((await state()).reads.length, after.length + 1);
-  assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 5);
+  assert.equal(await page.locator(".library-row[data-imported=true]").count(), 5);
   assert(await file("10:52:49").isChecked());
   await back();
   await choose("many", "Choose another recorder");
   await phase("select");
-  assert.equal(await page.locator(".doway-row").count(), 50);
+  assert.equal(await page.locator(".library-row").count(), 50);
   await master.focus();
   await page.keyboard.press("Space");
   await button("Import 56 recordings").waitFor();
   await assign(bulk, "Product launch");
   await button("Show more").click();
-  assert.equal(await page.locator(".doway-row").count(), 56);
+  assert.equal(await page.locator(".library-row").count(), 56);
   assert(await file("10:26:00").isChecked());
   assert.equal(await project("10:26:00").innerText(), "Product launch");
   await page.locator(".recorders").evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
@@ -662,7 +662,7 @@ await withBrowser(async (browser) => {
       }),
     );
   await master.uncheck();
-  assert.equal(await page.locator(".doway-row input:checked").count(), 0);
+  assert.equal(await page.locator(".library-row input:checked").count(), 0);
   await back();
   await choose("empty", "Choose another recorder");
   await page.getByText("No recordings found.").waitFor();
@@ -781,7 +781,7 @@ await withBrowser(async (browser) => {
   assert.equal((await state()).opens, beforeBusy + 1);
   const auto = page.getByRole("switch", { name: "Delete after import" });
   assert(!(await auto.isChecked()));
-  const importedTab = page.locator(".doway-tabs button").last();
+  const importedTab = page.locator(".library-tabs button").last();
   await importedTab.click();
   await file("18:34:07").check();
   await button("Free up space").click();
@@ -808,7 +808,7 @@ await withBrowser(async (browser) => {
   assert.equal(await file("18:34:07").count(), 0);
   assert.equal(payloads.length, importedBefore);
   await snapshot("cleaned");
-  await page.locator(".doway-tabs button").first().click();
+  await page.locator(".library-tabs button").first().click();
   await file("10:52:49").check();
   await auto.click();
   await snapshot("automatic");
@@ -865,7 +865,7 @@ await withBrowser(async (browser) => {
   await button("Stop after saving").click();
   resumeUpload();
   await phase("select");
-  assert.equal(await page.locator(".doway-row[data-imported=true]").count(), 6);
+  assert.equal(await page.locator(".library-row[data-imported=true]").count(), 6);
   assert(!(await state()).writes.includes(13));
   history.pop();
   await page.setViewportSize({ width: 375, height: 780 });

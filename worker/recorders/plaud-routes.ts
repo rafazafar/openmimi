@@ -3,13 +3,19 @@ import { proof, tokenHash } from "./crypto";
 import { Hono } from "hono";
 import { type App } from "../http";
 import { RecorderError, recorderError } from "./body";
+import { listPlaudRecordings, preparePlaudImport } from "./plaud-library";
 import { completePlaudOAuth, startPlaudOAuth } from "./plaud-oauth";
 import { disconnectPlaudOAuth } from "./plaud-sync";
-import { triggerPlaudSync } from "./sync";
+import { enqueue, triggerPlaudSync } from "./sync";
 import { managementBody } from "./validation";
 
 export const plaudRoutes = new Hono<App>().basePath("/integrations/plaud");
-plaudRoutes.onError(recorderError);
+plaudRoutes.onError((error) => {
+  // A Plaud sign-in can expire while the OpenMimi session is still valid.
+  if (error instanceof RecorderError && error.code === "invalid_grant")
+    throw new RecorderError(409, error.code, error.message);
+  return recorderError(error);
+});
 
 plaudRoutes.post("/start", async (c) => {
   const origin = new URL(c.req.url).origin;
@@ -81,6 +87,21 @@ plaudRoutes.post("/finish", async (c) => {
 plaudRoutes.post("/:id/sync", async (c) => {
   const result = await triggerPlaudSync(c.env, c.var.user, c.req.param("id"));
   return c.json(result, 202);
+});
+
+plaudRoutes.post("/:id/recordings", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const input = await managementBody(c.req.raw);
+  return c.json(
+    await listPlaudRecordings(c.env, c.var.user, c.req.param("id"), input, undefined, c.req.raw.signal),
+  );
+});
+
+plaudRoutes.post("/:id/import", async (c) => {
+  const input = await managementBody(c.req.raw);
+  const { source, selection } = await preparePlaudImport(c.env, c.var.user, c.req.param("id"), input);
+  const job = await enqueue(c.env, source, { operation: "plaud_import", selection });
+  return c.json({ job }, 202);
 });
 
 plaudRoutes.post("/:id/disconnect", async (c) => {

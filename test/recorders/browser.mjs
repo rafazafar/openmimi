@@ -1,5 +1,6 @@
 import { withBrowser, recorderPage } from "../helpers/browser.mjs";
 import { session as makeSession } from "../factories/user.mjs";
+import { checkPlaudLibrary } from "./plaud-library.mjs";
 // Run after npm run build with node test/recorders/browser.mjs.
 // Playwright serves the app and synthetic API responses without a running Worker.
 import assert from "node:assert/strict";
@@ -35,6 +36,7 @@ await withBrowser(async (browser) => {
   const url = "https://mimi.test/api/hooks/recorders/omi/wh_test",
     uid = "a+b&c";
   const release = Promise.withResolvers();
+  const retryPlaud = Promise.withResolvers();
   let failed = false;
   const uploads = [],
     syncs = [],
@@ -164,6 +166,7 @@ await withBrowser(async (browser) => {
     }
     if (path === "/api/integrations/plaud/plaud-oauth/sync") {
       plaudOAuthCalls.push("sync");
+      if (plaudOAuthCalls.length === 2) await retryPlaud.promise;
       const plaud = sources.find((s) => s.id === "plaud-oauth");
       if (plaud) plaud.status = "syncing";
       return route.fulfill({ status: 202, json: { jobId: "plaud-job", status: "syncing" } });
@@ -522,19 +525,90 @@ await withBrowser(async (browser) => {
   await plaudCard.waitFor();
   await plaudCard.getByText("Connected", { exact: true }).waitFor();
   await plaudCard.getByText(/rafa@plaud\.test/).waitFor();
-  await plaudCard.getByText(/Imported 3 · Already imported 12/).waitFor();
+  const result = plaudCard.locator(".plaud-result");
+  await result.getByText("3 recordings imported").waitFor();
+  await result.getByText("12 already imported").waitFor();
+  await plaudCard.getByText("Every 15 minutes").waitFor();
+  assert.equal(await pane.locator(".recorder-hero").count(), 0);
+  await checkPlaudLibrary(page, plaudOAuth);
   await button(plaudCard, "Sync now").click();
-  await plaudCard.getByText("Syncing…").first().waitFor();
-  plaudOAuth.status = "needs_reconnect";
-  plaudOAuth.lastError = "invalid_grant";
-  await page.evaluate(() => dispatchEvent(new Event("focus")));
-  await plaudCard.getByText("Needs reconnect", { exact: true }).waitFor();
+  const syncing = button(plaudCard, "Syncing…");
+  await syncing.waitFor();
+  assert.equal(await syncing.isDisabled(), true);
+  assert.doesNotMatch(await result.innerText(), /imported/);
+  await result.getByText("Sync continues if you leave this page.").waitFor();
+
+  const updatePlaud = async (patch) => {
+    Object.assign(plaudOAuth, patch);
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+  };
+  const opaque = "be913f2b7b1f47bbacd61024eda24c99";
+  const empty = { imported: 0, existing: 0, skipped: 0, failed: 0, at: Date.now() };
+  await updatePlaud({ status: "active", accountId: opaque, accountLabel: opaque, lastSyncSummary: empty });
+  await result.getByText("No recordings found").waitFor();
+  assert.doesNotMatch(await plaudCard.innerText(), /0 imported|0 already imported/);
+  assert.equal((await plaudCard.innerText()).includes(opaque), false);
+  await advanced(plaudCard);
+  await plaudCard.getByText(opaque, { exact: true }).waitFor();
+  await plaudCard.locator(".recorder-settings > summary").click();
+
+  // The service can report a partial import with the connection still active.
+  await updatePlaud({ lastSyncSummary: { ...empty, imported: 2, failed: 1, skipped: 1 } });
+  await plaudCard.getByText("Partial sync").waitFor();
+  assert.match(await result.innerText(), /2 imported · 1 skipped/);
+  // A failed list request leaves the previous result intact.
+  await updatePlaud({ status: "error", lastError: "rate_limited", updatedAt: empty.at + 1, autoSync: false });
+  await result.getByText(/Too many requests/).waitFor();
+  assert.doesNotMatch(await result.innerText(), /imported|failed to import|automatically/i);
+  await plaudCard.getByText("Off", { exact: true }).waitFor();
+  await updatePlaud({
+    autoSync: true,
+    status: "error",
+    lastError: "unavailable",
+    lastErrorDetail: "Plaud sync failed. Will retry automatically.",
+    lastSyncSummary: { ...empty, failed: 1 },
+    updatedAt: empty.at,
+  });
+  await plaudCard.getByText("Sync failed", { exact: true }).waitFor();
+  await result.getByText("1 recording failed to import").waitFor();
+  const retrySync = button(plaudCard, "Retry sync");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok((await retrySync.boundingBox()).height >= 44);
+  const accepted = page.waitForResponse((r) => r.url().endsWith("/plaud-oauth/sync"));
+  await retrySync.click();
+  await syncing.waitFor();
+  assert.equal(await syncing.isDisabled(), true);
+  assert.doesNotMatch(await plaudCard.innerText(), /failed|retry automatically/i);
+  assert.doesNotMatch(await result.innerText(), /leave this page/);
+  const refreshed = page.waitForResponse((r) => r.url().endsWith("/api/recorders"));
+  retryPlaud.resolve();
+  await accepted;
+  await refreshed;
+  await result.getByText("Sync continues if you leave this page.").waitFor();
+  await plaudCard.getByText("Previous sync", { exact: true }).waitFor();
+  assert.equal(await plaudCard.getByText("Syncing…", { exact: true }).count(), 1);
+  assert.doesNotMatch(await plaudCard.innerText(), /failed|retry automatically/i);
+  await updatePlaud({ status: "needs_reconnect", lastError: "invalid_grant" });
+  await plaudCard.getByText("Sign-in required", { exact: true }).waitFor();
   await button(plaudCard, "Reconnect Plaud").waitFor();
+  assert.equal(await button(plaudCard, "Browse recordings").count(), 0);
+  assert.equal(await retrySync.count(), 0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  Object.assign(plaudOAuth, {
+    status: "active",
+    lastError: null,
+    lastErrorDetail: null,
+    lastSyncSummary: empty,
+  });
+  await page.goto("https://mimi.test/recorders?plaud=reconnected&id=plaud-oauth");
+  await button(plaudCard, "Sync now").waitFor();
+  assert.equal(await page.locator(".recorder-wrap > .notice").count(), 0);
+  assert.equal(new URL(page.url()).search, "");
   await settings(plaudCard);
   await button(plaudCard, "Disconnect").click();
   await button(dialog, "Disconnect").click();
   await plaudCard.waitFor({ state: "detached" });
-  assert.deepEqual(plaudOAuthCalls, ["sync", "disconnect"]);
+  assert.deepEqual(plaudOAuthCalls, ["sync", "sync", "disconnect"]);
   await page.locator("#choice-omi").click();
 
   assert.deepEqual(errors, []);

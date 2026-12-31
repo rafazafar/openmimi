@@ -4,6 +4,9 @@ import type {
   Create,
   Edit,
   Issued,
+  PlaudPage,
+  PlaudRecordings,
+  PlaudSelection,
   PlaudSyncOptions,
   Rotation,
   Saved,
@@ -94,6 +97,27 @@ export async function syncPlaudOAuth(id: string) {
   return (
     await call(checkedPath("POST", "/integrations/plaud/" + id + "/sync"), "POST", {})
   ).json() as Promise<{ jobId: string; status: "syncing" }>;
+}
+
+export async function plaudRecordings(
+  source: Pick<Connection, "id" | "revision">,
+  page: PlaudPage,
+  signal: AbortSignal,
+) {
+  const path = checkedPath("POST", "/integrations/plaud/" + source.id + "/recordings");
+  return (
+    await call(path, "POST", { revision: source.revision, ...page }, signal)
+  ).json() as Promise<PlaudRecordings>;
+}
+
+export async function importPlaudFile(
+  source: Pick<Connection, "id" | "revision">,
+  selection: PlaudSelection,
+) {
+  const path = checkedPath("POST", "/integrations/plaud/" + source.id + "/import");
+  return (
+    await call(path, "POST", { revision: source.revision, ...selection }, AbortSignal.timeout(30000))
+  ).json() as Promise<{ job: string }>;
 }
 
 export async function disconnectPlaudOAuth(id: string) {

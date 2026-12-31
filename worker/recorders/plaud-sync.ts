@@ -7,7 +7,7 @@ import {
 import { UpstreamError } from "../../shared/recorders/http";
 import { normalizeRecording, recording } from "../../shared/recorders/normalize";
 import type { HttpTransport } from "../../shared/recorders/ports";
-import type { NormalizedAudio } from "../../shared/recorders/types";
+import type { IngestResult, NormalizedAudio } from "../../shared/recorders/types";
 import { PLAUD_MCP } from "../../shared/recorders/providers/plaud/adapter";
 import {
   createPlaudMcpClient,
@@ -49,27 +49,21 @@ export function plaudDateWindow(
   return { dateFrom, dateTo };
 }
 
-type SyncDeps = PlaudOAuthDeps & {
+export type SyncDeps = PlaudOAuthDeps & {
   audioHttp?: HttpTransport;
 };
 
-async function isAlreadyCommitted(
-  db: D1Database,
-  userId: string,
-  connectionId: string,
-  externalId: string,
-): Promise<boolean> {
+async function committedMeeting(db: D1Database, userId: string, connectionId: string, externalId: string) {
   const hash = await digest(externalId);
-  const existing = await db
+  return db
     .prepare(
-      `SELECT 1 FROM recorder_items WHERE ${identity} AND state = 'committed' AND meeting_id IS NOT NULL`,
+      `SELECT meeting_id FROM recorder_items WHERE ${identity} AND state = 'committed' AND meeting_id IS NOT NULL`,
     )
     .bind(userId, "plaud", connectionId, "files", hash)
-    .first();
-  return existing !== null;
+    .first<string>("meeting_id");
 }
 
-async function importSinglePlaudFile(
+export async function importSinglePlaudFile(
   env: Env,
   source: Source,
   user: User,
@@ -78,10 +72,9 @@ async function importSinglePlaudFile(
   fileId: string,
   syncOptions: PlaudSyncOptions,
   deps: SyncDeps,
-): Promise<"imported" | "existing" | "skipped"> {
-  if (await isAlreadyCommitted(env.DB, user.id, source.id, fileId)) {
-    return "existing";
-  }
+): Promise<IngestResult> {
+  const existing = await committedMeeting(env.DB, user.id, source.id, fileId);
+  if (existing) return { status: "existing", id: existing };
 
   let detail: PlaudFileDetail = await client.getFile(fileId);
   let segments = [] as Awaited<ReturnType<typeof client.getTranscript>>;
@@ -125,7 +118,7 @@ async function importSinglePlaudFile(
     : undefined;
 
   if (!detail.presignedAudioUrl && !segments.length && !summary) {
-    return "skipped";
+    return { status: "skipped" };
   }
 
   const { audio: _unusedAudio, ...baseRecord } = recording(
@@ -163,23 +156,15 @@ async function importSinglePlaudFile(
       }
     }
     if (result.status === "pending") throw new Error("Concurrent import.");
-    return result.status === "created" || result.status === "enriched"
-      ? "imported"
-      : result.status === "existing"
-        ? "existing"
-        : "skipped";
+    return { status: result.status, id: result.id };
   }
 
   if (!baseRecord.segments.length && !baseRecord.summary) {
-    return "skipped";
+    return { status: "skipped" };
   }
   const result = await ingest(env, source, user, jobId, normalizeRecording(baseRecord));
   if (result.status === "pending") throw new Error("Concurrent import.");
-  return result.status === "created" || result.status === "enriched"
-    ? "imported"
-    : result.status === "existing"
-      ? "existing"
-      : "skipped";
+  return { status: result.status, id: result.id };
 }
 
 function safeErrorDetail(error: unknown): string {
@@ -194,14 +179,7 @@ function safeErrorDetail(error: unknown): string {
   return "Plaud sync failed. Will retry automatically.";
 }
 
-export async function syncPlaudOAuthConnection(
-  env: Env,
-  connectionId: string,
-  userId: string,
-  jobId: string,
-  deps: SyncDeps = {},
-): Promise<SyncSummary> {
-  const now = (deps.now ?? Date.now)();
+export async function plaudConnection(env: Env, connectionId: string, userId: string) {
   const row = await owned(env, connectionId, userId);
   if (row.auth_mode !== "oauth") {
     throw new RecorderError(409, "not_oauth_connection", "Connection does not use Plaud OAuth.");
@@ -209,23 +187,16 @@ export async function syncPlaudOAuthConnection(
   if (row.status === "needs_reconnect") {
     throw new PlaudReconnectRequiredError();
   }
+  return row;
+}
 
-  const syncOptions = row.sync_options
-    ? parsePlaudSyncOptions(JSON.parse(row.sync_options))
-    : defaultPlaudSyncOptions;
-  const source = asSource(row);
-  const user = await principal(env, source);
+export function plaudOptions(row: { sync_options: string | null }) {
+  return row.sync_options ? parsePlaudSyncOptions(JSON.parse(row.sync_options)) : defaultPlaudSyncOptions;
+}
 
-  await env.DB.prepare(
-    `UPDATE recorder_connections
-    SET status = 'syncing', updated_at = ?
-    WHERE id = ? AND user_id = ? AND auth_mode = 'oauth' AND status <> 'needs_reconnect'`,
-  )
-    .bind(now, connectionId, userId)
-    .run();
-
+export function plaudClient(env: Env, connectionId: string, userId: string, deps: PlaudOAuthDeps) {
   let lastAccessToken: string | undefined;
-  const client = createPlaudMcpClient({
+  return createPlaudMcpClient({
     endpoint: deps.mcpEndpoint ?? PLAUD_MCP,
     http: deps.http,
     getAccessToken: async () => {
@@ -243,6 +214,30 @@ export async function syncPlaudOAuthConnection(
       return token;
     },
   });
+}
+
+export async function syncPlaudOAuthConnection(
+  env: Env,
+  connectionId: string,
+  userId: string,
+  jobId: string,
+  deps: SyncDeps = {},
+): Promise<SyncSummary> {
+  const now = (deps.now ?? Date.now)();
+  const row = await plaudConnection(env, connectionId, userId);
+  const syncOptions = plaudOptions(row);
+  const source = asSource(row);
+  const user = await principal(env, source);
+
+  await env.DB.prepare(
+    `UPDATE recorder_connections
+    SET status = 'syncing', updated_at = ?
+    WHERE id = ? AND user_id = ? AND auth_mode = 'oauth' AND status <> 'needs_reconnect'`,
+  )
+    .bind(now, connectionId, userId)
+    .run();
+
+  const client = plaudClient(env, connectionId, userId, deps);
 
   // Keep the same window across jobs, even when a backfill crosses midnight.
   const progress: { dateFrom: string; dateTo: string; startedAt: number; page: number; cursor?: string } =
@@ -280,8 +275,8 @@ export async function syncPlaudOAuthConnection(
             syncOptions,
             deps,
           );
-          if (outcome === "imported") imported++;
-          else if (outcome === "existing") existing++;
+          if (outcome.status === "created" || outcome.status === "enriched") imported++;
+          else if (outcome.status === "existing") existing++;
           else skipped++;
         } catch (error) {
           if (
@@ -385,25 +380,7 @@ export async function testPlaudOAuthConnection(
   signal?: AbortSignal,
   deps: PlaudOAuthDeps = {},
 ): Promise<void> {
-  let lastToken: string | undefined;
-  const client = createPlaudMcpClient({
-    endpoint: deps.mcpEndpoint ?? PLAUD_MCP,
-    http: deps.http,
-    getAccessToken: async () => {
-      const token = await getFreshPlaudAccessToken(env, connectionId, userId, { deps });
-      lastToken = token;
-      return token;
-    },
-    refreshAccessToken: async () => {
-      const token = await getFreshPlaudAccessToken(env, connectionId, userId, {
-        force: true,
-        failedAccessToken: lastToken,
-        deps,
-      });
-      lastToken = token;
-      return token;
-    },
-  });
+  const client = plaudClient(env, connectionId, userId, deps);
   try {
     const profile = await client.getCurrentUser(signal);
     if (profile.id || profile.label) {
@@ -430,13 +407,7 @@ export async function triggerPlaudSync(
   enqueuePlaud: EnqueuePlaudFn,
   options: { skipRateLimit?: boolean } = {},
 ): Promise<{ jobId: string; status: "syncing" }> {
-  const row = await owned(env, connectionId, user.id);
-  if (row.auth_mode !== "oauth") {
-    throw new RecorderError(409, "not_oauth_connection", "Connection does not use Plaud OAuth.");
-  }
-  if (row.status === "needs_reconnect") {
-    throw new PlaudReconnectRequiredError();
-  }
+  const row = await plaudConnection(env, connectionId, user.id);
   if (!options.skipRateLimit) {
     const { success } = await env.RECORDER_LIMIT.limit({ key: `plaud-sync/${user.id}/${connectionId}` });
     if (!success) throw limited();

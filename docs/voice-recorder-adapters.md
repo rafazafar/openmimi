@@ -17,6 +17,22 @@ In browsers with directory handles, you can remember one folder in this browser.
 
 The list uses local import history. On another browser, a file can appear new. The server checks the content ID again for the same connection. Renaming a file does not change this ID. The **Import audio file** shortcut uses separate history. Removing and recreating a connection can cause duplicate imports.
 
+## Plaud Cloud
+
+Enable Cloud Sync in the Plaud app. In **Recorders → Plaud**, select **Sign in with Plaud**. The first sync uses the initial date range that you select.
+
+To import specific recordings from a connected account, select **Browse recordings**.
+
+1. Use **All**, **New** or **Imported** to filter the recordings. Select **Load more recordings** to see older files. The counts and **Select all** apply to the files in the list.
+2. Select the recordings to import. Choose a project for each recording or use **Assign project** for the selection. **Unassigned** saves the meeting outside a project.
+3. Select **Import**. Keep the page open until OpenMimi sends all the files for import. **Stop after this file** lets the current import finish.
+
+Manual imports keep your default project, automatic sync schedule and sync progress. If auto-sync is on, it can also import files that you did not select. **Sync now** starts the usual sync. OpenMimi checks each file again before import. If the meeting already exists, select its title to open it. Its project stays the same.
+
+**Restore** recovers a meeting from the OpenMimi trash. After permanent deletion, you can select the cloud file again to create a new meeting. Transcription can incur a new charge.
+
+The list shows files in Plaud Cloud. To delete a source file or check the recorder battery and storage, use the Plaud app.
+
 ## Doway Bluetooth
 
 OpenMimi can import saved MP3 files from X Note. We tested firmware `228344` with Chrome on macOS. Other recorders that use the Doway app can work if they use the same Bluetooth protocol.
@@ -83,7 +99,7 @@ Use one connection for each vendor account. To add a second method, open **Setti
 
 * **Pocket** — Create a key in Settings → Developer → API keys. For audio, allow up to 16 distinct, exact lowercase public DNS hostnames supplied by your provider. Leave the list empty for text only. For push, copy the vendor user ID and optional organization ID from the webhook setup. The unofficial PKT01 path requires explicit consent, supported firmware and an authorized device key file at import time.
 * **Omi** — Create an API key in developer settings, use your integration UID for push or select **Record with Bluetooth** for direct capture.
-* **Plaud** — Enable Cloud Sync and enter the OAuth access token issued for Plaud MCP. If you can't export it, sign into the local MCP tool and enable local bridge imports. For audio, select **Import audio file** or open **Advanced options** for the local CLI bridge.
+* **Plaud** — See [Plaud Cloud](#plaud-cloud) for sign-in and manual selection. Advanced users can supply a Plaud MCP token or use the local bridge.
 * **Nothing Ear (note)** — Get the HTTPS endpoint and token from Essential MCP setup. Enter your account's actual read tool names and any custom field mappings.
 * **OneMira C1** — Choose OKF files, use the local MCP bridge or enter the HTTPS URL and token from your hosted server settings.
 * **Seeed reSpeaker Clip** — Connect by USB and choose a recording on the mounted drive.
@@ -122,7 +138,7 @@ Each path has its own ID in [the catalog](../shared/recorders/catalog.ts). Offic
 | --- | --- | --- | --- |
 | USB or SD card `storage-files` | Browser file or folder selection | Local | PCM WAV and MP3 |
 | Comu `comu-rest` | Account transcripts and summaries | [Comu API](https://openapi.comu.com/) | Preview |
-| Plaud `plaud-mcp` | Remote or stdio MCP, transcript and notes | Official | Implemented |
+| Plaud `plaud-mcp` | Plaud Cloud sign-in, sync and file selection with available audio, transcripts and notes. Manual MCP and local bridge also supported. | Official | Implemented |
 | Plaud `plaud-cli` | Local CLI audio download, portable Developer API helper | Official | Implemented |
 | Plaud `plaud-embedded` | Partner SDK | Official | Stub, all capabilities off |
 | Omi `omi-rest` | Conversations, memories and daily summaries | Official | Implemented |
@@ -140,7 +156,7 @@ Each path has its own ID in [the catalog](../shared/recorders/catalog.ts). Offic
 
 ## MCP profiles
 
-* Plaud uses `https://mcp.plaud.ai/mcp` and the read tools `list_files`, `get_file`, `get_transcript` and `get_note`. For audio use the CLI or the separate `plaudDeveloperAudio` helper with an authorized Developer API bearer. The helper resolves the presigned URL for a file ID and allows refresh after 24 hours. Embedded access requires Plaud B2B onboarding, exclusive app binding, a partner client ID and secret and a per-user token. The native iOS and Android SDKs are outside this distribution.
+* Plaud uses `https://mcp.plaud.ai/mcp` and the read tools `list_files`, `get_file`, `get_transcript` and `get_note`. After sign-in, OpenMimi can download audio when Plaud supplies a signed link. For other connections, use the CLI or the separate `plaudDeveloperAudio` helper with an authorized Developer API bearer. The helper resolves the presigned URL for a file ID and allows refresh after 24 hours. Embedded access requires Plaud B2B onboarding, exclusive app binding, a partner client ID and secret and a per-user token. The native iOS and Android SDKs are outside this distribution.
 * For Nothing Essential enter the Essential MCP token. Set `endpoint` to the provider's HTTPS MCP URL and set `tools` from the subscribed account's advertised read tools. For example, `{"list":"list_notes","detail":"read_note","idArg":"note_id","itemsField":"notes"}` is illustrative. Check the actual names and schema first. Optional fields include `transcript`, `summary`, `tasks`, `idField`, `cursorArg`, `transcriptField` and `summaryField`. The client expects a list object with optional `nextCursor`, matching detail ID and plain text or structured segments. It has no audio path.
 * For hosted OneMira supply a trusted HTTPS `endpoint` and your server token. Local servers can run through the bridge. The client reads structured `mira_sessions`, `mira_session_read` and `mira_segments` responses. It falls back to `mira_sessions` with action `show` when the dedicated reader is absent. Active sessions are skipped. The local bridge also reads the standalone server’s Markdown fallback. Use the file picker if a server exposes a different format.
 * Use only trusted read-only servers. The client initializes the session, discovers tools and checks requested arguments. Missing tools and tools marked destructive or writable fail closed. Essential also requires every mapped tool to advertise `annotations.readOnlyHint: true`. Mapping a name cannot establish that a server is safe.
@@ -243,7 +259,7 @@ Imported words or minutes produce a ready meeting. Text-only records have `text/
 
 D1 deduplicates by principal, provider, source, kind and hashed external ID. A newer dated Pocket snapshot can fill missing material on a pristine meeting without public links. Edited records are preserved.
 
-Permanent deletion keeps a tombstone to prevent automatic imports. Restarting a sync preserves that protection. A manual Doway file import can replace its own tombstone after permanent deletion. The reservation and the replacement occur in one database operation. A meeting in Trash still exists and must be restored.
+Permanent deletion keeps a tombstone to prevent automatic imports. Restarting a sync preserves that protection. When you manually select a Doway or Plaud Cloud file, the import can replace its own tombstone. The reservation and the replacement occur in one database operation. Restore a meeting that is still in Trash.
 
 For other sources, to intentionally forget a tombstone, disable the source and back up D1. Verify the exact user, provider, source, kind and hashed external ID. Remove only the matching `state = 'tombstone'` row from `recorder_items` before you enable the source again.
 

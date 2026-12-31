@@ -1,4 +1,4 @@
-import type { Catalog, DowayImportEntry, Summary } from "../../shared/recorders/connections";
+import type { Catalog, DowayImportEntry, RecordedMeeting, Summary } from "../../shared/recorders/connections";
 import type { DowayFile } from "../../shared/recorders/protocols/doway";
 import { createConnection, recorderRequest } from "../api/recorders";
 
@@ -10,7 +10,7 @@ export function fileKey(file: Pick<DowayFile, "externalId" | "size">) {
   return file.externalId + ".mp3/" + file.size;
 }
 
-export type Imported = Map<string, Pick<DowayImportEntry, "id" | "folderId" | "inTrash">>;
+export type Imported = Map<string, RecordedMeeting>;
 
 export async function verifySaved(id: string, file: DowayFile, sha256: string, signal: AbortSignal) {
   signal.throwIfAborted();

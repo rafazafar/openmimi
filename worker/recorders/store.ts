@@ -1,4 +1,4 @@
-import type { DowayImportEntry } from "../../shared/recorders/connections";
+import type { DowayImportEntry, RecordedMeeting } from "../../shared/recorders/connections";
 import type { IngestResult, Manifest } from "../../shared/recorders/types";
 import { folderEditGuard, folderLevel, oneMeeting, reach } from "../access";
 import { ownerOf, type User } from "../auth";
@@ -77,14 +77,53 @@ export async function current(env: Env, user: User, s: Source) {
 
 export async function readJob(db: D1Database, user: User, id: string) {
   const row = await db
-    .prepare("SELECT state, result FROM recorder_jobs WHERE id=? AND user_id=?")
+    .prepare("SELECT state, result, operation FROM recorder_jobs WHERE id=? AND user_id=?")
     .bind(id, user.id)
-    .first<{ state: string; result: string | null }>();
+    .first<{ state: string; result: string | null; operation: string }>();
   if (!row) return null;
-  const result: { items?: IngestResult[] } | null = row.result && JSON.parse(row.result);
-  for (const item of result?.items ?? [])
-    if (item.id && !(await accessible(db, user, item.id))) delete item.id;
+  const result: { items?: (IngestResult & { folderId?: string | null })[] } | null =
+    row.result && JSON.parse(row.result);
+  for (const item of result?.items ?? []) {
+    if (!item.id) continue;
+    const meeting = await accessible(db, user, item.id);
+    if (!meeting) delete item.id;
+    else if (row.operation === "plaud_import") item.folderId = meeting.folderId;
+  }
   return { state: row.state, result };
+}
+
+async function visibleImports<Row extends RecordedMeeting & { trashed: number }>(
+  db: D1Database,
+  user: User,
+  rows: Row[],
+) {
+  const access = rows.some((row) => row.folderId) ? await reach(db, user) : null;
+  return rows.map(({ trashed, ...row }) => {
+    if (trashed) row.inTrash = true;
+    if (row.folderId && access && !folderLevel(access, row.folderId)) row.folderId = null;
+    return row;
+  });
+}
+
+/** Use the same account and file identity as the import reservation, even after a rename or move. */
+export async function fileImports(db: D1Database, user: User, source: Source, ids: string[]) {
+  const meetings = new Map<string, RecordedMeeting>();
+  if (!ids.length) return meetings;
+  const byHash = new Map(await Promise.all(ids.map(async (id) => [await digest(id), id] as const)));
+  const { results } = await db
+    .prepare(
+      `SELECT r.external_id AS hash, m.id, m.folder_id AS folderId, m.deleted_at IS NOT NULL AS trashed
+     FROM recorder_items r JOIN meetings m ON m.id=r.meeting_id
+     WHERE r.user_id=? AND r.provider=? AND r.source_id=? AND r.kind='files' AND r.state='committed'
+       AND r.external_id IN (SELECT value FROM json_each(?))
+       AND m.owner_id IS ? AND (m.deleted_at IS NULL OR m.deleted_at>0) AND m.status<>'uploading'`,
+    )
+    .bind(user.id, source.provider, source.id, JSON.stringify([...byHash.keys()]), ownerOf(user))
+    .all<RecordedMeeting & { hash: string; trashed: number }>();
+  for (const { hash, ...row } of await visibleImports(db, user, results)) {
+    meetings.set(byHash.get(hash)!, row);
+  }
+  return meetings;
 }
 
 // Match the recorder's list in the browser. A refresh never sends the names of
@@ -101,13 +140,6 @@ export async function dowayImports(db: D1Database, user: User, after = "") {
     )
     .bind(user.id, ownerOf(user), after)
     .all<DowayImportEntry & { trashed: number }>();
-  const items = results.slice(0, 500).map(({ trashed, ...row }) => {
-    if (trashed) row.inTrash = true;
-    return row;
-  });
-  if (items.some((item) => item.folderId)) {
-    const access = await reach(db, user);
-    for (const item of items) if (item.folderId && !folderLevel(access, item.folderId)) item.folderId = null;
-  }
+  const items = await visibleImports(db, user, results.slice(0, 500));
   return { items, next: results.length > items.length ? items.at(-1)?.id : undefined };
 }

@@ -1,5 +1,6 @@
 import { catalog, manifests, cloudPath } from "./catalog";
 import type { EssentialTools } from "./providers/essential/adapter";
+import type { PlaudFileSummary } from "./providers/plaud/client";
 import type { Provider, RecorderDescriptor } from "./types";
 
 export const credentialKeys: Partial<Record<Provider, string>> = Object.fromEntries(
@@ -52,13 +53,21 @@ export const defaults: Options = {
   experimental: false,
 };
 export type AuthMode = "manual" | "oauth";
-export type DowayImportEntry = {
+export type RecordedMeeting = {
   id: string;
   folderId: string | null;
-  filename: string;
-  size: number;
   inTrash?: true;
 };
+export type DowayImportEntry = RecordedMeeting & {
+  filename: string;
+  size: number;
+};
+export type PlaudPage = { page: number; cursor?: string };
+export type PlaudRecordings = {
+  items: (PlaudFileSummary & { meeting?: RecordedMeeting })[];
+  next?: PlaudPage;
+};
+export type PlaudSelection = { fileId: string; folderId: string | null };
 export type PlaudSyncOptions = {
   preferOpenMimiTranscription: boolean;
   initialLookbackDays: number;

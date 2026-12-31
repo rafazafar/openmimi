@@ -69,17 +69,19 @@ export async function reserve(
     !s.bridgeHash &&
     !s.webhook
   );
-  // A deliberate Bluetooth import can replace its own deletion marker. The
+  const selectedCloudFile = authoritative && policy.oauth && s.configuredFolderId !== undefined;
+  // A deliberate file import can replace its own deletion marker. The
   // same atomic write keeps concurrent selections, syncs and retries from
   // replacing a pending upload or a meeting that still exists in Trash.
-  const conflict = manualBluetooth
-    ? `ON CONFLICT(user_id,provider,source_id,kind,external_id) DO UPDATE SET
+  const conflict =
+    manualBluetooth || selectedCloudFile
+      ? `ON CONFLICT(user_id,provider,source_id,kind,external_id) DO UPDATE SET
         state='reserved', claim_id=excluded.claim_id, attempt=excluded.attempt,
         manifest_hash=excluded.manifest_hash, lease_until=excluded.lease_until,
         first_seen_at=excluded.first_seen_at, imported_transcript=excluded.imported_transcript,
         timed=excluded.timed, revision=excluded.revision
        WHERE recorder_items.state='tombstone' AND recorder_items.meeting_id IS NULL`
-    : "ON CONFLICT DO NOTHING";
+      : "ON CONFLICT DO NOTHING";
   const insert = await insertMeeting(
     env,
     user,

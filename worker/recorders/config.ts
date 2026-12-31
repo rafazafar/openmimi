@@ -17,7 +17,7 @@ export type Source = {
   uid?: string;
   organization?: string;
   folderId?: string;
-  /** The unchanged source default during a per-recording DOWAY import. */
+  /** The unchanged source default during a per-recording import. */
   configuredFolderId?: string | null;
   model?: string;
   firmware?: string;
@@ -27,6 +27,9 @@ export type Source = {
   tools?: EssentialTools;
   secrets: Record<string, string>;
 };
+export function forProject(source: Source, folderId: string | null): Source {
+  return { ...source, configuredFolderId: source.folderId ?? null, folderId: folderId ?? undefined };
+}
 export function sources(env: Env): Source[] {
   try {
     const profiles = list(JSON.parse(env.RECORDER_SOURCES || "[]"));

@@ -345,7 +345,7 @@ export default function DowayImport({ disabled, sources, lock, activate }: Props
     );
 
   return (
-    <div className="doway doway-library" data-phase={phase}>
+    <div className="doway recorder-library" data-phase={phase}>
       <RecorderHeader {...heading} busy={busy} />
       <section className="doway-live">
         {(phase === "select" || phase === "refreshing") && (

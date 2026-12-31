@@ -892,10 +892,9 @@ async function readOAuthBundle(
   return { row, bundle: parsed };
 }
 
-async function markNeedsReconnect(
+export async function markNeedsReconnect(
   env: Env,
-  connectionId: string,
-  userId: string,
+  row: Pick<OAuthConnRow, "id" | "user_id" | "revision">,
   detail: string,
   now: number,
 ) {
@@ -906,9 +905,9 @@ async function markNeedsReconnect(
         last_error_detail = ?,
         token_expires_at = 0,
         updated_at = ?
-    WHERE id = ? AND user_id = ? AND auth_mode = 'oauth'`,
+    WHERE id = ? AND user_id = ? AND auth_mode = 'oauth' AND revision = ?`,
   )
-    .bind(detail.slice(0, 300), now, connectionId, userId)
+    .bind(detail.slice(0, 300), now, row.id, row.user_id, row.revision)
     .run();
 }
 
@@ -933,7 +932,7 @@ export async function refreshPlaudTokenDirect(
   }
   if (!bundle.refreshToken) {
     const message = "Plaud session expired without a refresh token. Reconnect your Plaud account.";
-    await markNeedsReconnect(env, connectionId, userId, message, now);
+    await markNeedsReconnect(env, row, message, now);
     return { ok: false, code: "needs_reconnect", message };
   }
 
@@ -976,12 +975,12 @@ export async function refreshPlaudTokenDirect(
     if (refreshed.error === "invalid_client" && row.oauth_origin) {
       await invalidatePlaudClient(env, row.oauth_origin);
       const message = "Plaud OAuth registration expired. Reconnect your Plaud account.";
-      await markNeedsReconnect(env, connectionId, userId, message, now);
+      await markNeedsReconnect(env, row, message, now);
       return { ok: false, code: "needs_reconnect", message };
     }
     if (refreshed.error === "invalid_grant" || refreshed.status === 400 || refreshed.status === 401) {
       const message = refreshed.description || "Plaud refresh token was revoked or expired. Reconnect Plaud.";
-      await markNeedsReconnect(env, connectionId, userId, message, now);
+      await markNeedsReconnect(env, row, message, now);
       return { ok: false, code: "needs_reconnect", message };
     }
     return {

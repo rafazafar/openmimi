@@ -1,3 +1,4 @@
+import { manifests } from "../../shared/recorders/catalog";
 import { https, UpstreamError } from "../../shared/recorders/http";
 import { check, InvalidRecording, normalizeRecording } from "../../shared/recorders/normalize";
 import type { HttpTransport } from "../../shared/recorders/ports";
@@ -197,7 +198,7 @@ export async function ingestPresignedAudio(
   const rawLength = res.headers.get("Content-Length");
   const headerSize = rawLength ? Number(rawLength) : NaN;
   const isPlaudOpus =
-    s.provider === "plaud" &&
+    manifests[s.provider].rawOpus &&
     res.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() === "audio/opus";
   const validLength = Number.isSafeInteger(headerSize) && headerSize > 0;
   // Ogg pages add headers. The output size is known only after conversion.

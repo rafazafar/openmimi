@@ -9,6 +9,8 @@ export type Manifest = {
   webhookMode?: "live" | "organization";
   featured?: boolean;
   audioUpload?: boolean;
+  /** Some recorders store raw Opus packets without the Ogg container. */
+  rawOpus?: boolean;
   bridgeExample?: (paths: readonly string[], local: boolean) => string;
   storageFiles?: boolean;
   /** Browser Bluetooth library with a separate project for each recording. */

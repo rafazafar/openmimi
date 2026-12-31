@@ -1,15 +1,17 @@
 import { hasWebhook } from "../../shared/recorders/catalog";
+import type { PlaudSelection } from "../../shared/recorders/connections";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { check, normalizeRecording } from "../../shared/recorders/normalize";
 import type { IngestResult, Query, Reference, Selection } from "../../shared/recorders/types";
 import { bad } from "../http";
 import { RETRY } from "../steps";
-import { changed, classify } from "./body";
+import { changed, classify, RecorderError } from "./body";
 import { cloud } from "./providers";
 import { principal, type Source } from "./config";
 import { maintenance, resolveSource } from "./connections";
 import { assemble, discard, staging } from "./live";
 import { ingest, ingestCloud } from "./media";
+import { importPlaudRecording } from "./plaud-library";
 import {
   pollPlaudConnections as pollPlaudWithEnqueue,
   syncPlaudOAuthConnection,
@@ -20,6 +22,7 @@ import { current, digest, guard } from "./store";
 export type Command =
   | { operation: "pull" | "sync"; query: Query; selection: Selection; ref?: Reference; restart?: boolean }
   | { operation: "plaud_sync" }
+  | { operation: "plaud_import"; selection: PlaudSelection }
   | { operation: "event" }
   | { operation: "live"; capture: string };
 type Job = { id: string; user_id: string; source_id: string; provider: string; input: string };
@@ -46,7 +49,8 @@ export async function enqueue(env: Env, s: Source, command: Command, snapshot?: 
   const filter =
     command.operation === "sync"
       ? await digest([command.query, command.selection])
-      : command.operation === "plaud_sync"
+      : // A selected file and a full sync must never compete for the same account.
+        command.operation === "plaud_sync" || command.operation === "plaud_import"
         ? await digest(["plaud_sync"])
         : null;
   const [job] = await env.DB.batch([
@@ -84,6 +88,8 @@ export async function enqueue(env: Env, s: Source, command: Command, snapshot?: 
         .first())
     )
       throw changed();
+    if (command.operation === "plaud_sync" || command.operation === "plaud_import")
+      throw new RecorderError(409, "sync_in_progress", "Plaud sync is already running.");
     if (filter) throw bad("Sync already running.", 409);
     return null;
   }
@@ -100,7 +106,7 @@ async function execute(
   env: Env,
   job: Job,
   s: Source,
-  command: Exclude<Command, { operation: "plaud_sync" }>,
+  command: Exclude<Command, { operation: "plaud_sync" | "plaud_import" }>,
 ): Promise<Report & { checkpoint?: D1PreparedStatement }> {
   const user = await principal(env, s);
   await current(env, user, s);
@@ -180,19 +186,23 @@ export async function runJob(env: Env, id: string) {
     .first<Job>();
   if (!job) return;
   const command: Command & { ingestRevision?: number } = JSON.parse(job.input);
-  if (command.operation === "plaud_sync") {
+  if (command.operation === "plaud_sync" || command.operation === "plaud_import") {
     const s = await resolveSource(env, job.source_id, job.user_id, "metadata", undefined, {
       provider: job.provider,
       ingestRevision: command.ingestRevision,
     });
     if (s.provider !== job.provider || command.ingestRevision !== s.ingestRevision) throw changed();
-    const summary = await syncPlaudOAuthConnection(env, job.source_id, job.user_id, id);
+    const result =
+      command.operation === "plaud_import"
+        ? { items: [await importPlaudRecording(env, s, id, command.selection)] }
+        : { items: [], summary: await syncPlaudOAuthConnection(env, job.source_id, job.user_id, id) };
     const g = guard(s);
-    await env.DB.prepare(
+    const saved = await env.DB.prepare(
       `UPDATE recorder_jobs SET input=NULL,state='done',result=? WHERE id=? AND state IN ('queued','running') AND ${g.sql}`,
     )
-      .bind(JSON.stringify({ items: [], summary }), id, ...g.args)
+      .bind(JSON.stringify(result), id, ...g.args)
       .run();
+    if (!saved.meta.changes) throw changed();
     return;
   }
   const hosted = command.operation === "pull" || command.operation === "sync";
@@ -231,7 +241,8 @@ async function failJob(env: Env, id: string, failure: string) {
     .bind(id)
     .first<Job>();
   if (!job) return;
-  const rev = job.input && JSON.parse(job.input)?.ingestRevision;
+  const command = job.input && JSON.parse(job.input);
+  const rev = command?.operation === "plaud_import" ? undefined : command?.ingestRevision;
   await env.DB.batch([
     env.DB.prepare(
       "UPDATE recorder_jobs SET state='failed',input=NULL,result=? WHERE id=? AND state IN ('queued','running')",
@@ -285,7 +296,7 @@ export async function cleanup(env: Env) {
       `UPDATE recorder_connections SET status='error',last_error='unavailable'
       WHERE (id,user_id,ingest_revision) IN (
         SELECT source_id,user_id,CASE WHEN json_valid(input) THEN json_extract(input,'$.ingestRevision') END
-        FROM recorder_jobs WHERE ${expiredJobs})`,
+        FROM recorder_jobs WHERE ${expiredJobs} AND operation<>'plaud_import')`,
     ).bind(cutoff),
     DB.prepare(
       `UPDATE recorder_jobs SET state='failed',input=NULL,result='{"code":"unavailable","retryable":true}'

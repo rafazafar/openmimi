@@ -2,6 +2,7 @@ import type { Manifest } from "../contract";
 export const manifest: Manifest = {
   featured: true,
   audioUpload: true,
+  rawOpus: true,
   oauth: true,
   bridgeExample: (paths) => (paths.includes("plaud-cli") ? "plaud-audio FILE_ID" : "plaud FILE_ID"),
   name: "Plaud",
